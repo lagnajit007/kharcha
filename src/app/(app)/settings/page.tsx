@@ -5,7 +5,15 @@ import { Card } from "@/components/arc/card/card";
 import { PageStub } from "@/components/page-stub";
 import { ThemeSelector } from "@/components/theme-toggle";
 import { requireOnboardedUser } from "@/lib/auth/session";
+import { hasSampleData } from "@/lib/payments/queries";
 import { signOut } from "./actions";
+import { SampleDataCard } from "./sample-data-card";
+
+/** Reads the account's data, so it streams in behind Suspense. */
+async function SampleData() {
+  await requireOnboardedUser();
+  return <SampleDataCard hasSample={await hasSampleData()} />;
+}
 
 /** Reads the session, so it streams in behind Suspense. */
 async function AccountCard() {
@@ -34,6 +42,9 @@ export default function SettingsPage() {
         <Card title="Appearance" description="Light, dark, or follow your phone.">
           <ThemeSelector />
         </Card>
+        <Suspense fallback={null}>
+          <SampleData />
+        </Suspense>
         <Suspense fallback={null}>
           <AccountCard />
         </Suspense>

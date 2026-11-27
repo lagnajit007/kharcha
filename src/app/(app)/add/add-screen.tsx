@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Camera, FileSpreadsheet, Zap } from "lucide-react";
 import Toast from "@/components/arc/toast/toast";
 import type { QuickAddContext } from "@/lib/quick-add/context";
-import { QuickAddSheet } from "./quick-add-sheet";
+import { PaymentSheet } from "@/components/payments/payment-sheet";
 
 const later = [
   {
@@ -68,7 +68,7 @@ export function AddScreen({ context }: { context: QuickAddContext }) {
         </div>
       ))}
 
-      <QuickAddSheet context={context} open={open} onOpenChange={setOpen} onSaved={saved} />
+      <PaymentSheet context={context} open={open} onOpenChange={setOpen} onSaved={saved} />
       {toast && (
         <Toast
           key={toast}

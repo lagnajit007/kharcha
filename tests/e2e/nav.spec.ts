@@ -26,9 +26,14 @@ test("each tab navigates and marks itself as the current page", async ({ page })
 
 test("the raised + button opens Add", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Add a payment" }).click();
+  // Scoped to the nav: an empty Home has its own "Add a payment" link.
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Add a payment" })
+    .click();
   await expect(page).toHaveURL(/\/add$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Add a payment" })).toBeVisible();
+  // Quick add opens straight away on /add.
+  await expect(page.getByRole("dialog", { name: "Quick add" })).toBeVisible();
   // No regular tab is marked current on /add.
   await expect(
     page.getByRole("navigation", { name: "Main" }).locator('[aria-current="page"]'),

@@ -1,12 +1,21 @@
 import { Suspense, type ReactNode } from "react";
 import { AppHeader } from "@/components/app-header";
 import FloatingNav from "@/components/ui/floating-nav";
-import { requireOnboardedUser } from "@/lib/auth/session";
+import { getUser, requireOnboardedUser } from "@/lib/auth/session";
+import { buildInbox } from "@/lib/payments/inbox";
+import { getPayments } from "@/lib/payments/queries";
 
 /** Signed in and onboarded, or redirect. Reads the session, so it sits behind Suspense. */
 async function AppGate({ children }: { children: ReactNode }) {
   await requireOnboardedUser();
   return children;
+}
+
+/** The nav with the live Inbox count (PRD RV-1 badge). Shares the per-request payments cache. */
+async function NavWithCount() {
+  const user = await getUser();
+  const count = user ? buildInbox(await getPayments()).count : 0;
+  return <FloatingNav inboxCount={count} />;
 }
 
 /**
@@ -23,8 +32,9 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
           <AppGate>{children}</AppGate>
         </Suspense>
       </main>
-      {/* M5 wires the real inbox count. */}
-      <FloatingNav inboxCount={0} />
+      <Suspense fallback={<FloatingNav inboxCount={0} />}>
+        <NavWithCount />
+      </Suspense>
     </div>
   );
 }

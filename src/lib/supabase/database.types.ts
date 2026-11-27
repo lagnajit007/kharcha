@@ -195,6 +195,13 @@ export type Database = {
             foreignKeyName: "item_lines_transaction_id_user_id_fkey"
             columns: ["transaction_id", "user_id"]
             isOneToOne: false
+            referencedRelation: "spend_lines"
+            referencedColumns: ["transaction_id", "user_id"]
+          },
+          {
+            foreignKeyName: "item_lines_transaction_id_user_id_fkey"
+            columns: ["transaction_id", "user_id"]
+            isOneToOne: false
             referencedRelation: "transactions"
             referencedColumns: ["id", "user_id"]
           },
@@ -206,6 +213,7 @@ export type Database = {
           category_id: string | null
           created_at: string
           id: string
+          is_sample: boolean
           is_usual: boolean
           merged_into_id: string | null
           name: string
@@ -217,6 +225,7 @@ export type Database = {
           category_id?: string | null
           created_at?: string
           id?: string
+          is_sample?: boolean
           is_usual?: boolean
           merged_into_id?: string | null
           name: string
@@ -228,6 +237,7 @@ export type Database = {
           category_id?: string | null
           created_at?: string
           id?: string
+          is_sample?: boolean
           is_usual?: boolean
           merged_into_id?: string | null
           name?: string
@@ -332,6 +342,7 @@ export type Database = {
           created_at: string
           display_name: string
           id: string
+          is_sample: boolean
           upi_handle: string | null
           user_id: string
         }
@@ -340,6 +351,7 @@ export type Database = {
           created_at?: string
           display_name: string
           id?: string
+          is_sample?: boolean
           upi_handle?: string | null
           user_id: string
         }
@@ -348,6 +360,7 @@ export type Database = {
           created_at?: string
           display_name?: string
           id?: string
+          is_sample?: boolean
           upi_handle?: string | null
           user_id?: string
         }
@@ -360,6 +373,7 @@ export type Database = {
           direction: Database["public"]["Enums"]["txn_direction"]
           id: string
           import_batch_id: string | null
+          is_sample: boolean
           is_transfer: boolean
           note: string | null
           occurred_at: string
@@ -377,6 +391,7 @@ export type Database = {
           direction?: Database["public"]["Enums"]["txn_direction"]
           id?: string
           import_batch_id?: string | null
+          is_sample?: boolean
           is_transfer?: boolean
           note?: string | null
           occurred_at: string
@@ -394,6 +409,7 @@ export type Database = {
           direction?: Database["public"]["Enums"]["txn_direction"]
           id?: string
           import_batch_id?: string | null
+          is_sample?: boolean
           is_transfer?: boolean
           note?: string | null
           occurred_at?: string
@@ -424,15 +440,92 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      spend_lines: {
+        Row: {
+          amount_paise: number | null
+          category_id: string | null
+          is_sample: boolean | null
+          item_id: string | null
+          line_id: string | null
+          occurred_at: string | null
+          quantity: number | null
+          shop_id: string | null
+          status: Database["public"]["Enums"]["txn_status"] | null
+          transaction_id: string | null
+          upi_app: Database["public"]["Enums"]["upi_app"] | null
+          user_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "transactions_shop_id_user_id_fkey"
+            columns: ["shop_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
     }
     Functions: {
+      _check_lines: {
+        Args: { p_amount_paise: number; p_lines: Json }
+        Returns: undefined
+      }
+      _rebuild_shop_memory: {
+        Args: { p_shops: string[]; p_user: string }
+        Returns: undefined
+      }
+      _resolve_item: {
+        Args: {
+          p_category?: string
+          p_item_id: string
+          p_name: string
+          p_sample?: boolean
+          p_user: string
+        }
+        Returns: string
+      }
+      _resolve_shop: {
+        Args: { p_name: string; p_sample?: boolean; p_user: string }
+        Returns: string
+      }
+      _sample_payment: {
+        Args: {
+          p_app: Database["public"]["Enums"]["upi_app"]
+          p_at: string
+          p_lines: Json
+          p_shop: string
+          p_source?: Database["public"]["Enums"]["txn_source"]
+          p_total?: number
+          p_transfer?: boolean
+          p_user: string
+        }
+        Returns: undefined
+      }
+      load_sample_data: { Args: never; Returns: number }
+      remove_sample_data: { Args: never; Returns: number }
       save_manual_payment: {
         Args: {
           p_amount_paise: number
           p_lines: Json
           p_note: string
           p_occurred_at?: string
+          p_shop_name: string
+          p_upi_app: Database["public"]["Enums"]["upi_app"]
+        }
+        Returns: string
+      }
+      set_transfer: {
+        Args: { p_id: string; p_is_transfer: boolean }
+        Returns: undefined
+      }
+      update_payment: {
+        Args: {
+          p_amount_paise: number
+          p_id: string
+          p_lines: Json
+          p_note: string
+          p_occurred_at: string
           p_shop_name: string
           p_upi_app: Database["public"]["Enums"]["upi_app"]
         }

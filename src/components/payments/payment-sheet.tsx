@@ -14,7 +14,9 @@ import type { QuickAddContext, ShopOption } from "@/lib/quick-add/context";
 import { splitEvenly, splitStatus } from "@/lib/quick-add/split";
 import { suggestForShop } from "@/lib/quick-add/suggest";
 import type { UpiAppValue } from "@/lib/supabase/types";
-import { saveQuickAdd } from "./actions";
+import { saveQuickAdd, updatePayment } from "@/lib/payments/actions";
+import { fromIstInput, toIstInput } from "@/lib/payments/days";
+import type { Payment } from "@/lib/payments/types";
 
 const NEW = "new:";
 const MAX_SHOP_CHIPS = 6;
@@ -31,16 +33,22 @@ function matchShop(shops: ShopOption[], text: string) {
   );
 }
 
-export function QuickAddSheet({
+/**
+ * Quick add (new payment) or edit (existing payment) in a bottom sheet. For edits, give the sheet
+ * `key={payment.id}` so it starts from that payment's values.
+ */
+export function PaymentSheet({
   context,
   open,
   onOpenChange,
   onSaved,
+  editing,
 }: {
   context: QuickAddContext;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (message: string) => void;
+  editing?: Payment | null;
 }) {
   const appOptions = (
     context.profileApps.length ? context.profileApps : UPI_APPS.map((a) => a.value)
@@ -54,16 +62,22 @@ export function QuickAddSheet({
     profileApps: context.profileApps,
   });
 
-  const [amount, setAmount] = useState<number | null>(null);
-  const [shopText, setShopText] = useState("");
-  const [upiApp, setUpiApp] = useState<UpiAppValue>(initial.upiApp);
+  const editLines = (editing?.lines ?? []).filter((l) => l.itemId);
+  const [amount, setAmount] = useState<number | null>(editing?.amountPaise ?? null);
+  const [shopText, setShopText] = useState(editing?.shop?.name ?? "");
+  const [upiApp, setUpiApp] = useState<UpiAppValue>(editing?.upiApp ?? initial.upiApp);
   /** The shop the item chips were last suggested for; chip order is derived from fresh context. */
-  const [suggestShopId, setSuggestShopId] = useState<string | null>(null);
+  const [suggestShopId, setSuggestShopId] = useState<string | null>(editing?.shop?.id ?? null);
   const [newItems, setNewItems] = useState<string[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [splits, setSplits] = useState<Record<string, number | null>>({});
+  const [selected, setSelected] = useState<string[]>(editLines.map((l) => l.itemId!));
+  const [splits, setSplits] = useState<Record<string, number | null>>(
+    editLines.length >= 2
+      ? Object.fromEntries(editLines.map((l) => [l.itemId!, l.amountPaise]))
+      : {},
+  );
   const [itemDraft, setItemDraft] = useState("");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(editing?.note ?? "");
+  const [when, setWhen] = useState(editing ? toIstInput(editing.occurredAt) : "");
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
   const amountRef = useRef<HTMLInputElement>(null);
@@ -183,16 +197,21 @@ export function QuickAddSheet({
       ...(id.startsWith(NEW) ? { itemName: id.slice(NEW.length) } : { itemId: id }),
       amountPaise: selected.length === 1 ? amount : (splits[id] ?? 0),
     }));
+    const payment = { amountPaise: amount, shop: shopText, upiApp, note, lines };
+    const shopLabel = shopText.trim().replace(/\s+/g, " ");
     startTransition(async () => {
-      const result = await saveQuickAdd({
-        amountPaise: amount,
-        shop: shopText,
-        upiApp,
-        note,
-        lines,
-      });
+      if (editing) {
+        const occurredAt = fromIstInput(when);
+        if (!occurredAt) return setError("Enter when the payment happened");
+        const result = await updatePayment({ id: editing.id, occurredAt, payment });
+        if (!result.ok) return setError(result.error);
+        onSaved(`Updated ${formatINR(amount)} at ${shopLabel}`);
+        onOpenChange(false);
+        return;
+      }
+      const result = await saveQuickAdd(payment);
       if (!result.ok) return setError(result.error);
-      onSaved(`Saved ${formatINR(amount)} at ${shopText.trim().replace(/\s+/g, " ")}`);
+      onSaved(`Saved ${formatINR(amount)} at ${shopLabel}`);
       reset();
       onOpenChange(false);
     });
@@ -207,8 +226,8 @@ export function QuickAddSheet({
     <BottomSheet
       open={open}
       onOpenChange={onOpenChange}
-      title="Quick add"
-      description="Amount, shop, and what you bought."
+      title={editing ? "Edit payment" : "Quick add"}
+      description={editing ? "Change any detail, then save." : "Amount, shop, and what you bought."}
       detents={[0.92]}
     >
       <div className="flex flex-col gap-5 pb-[calc(env(safe-area-inset-bottom)+16px)]">
@@ -314,6 +333,16 @@ export function QuickAddSheet({
                     : "Enter the amount first"}
             </p>
           </fieldset>
+        )}
+
+        {editing && (
+          <Input
+            label="When"
+            type="datetime-local"
+            value={when}
+            max={toIstInput(new Date().toISOString())}
+            onChange={(e) => setWhen(e.target.value)}
+          />
         )}
 
         <Input

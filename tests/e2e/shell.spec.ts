@@ -52,8 +52,9 @@ test("theme toggle and Settings control switch and persist the theme", async ({ 
 });
 
 test("UI Arc CSS modules are applied (not stripped by the Tailwind loader)", async ({ page }) => {
-  await page.goto("/");
-  const section = page.locator("main section").first();
+  // Settings always shows its "More settings soon" empty state (Home now has data).
+  await page.goto("/settings");
+  const section = page.locator("main section").filter({ hasText: "More settings soon" }).first();
   await expect(section).toHaveAttribute("class", /\w/);
   expect(await section.evaluate((el) => getComputedStyle(el).textAlign)).toBe("center");
 });
