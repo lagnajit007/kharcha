@@ -60,7 +60,7 @@ export async function deleteTestUser(id: string) {
 export async function markOnboarded(userId: string) {
   const { error } = await admin()
     .from("profiles")
-    .update({ onboarded_at: new Date().toISOString(), upi_apps: ["gpay"] })
+    .update({ onboarded_at: new Date().toISOString(), upi_apps: ["gpay", "bhim"] })
     .eq("id", userId);
   if (error) throw new Error(`markOnboarded failed: ${error.message}`);
 }

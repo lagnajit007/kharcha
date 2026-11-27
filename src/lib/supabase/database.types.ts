@@ -427,7 +427,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      save_manual_payment: {
+        Args: {
+          p_amount_paise: number
+          p_lines: Json
+          p_note: string
+          p_occurred_at?: string
+          p_shop_name: string
+          p_upi_app: Database["public"]["Enums"]["upi_app"]
+        }
+        Returns: string
+      }
     }
     Enums: {
       goal_period: "weekly" | "monthly"

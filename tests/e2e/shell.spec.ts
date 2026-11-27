@@ -13,8 +13,15 @@ const routes = [
 ];
 
 for (const { path, heading } of routes) {
-  test(`${path} renders its stub with room for the bottom nav`, async ({ page }) => {
+  test(`${path} renders with room for the bottom nav`, async ({ page }) => {
     await page.goto(path);
+    if (path === "/add") {
+      // Quick add opens over the page straight away; close it to see the page itself.
+      const sheet = page.getByRole("dialog", { name: "Quick add" });
+      await expect(sheet).toBeVisible();
+      await sheet.getByRole("button", { name: "Close" }).click();
+      await expect(sheet).toBeHidden();
+    }
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
     const padding = await page.locator("main").evaluate((el) => getComputedStyle(el).paddingBottom);
     expect(padding).toBe("112px");
