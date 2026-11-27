@@ -34,7 +34,7 @@ npx supabase login          # opens the browser
 npm run db:link -- --project-ref <your-project-ref>   # ref is in the project URL
 ```
 
-After M1 adds migrations: `npm run db:push` applies them, `npm run db:types` regenerates
+After M1 adds migrations: `npm run db:push` applies them to the linked (remote) project, `npm run db:types` regenerates
 `src/lib/supabase/database.types.ts`.
 
 ## 4. Google sign-in (needed for M1)

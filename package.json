@@ -15,8 +15,8 @@
     "format:check": "prettier --check .",
     "icons": "node scripts/generate-icons.mjs",
     "db:link": "supabase link",
-    "db:push": "supabase db push",
-    "db:types": "supabase gen types typescript --linked > src/lib/supabase/database.types.ts"
+    "db:push": "supabase db push --remote",
+    "db:types": "supabase gen types --lang=typescript --remote > src/lib/supabase/database.types.ts"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",
