@@ -1,7 +1,7 @@
 # Kharcha
 
 Mobile-first PWA that tracks UPI spending at item level (what was bought, not just where).
-Spec: @docs/PRD.md · Flow and IA: @docs/USER_FLOW.md · Next.js notes: @AGENTS.md
+Spec: @docs/PRD.md · Flow and IA: @docs/USER_FLOW.md · Account setup: docs/SETUP.md · Next.js notes: @AGENTS.md
 
 ## Stack
 
