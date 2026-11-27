@@ -40,10 +40,12 @@ if (/\.(ts|tsx)$/.test(rel)) {
     "--pretty",
     "false",
   ];
+  // Route types (PageProps<"/x">, LayoutProps) live in .next/ and go stale when routes change.
+  const typegen = () => run([resolve(root, "node_modules/next/dist/bin/next"), "typegen"]);
+  if (/^src[\\/]app[\\/]/.test(rel)) typegen();
   let tsc = run(tscArgs);
-  // Route types in .next/ go stale when pages move; regenerate them and check again.
   if (tsc && tsc.split("\n").every((l) => !/^\S.*\(\d+,\d+\)/.test(l) || l.startsWith(".next"))) {
-    run([resolve(root, "node_modules/next/dist/bin/next"), "typegen"]);
+    typegen();
     tsc = run(tscArgs);
   }
   if (tsc) problems.push(`TypeScript:\n${tsc}`);

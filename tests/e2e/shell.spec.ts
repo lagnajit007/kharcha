@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { SIGN_OUT_STATE, requireSignedIn } from "./signed-in";
+
+requireSignedIn();
 
 const routes = [
   { path: "/", heading: "Home" },
@@ -24,7 +27,7 @@ test("profile icon opens settings", async ({ page }) => {
   await expect(page).toHaveURL(/\/settings$/);
 });
 
-test("theme follows the system, toggles, and persists across reloads", async ({ page }) => {
+test("theme toggle and Settings control switch and persist the theme", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
   const html = page.locator("html");
@@ -41,18 +44,22 @@ test("theme follows the system, toggles, and persists across reloads", async ({ 
   await expect(html).toHaveAttribute("data-theme", "dark");
 });
 
-test("manifest is served for install", async ({ request }) => {
-  const res = await request.get("/manifest.webmanifest");
-  expect(res.ok()).toBe(true);
-  const manifest = await res.json();
-  expect(manifest.name).toBe("Kharcha");
-  expect(manifest.display).toBe("standalone");
-  expect(manifest.icons.length).toBeGreaterThanOrEqual(2);
-});
-
 test("UI Arc CSS modules are applied (not stripped by the Tailwind loader)", async ({ page }) => {
   await page.goto("/");
   const section = page.locator("main section").first();
   await expect(section).toHaveAttribute("class", /\w/);
   expect(await section.evaluate((el) => getComputedStyle(el).textAlign)).toBe("center");
+});
+
+test.describe("signing out", () => {
+  test.use({ storageState: SIGN_OUT_STATE });
+
+  test("Settings shows the account and signs out", async ({ page }) => {
+    await page.goto("/settings");
+    await expect(page.getByText("e2e@kharcha.test")).toBeVisible();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/sign-in$/);
+  });
 });

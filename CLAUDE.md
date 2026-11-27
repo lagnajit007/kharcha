@@ -21,10 +21,15 @@ Next.js 16 (App Router, TS, `src/`) · UI Arc free components in `src/components
 - Never log amounts, payees or screenshots.
 - UI Arc free components first. Check https://uiarc.dev/llms.txt before building anything custom. Never install or rebuild Pro items.
 - Colours: UI Arc semantic tokens only (`--background`, `--surface`, `--foreground`, `--border`, `--accent` …),
-  e.g. `bg-[var(--surface)]`. No hex in `src/` (enforced by a test; the only exception is `src/lib/theme-colors.ts`).
+  e.g. `bg-[var(--surface)]`. No hex in `src/` (enforced by a test; exceptions: `src/lib/theme-colors.ts` and Google's
+  brand mark `src/components/google-mark.tsx`).
   Tailwind's default palette is removed in `globals.css`.
 - Theme: `data-theme` (light/dark, follows system by default) and `data-accent="blue"` on `<html>`.
 - Mobile first at 375px. Signed-in pages live in `src/app/(app)/`, whose layout renders the header and
   `FloatingNav` (`src/components/ui/floating-nav.tsx`); keep 112px bottom padding so it never covers content.
+- Database: migrations in `supabase/migrations/` (timestamped), tested offline with PGlite in `tests/db/`.
+  Every table has RLS and a composite `(id, user_id)` FK to its parent. Apply with `npm run db:push`.
+- Auth: `src/proxy.ts` refreshes the session; pages call `requireOnboardedUser()` inside `<Suspense>`
+  (Cache Components makes reading cookies outside Suspense a build error).
 - A PostToolUse hook (`.claude/settings.json` -> `scripts/check-edit.mjs`) lints and typechecks after every edit.
 - Run typecheck, lint, test and build before saying a task is done.

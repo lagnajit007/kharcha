@@ -1,12 +1,28 @@
+import { Suspense, type ReactNode } from "react";
 import { AppHeader } from "@/components/app-header";
 import FloatingNav from "@/components/ui/floating-nav";
+import { requireOnboardedUser } from "@/lib/auth/session";
 
-/** Signed-in app shell. Landing and sign-in pages (M1) live outside this group, so they get no nav. */
+/** Signed in and onboarded, or redirect. Reads the session, so it sits behind Suspense. */
+async function AppGate({ children }: { children: ReactNode }) {
+  await requireOnboardedUser();
+  return children;
+}
+
+/**
+ * Signed-in app shell. The header and nav are in the static shell and paint instantly;
+ * the page streams in once the session is checked. Sign-in and onboarding live outside
+ * this group, so they get no nav.
+ */
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col">
       <AppHeader />
-      <main className="flex flex-1 flex-col px-4 pb-[112px]">{children}</main>
+      <main className="flex flex-1 flex-col px-4 pb-[112px]">
+        <Suspense fallback={<div aria-busy="true" className="flex-1" />}>
+          <AppGate>{children}</AppGate>
+        </Suspense>
+      </main>
       {/* M5 wires the real inbox count. */}
       <FloatingNav inboxCount={0} />
     </div>

@@ -5,7 +5,12 @@ import { describe, expect, it } from "vitest";
 // Rule: no hard-coded hex colours in src/. Vendored UI Arc files and the one documented
 // colours file (for the manifest / theme-color meta) are exempt.
 const root = join(__dirname, "..", "..", "src");
-const exempt = [join("components", "arc") + sep, join("lib", "theme-colors.ts")];
+// google-mark.tsx: Google requires its exact brand colours on the sign-in button.
+const exempt = [
+  join("components", "arc") + sep,
+  join("lib", "theme-colors.ts"),
+  join("components", "google-mark.tsx"),
+];
 const hex = /#[0-9a-fA-F]{3,8}\b/g;
 
 function walk(dir: string): string[] {

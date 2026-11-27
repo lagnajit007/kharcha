@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { requireSignedIn } from "./signed-in";
+
+requireSignedIn();
 
 const tabs = [
   { label: "Payments", path: "/transactions", heading: "Payments" },

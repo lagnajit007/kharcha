@@ -16,6 +16,8 @@
 /test-results/
 /blob-report/
 /playwright/.cache/
+# signed-in e2e session cookies
+/playwright/.auth/
 
 # next.js
 /.next/

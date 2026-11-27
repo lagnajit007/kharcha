@@ -11,8 +11,11 @@ export default defineConfig({
   reporter: "list",
   use: { baseURL, trace: "on-first-retry" },
   projects: [
+    // Creates the signed-in session for app-route tests (only when E2E_SIGNED_IN=1).
+    { name: "setup", testMatch: /auth\.setup\.ts/ },
     {
       name: "mobile-chrome",
+      dependencies: ["setup"],
       use: {
         ...devices["Pixel 7"],
         viewport: { width: 375, height: 812 },

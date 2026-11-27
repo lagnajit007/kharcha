@@ -30,12 +30,22 @@ cp .env.example .env.local
 ## 3. Link the CLI (needed for migrations in M1)
 
 ```bash
-npx supabase login          # opens the browser
-npm run db:link -- --project-ref <your-project-ref>   # ref is in the project URL
+npx supabase login
+npx supabase link --project-ref YOUR_PROJECT_REF
 ```
 
-After M1 adds migrations: `npm run db:push` applies them to the linked (remote) project, `npm run db:types` regenerates
-`src/lib/supabase/database.types.ts`.
+`YOUR_PROJECT_REF` is the part of your Supabase URL before `.supabase.co`. (Call the CLI directly here:
+`npm run db:link -- --project-ref …` makes npm swallow the `--project-ref` flag.)
+
+Apply migrations to the linked (remote) project and refresh the TypeScript types:
+
+```bash
+npm run db:push    # shows the migrations and asks you to confirm
+npm run db:types   # regenerates src/lib/supabase/database.types.ts
+```
+
+Migrations live in `supabase/migrations/` and are tested offline in PGlite by `npm test`
+(`tests/db/`), so a failing migration shows up before it reaches the real database.
 
 ## 4. Google sign-in (needed for M1)
 
@@ -46,8 +56,20 @@ After M1 adds migrations: `npm run db:push` applies them to the linked (remote) 
    enable.
 4. Supabase → **Authentication → URL Configuration**:
    - Site URL: your Vercel production URL.
-   - Redirect URLs: `http://localhost:3000/**` and `https://*-lagnajit007s-projects.vercel.app/**`
-     (preview deployments).
+   - Redirect URLs: `http://localhost:3000/**`, your production URL followed by `/**`, and
+     `https://*-lagnajit007s-projects.vercel.app/**` (preview deployments). The app sends Google
+     back to `/auth/callback` on whichever of these it is running on.
+
+## 6. Tests that use the real project (optional)
+
+Both create throwaway accounts in your Supabase project using the service-role key, and are off by
+default:
+
+- `RUN_LIVE_DB_TESTS=1 npm test -- live` — creates two users, checks one can't read the other's
+  rows, deletes both.
+- `E2E_SIGNED_IN=1 npm run e2e` — (re)creates one test user, `e2e@kharcha.test`, with a random
+  password each run, and runs the signed-in app tests as that user. Its session cookies are written
+  to `playwright/.auth/` (git-ignored).
 
 ## 5. Vercel
 
