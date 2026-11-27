@@ -1,0 +1,43 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Dark utilities follow UI Arc's data-theme attribute, not a .dark class. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Remove Tailwind's default colour palette (bg-white, blue-500 …) so only UI Arc tokens exist.
+   Prefer arbitrary values like bg-[var(--surface)]; the aliases below are the same tokens. */
+@theme {
+  --color-*: initial;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-foreground: var(--foreground);
+  --color-secondary: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --font-sans: var(--font-body);
+  --font-heading: var(--font-display);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    font-family: var(--font-body);
+    letter-spacing: var(--tracking-body);
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    -webkit-tap-highlight-color: transparent;
+  }
+}
