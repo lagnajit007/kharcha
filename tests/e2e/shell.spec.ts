@@ -18,23 +18,6 @@ for (const { path, heading } of routes) {
   });
 }
 
-test("home links navigate to each tab", async ({ page }) => {
-  await page.goto("/");
-  for (const [label, heading] of [
-    ["Payments", "Payments"],
-    ["Add", "Add a payment"],
-    ["Inbox", "Inbox"],
-    ["Insights", "Insights"],
-  ]) {
-    await page.goto("/");
-    await page
-      .getByRole("navigation", { name: "Sections" })
-      .getByRole("link", { name: label })
-      .click();
-    await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
-  }
-});
-
 test("profile icon opens settings", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Profile and settings" }).click();

@@ -24,5 +24,7 @@ Next.js 16 (App Router, TS, `src/`) · UI Arc free components in `src/components
   e.g. `bg-[var(--surface)]`. No hex in `src/` (enforced by a test; the only exception is `src/lib/theme-colors.ts`).
   Tailwind's default palette is removed in `globals.css`.
 - Theme: `data-theme` (light/dark, follows system by default) and `data-accent="blue"` on `<html>`.
-- Mobile first at 375px. Pages keep 112px bottom padding for the floating nav.
+- Mobile first at 375px. Signed-in pages live in `src/app/(app)/`, whose layout renders the header and
+  `FloatingNav` (`src/components/ui/floating-nav.tsx`); keep 112px bottom padding so it never covers content.
+- A PostToolUse hook (`.claude/settings.json` -> `scripts/check-edit.mjs`) lints and typechecks after every edit.
 - Run typecheck, lint, test and build before saying a task is done.

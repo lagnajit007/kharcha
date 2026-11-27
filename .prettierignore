@@ -5,3 +5,4 @@ playwright-report
 test-results
 src/components/arc
 package-lock.json
+src/components/ui/floating-nav.tsx

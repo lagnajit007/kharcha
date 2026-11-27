@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/check-edit.mjs\"",
+            "timeout": 90,
+            "statusMessage": "Linting and typechecking…"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Inter } from "next/font/google";
 import "@/components/arc/foundation.css";
 import "./globals.css";
-import { AppHeader } from "@/components/app-header";
 import { ThemeSync } from "@/components/theme-toggle";
 import { themeInitScript } from "@/lib/theme";
 import { themeColors } from "@/lib/theme-colors";
@@ -43,10 +42,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-dvh">
         <ThemeSync />
-        <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col">
-          <AppHeader />
-          <main className="flex flex-1 flex-col px-4 pb-[112px]">{children}</main>
-        </div>
+        {children}
       </body>
     </html>
   );
