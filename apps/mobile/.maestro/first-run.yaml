@@ -1,0 +1,12 @@
+# A1: first run reaches Home in three screens, no account. Run: maestro test .maestro/first-run.yaml
+appId: app.kharcha.android
+---
+- clearState
+- launchApp
+- assertVisible: "See what you actually bought"
+- tapOn: "Next"
+- assertVisible: "Your data stays on this phone"
+- tapOn: "Next"
+- assertVisible: "Lock Kharcha?"
+- tapOn: "Skip for now"
+- assertVisible: "No spending yet"

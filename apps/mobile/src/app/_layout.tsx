@@ -1,0 +1,70 @@
+import "../global.css";
+import { useEffect } from "react";
+import { View } from "react-native";
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import * as SplashScreen from "expo-splash-screen";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
+import { DatabaseProvider } from "@/db/provider";
+import { LockProvider } from "@/lock/lock";
+import { PaymentsUiProvider } from "@/components/payments/payments-ui";
+import { Text } from "@/components/ui/primitives";
+import { ShieldCheck } from "@/components/ui/icons";
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+function HideSplash() {
+  useEffect(() => {
+    SplashScreen.hideAsync().catch(() => {});
+  }, []);
+  return null;
+}
+
+const ERRORS = {
+  encryption: {
+    title: "Encryption isn't available",
+    body: "This build can't encrypt your data, so Kharcha won't open it. Install the official build of Kharcha.",
+  },
+  key: {
+    title: "Your data can't be unlocked",
+    body: "The key that protects Kharcha's data on this phone is missing, so the data can't be read. Reinstall Kharcha and restore a backup (backups arrive in a later update).",
+  },
+  other: {
+    title: "Kharcha couldn't start",
+    body: "Something went wrong opening your data. Close Kharcha and open it again.",
+  },
+} as const;
+
+function ErrorScreen({ reason }: { reason: keyof typeof ERRORS }) {
+  return (
+    <View className="flex-1 items-center justify-center gap-3 bg-background px-8">
+      <HideSplash />
+      <ShieldCheck size={32} className="text-danger" />
+      <Text variant="title" className="text-center">
+        {ERRORS[reason].title}
+      </Text>
+      <Text variant="small" className="text-center">
+        {ERRORS[reason].body}
+      </Text>
+    </View>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <GestureHandlerRootView className="flex-1">
+      <StatusBar style="auto" />
+      <DatabaseProvider renderLoading={() => null} renderError={(reason) => <ErrorScreen reason={reason} />}>
+        <HideSplash />
+        <LockProvider>
+          <BottomSheetModalProvider>
+            <PaymentsUiProvider>
+              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }} />
+            </PaymentsUiProvider>
+          </BottomSheetModalProvider>
+        </LockProvider>
+      </DatabaseProvider>
+    </GestureHandlerRootView>
+  );
+}

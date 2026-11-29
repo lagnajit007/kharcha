@@ -1,0 +1,203 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { AppState, Pressable, View } from "react-native";
+import * as Crypto from "expo-crypto";
+import * as LocalAuthentication from "expo-local-authentication";
+import * as ScreenCapture from "expo-screen-capture";
+import * as SecureStore from "expo-secure-store";
+import { Delete, Fingerprint, Lock } from "@/components/ui/icons";
+import { useDb, useQuery } from "@/db/provider";
+import { getSetting, setSetting } from "@/db/repo";
+import { createPinRecord, verifyPin, type PinRecord } from "@/lib/pin";
+import { Button, Text, cn } from "@/components/ui/primitives";
+
+const PIN_KEY = "kharcha.lock.pin";
+export const TIMEOUT_CHOICES = [
+  { label: "Immediately", ms: 0 },
+  { label: "After 1 minute", ms: 60_000 },
+  { label: "After 5 minutes", ms: 300_000 },
+];
+
+export type LockSettings = { enabled: boolean; biometric: boolean; timeoutMs: number };
+
+type Ctx = {
+  settings: LockSettings;
+  enable: (pin: string, biometric: boolean) => Promise<void>;
+  disable: () => Promise<void>;
+  setBiometric: (on: boolean) => void;
+  setTimeoutMs: (ms: number) => void;
+};
+const LockContext = createContext<Ctx | null>(null);
+export const useLock = () => {
+  const ctx = useContext(LockContext);
+  if (!ctx) throw new Error("useLock outside LockProvider");
+  return ctx;
+};
+
+async function readPin(): Promise<PinRecord | null> {
+  const raw = await SecureStore.getItemAsync(PIN_KEY);
+  return raw ? (JSON.parse(raw) as PinRecord) : null;
+}
+
+/**
+ * App lock (A3): off by default; PIN or fingerprint/face; locks after the chosen time in the
+ * background. While on, FLAG_SECURE hides amounts from the recent-apps preview and screenshots.
+ */
+export function LockProvider({ children }: { children: ReactNode }) {
+  const { mutate } = useDb();
+  const settings = useQuery<LockSettings>((db) => ({
+    enabled: getSetting(db, "lock.enabled", "0") === "1",
+    biometric: getSetting(db, "lock.biometric", "0") === "1",
+    timeoutMs: Number(getSetting(db, "lock.timeoutMs", "60000")),
+  }));
+  const [locked, setLocked] = useState(settings.enabled);
+  const [covered, setCovered] = useState(false);
+  const backgroundedAt = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (settings.enabled) ScreenCapture.preventScreenCaptureAsync("lock").catch(() => {});
+    else ScreenCapture.allowScreenCaptureAsync("lock").catch(() => {});
+  }, [settings.enabled]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (!settings.enabled) return;
+      if (state === "active") {
+        setCovered(false);
+        const away = backgroundedAt.current;
+        backgroundedAt.current = null;
+        if (away !== null && Date.now() - away >= settings.timeoutMs) setLocked(true);
+      } else {
+        setCovered(true);
+        if (state === "background" && backgroundedAt.current === null) backgroundedAt.current = Date.now();
+      }
+    });
+    return () => sub.remove();
+  }, [settings.enabled, settings.timeoutMs]);
+
+  const enable = useCallback(
+    async (pin: string, biometric: boolean) => {
+      const record = createPinRecord(pin, await Crypto.getRandomBytesAsync(16));
+      await SecureStore.setItemAsync(PIN_KEY, JSON.stringify(record), {
+        keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+      });
+      mutate((db) => {
+        setSetting(db, "lock.enabled", "1");
+        setSetting(db, "lock.biometric", biometric ? "1" : "0");
+      });
+    },
+    [mutate],
+  );
+
+  const disable = useCallback(async () => {
+    await SecureStore.deleteItemAsync(PIN_KEY);
+    mutate((db) => {
+      setSetting(db, "lock.enabled", "0");
+      setSetting(db, "lock.biometric", "0");
+    });
+    setLocked(false);
+  }, [mutate]);
+
+  const value: Ctx = {
+    settings,
+    enable,
+    disable,
+    setBiometric: (on) => mutate((db) => setSetting(db, "lock.biometric", on ? "1" : "0")),
+    setTimeoutMs: (ms) => mutate((db) => setSetting(db, "lock.timeoutMs", String(ms))),
+  };
+
+  return (
+    <LockContext.Provider value={value}>
+      {children}
+      {settings.enabled && locked && <LockScreen biometric={settings.biometric} onUnlock={() => setLocked(false)} />}
+      {settings.enabled && covered && !locked && <View className="absolute inset-0 bg-background" />}
+    </LockContext.Provider>
+  );
+}
+
+const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "bio", "0", "del"] as const;
+
+function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () => void }) {
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState<string>();
+  const [showHelp, setShowHelp] = useState(false);
+
+  const tryBiometric = useCallback(async () => {
+    const ok = (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
+    if (!ok) return;
+    const result = await LocalAuthentication.authenticateAsync({
+      promptMessage: "Unlock Kharcha",
+      cancelLabel: "Use PIN",
+      disableDeviceFallback: true,
+    });
+    if (result.success) onUnlock();
+  }, [onUnlock]);
+
+  useEffect(() => {
+    if (biometric) tryBiometric();
+  }, [biometric, tryBiometric]);
+
+  async function press(key: (typeof KEYS)[number]) {
+    if (key === "bio") return tryBiometric();
+    if (key === "del") return setPin((p) => p.slice(0, -1));
+    const next = (pin + key).slice(0, 6);
+    setPin(next);
+    setError(undefined);
+    if (next.length >= 4) {
+      const record = await readPin();
+      if (record && verifyPin(next, record)) onUnlock();
+      else if (next.length === 6) {
+        setPin("");
+        setError("Wrong PIN. Try again.");
+      }
+    }
+  }
+
+  return (
+    <View className="absolute inset-0 items-center justify-center gap-8 bg-background px-8">
+      <View className="items-center gap-3">
+        <Lock size={32} className="text-foreground" />
+        <Text variant="title">Kharcha is locked</Text>
+        <View className="flex-row gap-3" accessibilityLabel={`${pin.length} digits entered`}>
+          {Array.from({ length: 6 }, (_, i) => (
+            <View key={i} className={cn("h-3 w-3 rounded-full", i < pin.length ? "bg-accent" : "bg-muted")} />
+          ))}
+        </View>
+        {error && <Text className="text-danger">{error}</Text>}
+      </View>
+      <View className="w-72 flex-row flex-wrap justify-between gap-y-4">
+        {KEYS.map((k) => (
+          <Pressable
+            key={k}
+            accessibilityRole="button"
+            accessibilityLabel={k === "bio" ? "Use fingerprint" : k === "del" ? "Delete digit" : k}
+            disabled={k === "bio" && !biometric}
+            onPress={() => press(k)}
+            className={cn(
+              "h-16 w-20 items-center justify-center rounded-panel active:bg-muted",
+              k === "bio" && !biometric && "opacity-0",
+            )}
+          >
+            {k === "bio" ? (
+              <Fingerprint size={28} className="text-foreground" />
+            ) : k === "del" ? (
+              <Delete size={26} className="text-foreground" />
+            ) : (
+              <Text className="text-3xl">{k}</Text>
+            )}
+          </Pressable>
+        ))}
+      </View>
+      <Button variant="ghost" onPress={() => setShowHelp((s) => !s)}>
+        Forgot PIN?
+      </Button>
+      {showHelp && (
+        <Text variant="small" className="text-center">
+          {biometric ? "Use your fingerprint to unlock. " : ""}Your data is encrypted with no way around the lock.
+          Without the PIN
+          {biometric ? " or fingerprint" : ""}, the only option is restoring a backup (coming in a later update) after
+          reinstalling.
+        </Text>
+      )}
+    </View>
+  );
+}

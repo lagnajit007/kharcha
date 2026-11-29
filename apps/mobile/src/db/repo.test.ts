@@ -1,0 +1,405 @@
+import { createTestDb, migrationFiles } from "./test-db";
+import type { Db } from "./types";
+import {
+  archiveItem,
+  deletePayment,
+  getPayment,
+  getSetting,
+  listItems,
+  mergeItems,
+  monthSummary,
+  renameItem,
+  savePayment,
+  searchPaymentIds,
+  seedStarter,
+  setSetting,
+  suggestItems,
+  updatePayment,
+} from "./repo";
+import { STARTER_ITEMS } from "../lib/starter";
+
+// Fixed "now": 28 Nov 2026, 10:00 IST.
+const NOW = Date.parse("2026-11-28T10:00:00+05:30");
+const at = (iso: string) => Date.parse(iso);
+
+async function fresh() {
+  const { db, raw } = await createTestDb();
+  seedStarter(db);
+  return { db, raw };
+}
+
+function itemId(db: Db, name: string) {
+  const found = listItems(db).find((i) => i.name.toLowerCase() === name.toLowerCase());
+  if (!found) throw new Error(`no item ${name}`);
+  return found.id;
+}
+
+describe("migrations and starter data (A2, A7)", () => {
+  it("apply cleanly and create the Phase A tables plus search", async () => {
+    const { raw } = await createTestDb();
+    expect(migrationFiles().length).toBeGreaterThanOrEqual(2);
+    const tables = raw
+      .exec("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'")[0]
+      .values.map((r) => r[0]);
+    for (const t of ["category", "item", "shop", "payment", "item_line", "shop_item_stat", "setting", "payment_fts"]) {
+      expect(tables).toContain(t);
+    }
+  });
+
+  it("seeds about 30 starter items in starter categories, once", async () => {
+    const { db } = await fresh();
+    seedStarter(db);
+    const items = listItems(db);
+    expect(items.length).toBe(STARTER_ITEMS.length);
+    expect(items.length).toBeGreaterThanOrEqual(28);
+    for (const name of ["Milk", "Chai", "Cigarettes", "Metro", "Groceries", "Snacks", "Fuel", "Mobile recharge"]) {
+      expect(items.map((i) => i.name)).toContain(name);
+    }
+    expect(items.every((i) => i.categoryId)).toBe(true);
+  });
+});
+
+describe("savePayment (A4)", () => {
+  it("saves amount, shop, app, note and items, and marks it tagged", async () => {
+    const { db } = await fresh();
+    const id = savePayment(
+      db,
+      {
+        amountPaise: 2000,
+        shopName: "  Umbika   Shahu ",
+        upiApp: "navi",
+        note: "evening",
+        occurredAt: at("2026-11-27T20:15:00+05:30"),
+        lines: [{ itemId: itemId(db, "Cigarettes"), amountPaise: 2000 }],
+      },
+      NOW,
+    );
+    const p = getPayment(db, id)!;
+    expect(p).toMatchObject({
+      amountPaise: 2000,
+      upiApp: "navi",
+      note: "evening",
+      status: "tagged",
+      kind: "spend",
+      direction: "debit",
+      shopName: "Umbika Shahu",
+    });
+    expect(p.lines.map((l) => [l.itemName, l.amountPaise, l.qty])).toEqual([["Cigarettes", 2000, 1]]);
+  });
+
+  it("reuses a shop by name in any case, and creates new items under Other", async () => {
+    const { db } = await fresh();
+    savePayment(db, { amountPaise: 1000, shopName: "Raju Tea", upiApp: "gpay", lines: [] }, NOW);
+    const id = savePayment(
+      db,
+      {
+        amountPaise: 1500,
+        shopName: "raju tea",
+        upiApp: "gpay",
+        lines: [{ itemName: "Bun maska", amountPaise: 1500 }],
+      },
+      NOW,
+    );
+    const p = getPayment(db, id)!;
+    expect(p.shopName).toBe("Raju Tea");
+    expect(listItems(db).find((i) => i.name === "Bun maska")?.categoryName).toBe("Other");
+  });
+
+  it("saves a payment with no items as untagged", async () => {
+    const { db } = await fresh();
+    const id = savePayment(db, { amountPaise: 21200, shopName: "Ganesh Medical", upiApp: "phonepe", lines: [] }, NOW);
+    expect(getPayment(db, id)!.status).toBe("untagged");
+  });
+
+  it("splits a payment across items with quantities, and refuses splits that don't add up", async () => {
+    const { db } = await fresh();
+    const id = savePayment(
+      db,
+      {
+        amountPaise: 31200,
+        shopName: "Zepto",
+        upiApp: "phonepe",
+        lines: [
+          { itemName: "Snacks", amountPaise: 15000 },
+          { itemId: itemId(db, "Milk"), qty: 2, amountPaise: 6200 },
+          { itemName: "Delivery fee", amountPaise: 10000 },
+        ],
+      },
+      NOW,
+    );
+    expect(getPayment(db, id)!.lines).toHaveLength(3);
+    expect(() =>
+      savePayment(
+        db,
+        {
+          amountPaise: 10000,
+          shopName: "Kirana",
+          upiApp: "gpay",
+          lines: [
+            { itemName: "Milk", amountPaise: 6000 },
+            { itemName: "Bread", amountPaise: 3000 },
+          ],
+        },
+        NOW,
+      ),
+    ).toThrow(/add up/);
+    // Nothing half-saved.
+    expect(searchPaymentIds(db, "kirana")).toEqual([]);
+  });
+
+  it("rejects zero amounts, empty shops and future times (edge case 25)", async () => {
+    const { db } = await fresh();
+    const base = { amountPaise: 100, shopName: "X", upiApp: "gpay", lines: [] };
+    expect(() => savePayment(db, { ...base, amountPaise: 0 }, NOW)).toThrow();
+    expect(() => savePayment(db, { ...base, shopName: "   " }, NOW)).toThrow(/shop/i);
+    expect(() => savePayment(db, { ...base, occurredAt: NOW + 60 * 60_000 }, NOW)).toThrow(/future/);
+  });
+
+  it("records cash payments (edge case 26)", async () => {
+    const { db } = await fresh();
+    const id = savePayment(db, { amountPaise: 5000, shopName: "Sabziwala", upiApp: "cash", lines: [] }, NOW);
+    expect(getPayment(db, id)!.upiApp).toBe("cash");
+  });
+});
+
+describe("shop memory and suggestions (A4, PRD C2)", () => {
+  it("ranks items by what was chosen at this shop at this amount", async () => {
+    const { db } = await fresh();
+    const chai = itemId(db, "Chai");
+    const cig = itemId(db, "Cigarettes");
+    const pay = (amountPaise: number, item: number) =>
+      savePayment(db, { amountPaise, shopName: "Tapri", upiApp: "navi", lines: [{ itemId: item, amountPaise }] }, NOW);
+    pay(2000, chai);
+    pay(2000, chai);
+    pay(2000, chai);
+    pay(4000, cig);
+    pay(4000, cig);
+
+    const shopId = getPayment(db, pay(2000, chai))!.shopId!;
+    const at20 = suggestItems(db, shopId, 2000);
+    expect(at20[0]).toMatchObject({ itemId: chai, preselect: true });
+    const at40 = suggestItems(db, shopId, 4000);
+    expect(at40[0].itemId).toBe(cig);
+    expect(at40[0].preselect).toBe(false); // only 2 times at ₹40
+  });
+});
+
+describe("updatePayment / deletePayment (A5)", () => {
+  it("edits details and keeps item quantities", async () => {
+    const { db } = await fresh();
+    const milk = itemId(db, "Milk");
+    const id = savePayment(
+      db,
+      { amountPaise: 6200, shopName: "Kirana", upiApp: "gpay", lines: [{ itemId: milk, qty: 2, amountPaise: 6200 }] },
+      NOW,
+    );
+    updatePayment(
+      db,
+      id,
+      {
+        amountPaise: 6200,
+        shopName: "Sharma Kirana",
+        upiApp: "bhim",
+        note: "fixed",
+        occurredAt: at("2026-11-26T08:00:00+05:30"),
+        lines: [{ itemId: milk, amountPaise: 6200 }],
+      },
+      NOW,
+    );
+    const p = getPayment(db, id)!;
+    expect(p).toMatchObject({ shopName: "Sharma Kirana", upiApp: "bhim", note: "fixed" });
+    expect(p.lines[0].qty).toBe(2);
+  });
+
+  it("rejects an edit that doesn't add up and changes nothing", async () => {
+    const { db } = await fresh();
+    const id = savePayment(
+      db,
+      { amountPaise: 5000, shopName: "A", upiApp: "gpay", lines: [{ itemName: "Milk", amountPaise: 5000 }] },
+      NOW,
+    );
+    expect(() =>
+      updatePayment(
+        db,
+        id,
+        { amountPaise: 5000, shopName: "A", upiApp: "gpay", lines: [{ itemName: "Milk", amountPaise: 100 }] },
+        NOW,
+      ),
+    ).toThrow(/add up/);
+    expect(getPayment(db, id)!.lines[0].amountPaise).toBe(5000);
+  });
+
+  it("deletes the payment, its items and its search entry", async () => {
+    const { db, raw } = await fresh();
+    const id = savePayment(
+      db,
+      { amountPaise: 2500, shopName: "Delete Me", upiApp: "gpay", lines: [{ itemName: "Chai", amountPaise: 2500 }] },
+      NOW,
+    );
+    deletePayment(db, id);
+    expect(getPayment(db, id)).toBeUndefined();
+    expect(raw.exec("select count(*) from item_line")[0].values[0][0]).toBe(0);
+    expect(searchPaymentIds(db, "delete")).toEqual([]);
+  });
+});
+
+describe("rename, merge, archive keep history (A7, edge case 19)", () => {
+  it("renaming an item updates past payments and search", async () => {
+    const { db } = await fresh();
+    const id = savePayment(
+      db,
+      { amountPaise: 3000, shopName: "Kirana", upiApp: "gpay", lines: [{ itemName: "Milk", amountPaise: 3000 }] },
+      NOW,
+    );
+    renameItem(db, itemId(db, "Milk"), "Milk (500 ml)");
+    expect(getPayment(db, id)!.lines[0].itemName).toBe("Milk (500 ml)");
+    expect(searchPaymentIds(db, "500")).toEqual([id]);
+    expect(() => renameItem(db, itemId(db, "Chai"), "milk (500 ML)")).toThrow(/already/);
+  });
+
+  it("merging moves every payment and shop-memory count to the kept item", async () => {
+    const { db } = await fresh();
+    const a = savePayment(
+      db,
+      { amountPaise: 2000, shopName: "Tapri", upiApp: "gpay", lines: [{ itemName: "Chai", amountPaise: 2000 }] },
+      NOW,
+    );
+    const b = savePayment(
+      db,
+      {
+        amountPaise: 2000,
+        shopName: "Tapri",
+        upiApp: "gpay",
+        lines: [{ itemName: "Cutting chai", amountPaise: 2000 }],
+      },
+      NOW,
+    );
+    const before = monthSummary(db, NOW).thisMonthPaise;
+    mergeItems(db, itemId(db, "Cutting chai"), itemId(db, "Chai"));
+    expect(listItems(db).some((i) => i.name === "Cutting chai")).toBe(false);
+    expect(getPayment(db, a)!.lines[0].itemName).toBe("Chai");
+    expect(getPayment(db, b)!.lines[0].itemName).toBe("Chai");
+    const shopId = getPayment(db, a)!.shopId!;
+    expect(suggestItems(db, shopId, 2000)[0]).toMatchObject({ itemId: itemId(db, "Chai"), timesChosen: 2 });
+    expect(monthSummary(db, NOW).thisMonthPaise).toBe(before);
+  });
+
+  it("archived items keep their history but leave the picker", async () => {
+    const { db } = await fresh();
+    const id = savePayment(
+      db,
+      { amountPaise: 4000, shopName: "Paan", upiApp: "bhim", lines: [{ itemName: "Cigarettes", amountPaise: 4000 }] },
+      NOW,
+    );
+    archiveItem(db, itemId(db, "Cigarettes"), true);
+    expect(getPayment(db, id)!.lines[0].itemName).toBe("Cigarettes");
+    expect(listItems(db, { includeArchived: false }).some((i) => i.name === "Cigarettes")).toBe(false);
+  });
+});
+
+describe("search (A5)", () => {
+  it("finds payments by shop, item or note, any case, by prefix", async () => {
+    const { db } = await fresh();
+    const zepto = savePayment(
+      db,
+      {
+        amountPaise: 9000,
+        shopName: "Zepto",
+        upiApp: "phonepe",
+        note: "Party snacks",
+        lines: [{ itemName: "Snacks", amountPaise: 9000 }],
+      },
+      NOW,
+    );
+    const kirana = savePayment(
+      db,
+      { amountPaise: 3000, shopName: "Umbika Shahu", upiApp: "navi", lines: [{ itemName: "Milk", amountPaise: 3000 }] },
+      NOW,
+    );
+    expect(searchPaymentIds(db, "zep")).toEqual([zepto]);
+    expect(searchPaymentIds(db, "PARTY")).toEqual([zepto]);
+    expect(searchPaymentIds(db, "umbika sha")).toEqual([kirana]);
+    expect(searchPaymentIds(db, "milk")).toEqual([kirana]);
+    expect(searchPaymentIds(db, '"; drop table payment; --')).toEqual([]);
+  });
+
+  it("returns in under 200 ms on 5,000 payments", async () => {
+    const { db } = await fresh();
+    const shops = Array.from({ length: 60 }, (_, i) => `Shop ${i} ${["Kirana", "Tapri", "Medical", "Store"][i % 4]}`);
+    const items = ["Milk", "Chai", "Snacks", "Fuel", "Metro", "Groceries"];
+    db.transaction((tx) => {
+      for (let i = 0; i < 5000; i++) {
+        savePayment(
+          tx,
+          {
+            amountPaise: 1000 + (i % 97) * 100,
+            shopName: shops[i % shops.length],
+            upiApp: "gpay",
+            occurredAt: NOW - i * 3_600_000,
+            lines: [{ itemName: items[i % items.length], amountPaise: 1000 + (i % 97) * 100 }],
+          },
+          NOW,
+        );
+      }
+    });
+    const start = performance.now();
+    const ids = searchPaymentIds(db, "medical");
+    const ms = performance.now() - start;
+    expect(ids.length).toBe(1250);
+    expect(ms).toBeLessThan(200);
+
+    // Home's numbers come from indexed aggregates, fast enough for a < 1 s open (A6).
+    const t0 = performance.now();
+    monthSummary(db, NOW);
+    expect(performance.now() - t0).toBeLessThan(300);
+  }, 60_000);
+});
+
+describe("monthSummary (A6)", () => {
+  it("compares this month with last, counting only own spend", async () => {
+    const { db } = await fresh();
+    const add = (amountPaise: number, iso: string, item: string, extra: object = {}) =>
+      savePayment(
+        db,
+        {
+          amountPaise,
+          shopName: "S",
+          upiApp: "gpay",
+          occurredAt: at(iso),
+          lines: [{ itemName: item, amountPaise }],
+          ...extra,
+        },
+        NOW,
+      );
+    add(3000, "2026-11-01T00:30:00+05:30", "Milk"); // 1 Nov just after IST midnight: this month
+    add(4000, "2026-11-20T10:00:00+05:30", "Cigarettes");
+    add(4000, "2026-11-21T10:00:00+05:30", "Cigarettes");
+    add(10000, "2026-10-31T23:30:00+05:30", "Groceries"); // last month
+    const transfer = add(50000, "2026-11-22T10:00:00+05:30", "Chai");
+    db.run(
+      // Phase C sets kinds through the UI; a non-spend kind must never count.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require("drizzle-orm").sql`update payment set kind = 'self_transfer' where id = ${transfer}`,
+    );
+
+    const s = monthSummary(db, NOW);
+    expect(s.thisMonthPaise).toBe(11000);
+    expect(s.lastMonthPaise).toBe(10000);
+    expect(s.topItems.map((i) => [i.name, i.totalPaise, i.count])).toEqual([
+      ["Cigarettes", 8000, 2],
+      ["Milk", 3000, 1],
+    ]);
+    expect(s.topCategories[0]).toMatchObject({ name: "Habits", totalPaise: 8000 });
+    expect(s.recent[0].id).toBe(transfer);
+  });
+});
+
+describe("settings", () => {
+  it("stores and reads small values, defaulting when unset", async () => {
+    const { db } = await fresh();
+    expect(getSetting(db, "onboarded", "no")).toBe("no");
+    setSetting(db, "onboarded", "yes");
+    setSetting(db, "onboarded", "yes");
+    expect(getSetting(db, "onboarded", "no")).toBe("yes");
+  });
+});

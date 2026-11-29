@@ -1,0 +1,564 @@
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { amountBucket } from "../lib/split";
+import { isFuture, monthRange } from "../lib/days";
+import { FALLBACK_CATEGORY, STARTER_CATEGORIES, STARTER_ITEMS } from "../lib/starter";
+import { category, item, itemLine, payment, setting, shop, shopItemStat } from "./schema";
+import type { Db } from "./types";
+
+/** Thrown for problems the person can fix; the message is shown to them as written. */
+export class InputError extends Error {}
+
+const MAX_AMOUNT_PAISE = 10_00_000_00; // ₹10,00,000
+const PRESELECT_AFTER = 3; // PRD A4/C2: after 3 tags at a shop and amount, pre-select the top item
+
+const cleanName = (s: string) => s.trim().replace(/\s+/g, " ");
+
+export type LineInput = { itemId?: number; itemName?: string; qty?: number; amountPaise: number };
+export type PaymentInput = {
+  amountPaise: number;
+  shopName: string;
+  upiApp: string;
+  note?: string | null;
+  occurredAt?: number;
+  lines: LineInput[];
+};
+
+// ---------------------------------------------------------------------------------------------
+// Validation
+// ---------------------------------------------------------------------------------------------
+
+function validate(input: PaymentInput, now: number) {
+  const amount = input.amountPaise;
+  if (!Number.isInteger(amount) || amount <= 0) throw new InputError("Amount must be more than zero");
+  if (amount > MAX_AMOUNT_PAISE) throw new InputError("That amount looks too large");
+  const shopName = cleanName(input.shopName ?? "");
+  if (!shopName) throw new InputError("Add the shop or person you paid");
+  if (shopName.length > 120) throw new InputError("Shop name is too long");
+  const occurredAt = input.occurredAt ?? now;
+  if (isFuture(occurredAt, now)) throw new InputError("The payment time can't be in the future");
+  const note = input.note?.trim() ? input.note.trim().slice(0, 500) : null;
+  let sum = 0;
+  for (const l of input.lines) {
+    if (!Number.isInteger(l.amountPaise) || l.amountPaise <= 0)
+      throw new InputError("Each item needs an amount above zero");
+    if (l.qty !== undefined && !(l.qty > 0)) throw new InputError("Quantity must be above zero");
+    if (!l.itemId && !cleanName(l.itemName ?? "")) throw new InputError("Each item needs a name");
+    sum += l.amountPaise;
+  }
+  if (input.lines.length && sum !== amount) throw new InputError("Item amounts must add up to the payment total");
+  return { amount, shopName, occurredAt, note };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lookups that create on first use
+// ---------------------------------------------------------------------------------------------
+
+function categoryId(db: Db, name: string) {
+  return db
+    .select({ id: category.id })
+    .from(category)
+    .where(sql`lower(${category.name}) = lower(${name})`)
+    .get()?.id;
+}
+
+function resolveShop(db: Db, name: string) {
+  const found = db
+    .select({ id: shop.id })
+    .from(shop)
+    .where(
+      sql`lower(${shop.displayName}) = lower(${name})
+          or exists (select 1 from json_each(${shop.aliases}) where lower(value) = lower(${name}))`,
+    )
+    .orderBy(sql`lower(${shop.displayName}) = lower(${name}) desc`)
+    .get();
+  if (found) return found.id;
+  return db.insert(shop).values({ displayName: name }).returning({ id: shop.id }).get().id;
+}
+
+function resolveItem(db: Db, line: LineInput) {
+  if (line.itemId) {
+    const found = db.select({ id: item.id }).from(item).where(eq(item.id, line.itemId)).get();
+    if (!found) throw new InputError("That item no longer exists");
+    return found.id;
+  }
+  const name = cleanName(line.itemName ?? "");
+  const found = db
+    .select({ id: item.id, archived: item.archived })
+    .from(item)
+    .where(sql`lower(${item.name}) = lower(${name})`)
+    .get();
+  if (found) {
+    // Typing an archived item's name brings it back.
+    if (found.archived) db.update(item).set({ archived: false }).where(eq(item.id, found.id)).run();
+    return found.id;
+  }
+  return db
+    .insert(item)
+    .values({ name, categoryId: categoryId(db, FALLBACK_CATEGORY) ?? null })
+    .returning({ id: item.id })
+    .get().id;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Search index (FTS4, docid = payment id): shop name and aliases, item names, note
+// ---------------------------------------------------------------------------------------------
+
+function refreshSearch(db: Db, paymentIds: number[]) {
+  if (!paymentIds.length) return;
+  for (const id of paymentIds) {
+    db.run(sql`delete from payment_fts where docid = ${id}`);
+    db.run(sql`
+      insert into payment_fts (docid, body)
+      select p.id,
+             coalesce(s.display_name, '') || ' ' || coalesce((select group_concat(value, ' ') from json_each(s.aliases)), '')
+             || ' ' || coalesce((select group_concat(i.name, ' ') from item_line l join item i on i.id = l.item_id where l.payment_id = p.id), '')
+             || ' ' || coalesce(p.note, '')
+      from payment p left join shop s on s.id = p.shop_id
+      where p.id = ${id}`);
+  }
+}
+
+/** Payment ids whose shop, item names or note match every word (by prefix), newest first. */
+export function searchPaymentIds(db: Db, query: string): number[] {
+  const words = query
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ""))
+    .filter(Boolean)
+    .slice(0, 8);
+  if (!words.length) return [];
+  const match = words.map((w) => `${w}*`).join(" ");
+  return db
+    .all<{ id: number }>(
+      sql`select p.id from payment_fts f join payment p on p.id = f.docid
+          where payment_fts match ${match} order by p.occurred_at desc`,
+    )
+    .map((r) => r.id);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Writes
+// ---------------------------------------------------------------------------------------------
+
+function writeLines(db: Db, paymentId: number, lines: LineInput[], keepQty = new Map<number, number>()) {
+  for (const l of lines) {
+    const itemId = resolveItem(db, l);
+    db.insert(itemLine)
+      .values({ paymentId, itemId, qty: l.qty ?? keepQty.get(itemId) ?? 1, amountPaise: l.amountPaise })
+      .run();
+  }
+}
+
+/** Quick add (A4): payment, item lines and shop memory, all or nothing. Returns the payment id. */
+export function savePayment(db: Db, input: PaymentInput, now = Date.now()): number {
+  const v = validate(input, now);
+  return db.transaction((tx) => {
+    const shopId = resolveShop(tx, v.shopName);
+    const id = tx
+      .insert(payment)
+      .values({
+        amountPaise: v.amount,
+        direction: "debit",
+        occurredAt: v.occurredAt,
+        shopId,
+        upiApp: input.upiApp,
+        status: input.lines.length ? "tagged" : "untagged",
+        kind: "spend",
+        note: v.note,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({ id: payment.id })
+      .get().id;
+    writeLines(tx, id, input.lines);
+
+    // Shop memory: count each chosen item at this shop and amount bucket.
+    const bucket = amountBucket(v.amount);
+    const chosen = tx.select({ itemId: itemLine.itemId }).from(itemLine).where(eq(itemLine.paymentId, id)).all();
+    for (const { itemId } of chosen) {
+      if (!itemId) continue;
+      tx.insert(shopItemStat)
+        .values({ shopId, itemId, amountBucket: bucket, timesChosen: 1, lastChosenAt: now })
+        .onConflictDoUpdate({
+          target: [shopItemStat.shopId, shopItemStat.itemId, shopItemStat.amountBucket],
+          set: { timesChosen: sql`${shopItemStat.timesChosen} + 1`, lastChosenAt: now },
+        })
+        .run();
+    }
+    refreshSearch(tx, [id]);
+    return id;
+  });
+}
+
+/** Edit (A5). Item quantities are kept for items that stay on the payment. Shop memory isn't re-counted. */
+export function updatePayment(db: Db, id: number, input: PaymentInput, now = Date.now()) {
+  const v = validate(input, now);
+  db.transaction((tx) => {
+    const existing = tx
+      .select({ id: payment.id, occurredAt: payment.occurredAt })
+      .from(payment)
+      .where(eq(payment.id, id))
+      .get();
+    if (!existing) throw new InputError("That payment no longer exists");
+    const keepQty = new Map(
+      tx
+        .select({ itemId: itemLine.itemId, qty: itemLine.qty })
+        .from(itemLine)
+        .where(eq(itemLine.paymentId, id))
+        .all()
+        .filter((l) => l.itemId)
+        .map((l) => [l.itemId!, l.qty]),
+    );
+    tx.delete(itemLine).where(eq(itemLine.paymentId, id)).run();
+    writeLines(tx, id, input.lines, keepQty);
+    tx.update(payment)
+      .set({
+        amountPaise: v.amount,
+        shopId: resolveShop(tx, v.shopName),
+        upiApp: input.upiApp,
+        occurredAt: input.occurredAt ?? existing.occurredAt,
+        note: v.note,
+        status: input.lines.length ? "tagged" : "untagged",
+        updatedAt: now,
+      })
+      .where(eq(payment.id, id))
+      .run();
+    refreshSearch(tx, [id]);
+  });
+}
+
+export function deletePayment(db: Db, id: number) {
+  db.transaction((tx) => {
+    tx.run(sql`delete from payment_fts where docid = ${id}`);
+    tx.delete(payment).where(eq(payment.id, id)).run(); // item lines cascade
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Items and categories (A7): rename, merge and archive keep every past payment
+// ---------------------------------------------------------------------------------------------
+
+const paymentsWithItem = (db: Db, itemId: number) =>
+  db
+    .selectDistinct({ id: itemLine.paymentId })
+    .from(itemLine)
+    .where(eq(itemLine.itemId, itemId))
+    .all()
+    .map((r) => r.id);
+
+export function renameItem(db: Db, id: number, newName: string) {
+  const name = cleanName(newName);
+  if (!name) throw new InputError("Give the item a name");
+  db.transaction((tx) => {
+    const clash = tx
+      .select({ id: item.id })
+      .from(item)
+      .where(and(sql`lower(${item.name}) = lower(${name})`, sql`${item.id} <> ${id}`))
+      .get();
+    if (clash) throw new InputError(`An item called "${name}" already exists — merge them instead`);
+    tx.update(item).set({ name }).where(eq(item.id, id)).run();
+    refreshSearch(tx, paymentsWithItem(tx, id));
+  });
+}
+
+/** Moves every payment line and shop-memory count from one item to another, then removes the first. */
+export function mergeItems(db: Db, fromId: number, intoId: number) {
+  if (fromId === intoId) return;
+  db.transaction((tx) => {
+    const affected = paymentsWithItem(tx, fromId);
+    tx.update(itemLine).set({ itemId: intoId }).where(eq(itemLine.itemId, fromId)).run();
+    tx.run(sql`
+      insert into shop_item_stat (shop_id, item_id, amount_bucket, times_chosen, last_chosen_at)
+      select shop_id, ${intoId}, amount_bucket, times_chosen, last_chosen_at from shop_item_stat where item_id = ${fromId}
+      on conflict (shop_id, item_id, amount_bucket) do update set
+        times_chosen = shop_item_stat.times_chosen + excluded.times_chosen,
+        last_chosen_at = max(shop_item_stat.last_chosen_at, excluded.last_chosen_at)`);
+    tx.delete(shopItemStat).where(eq(shopItemStat.itemId, fromId)).run();
+    tx.delete(item).where(eq(item.id, fromId)).run();
+    refreshSearch(tx, affected);
+  });
+}
+
+export function archiveItem(db: Db, id: number, archived: boolean) {
+  db.update(item).set({ archived }).where(eq(item.id, id)).run();
+}
+
+export function addItem(db: Db, name: string, categoryName = FALLBACK_CATEGORY) {
+  const clean = cleanName(name);
+  if (!clean) throw new InputError("Give the item a name");
+  const exists = db
+    .select({ id: item.id })
+    .from(item)
+    .where(sql`lower(${item.name}) = lower(${clean})`)
+    .get();
+  if (exists) throw new InputError(`"${clean}" is already in your items`);
+  return db
+    .insert(item)
+    .values({ name: clean, categoryId: categoryId(db, categoryName) ?? null })
+    .returning({ id: item.id })
+    .get().id;
+}
+
+export function setItemCategory(db: Db, id: number, categoryIdValue: number | null) {
+  db.update(item).set({ categoryId: categoryIdValue }).where(eq(item.id, id)).run();
+}
+
+/** Starter categories and items, only into an empty database. */
+export function seedStarter(db: Db) {
+  const any = db.select({ id: category.id }).from(category).limit(1).get();
+  if (any) return;
+  db.transaction((tx) => {
+    for (const c of STARTER_CATEGORIES) tx.insert(category).values(c).run();
+    for (const i of STARTER_ITEMS) {
+      tx.insert(item)
+        .values({ name: i.name, unit: i.unit ?? null, categoryId: categoryId(tx, i.category) ?? null })
+        .run();
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reads
+// ---------------------------------------------------------------------------------------------
+
+export type ItemRow = {
+  id: number;
+  name: string;
+  unit: string | null;
+  archived: boolean;
+  categoryId: number | null;
+  categoryName: string | null;
+};
+
+export function listItems(db: Db, opts: { includeArchived?: boolean } = {}): ItemRow[] {
+  const rows = db
+    .select({
+      id: item.id,
+      name: item.name,
+      unit: item.unit,
+      archived: item.archived,
+      categoryId: item.categoryId,
+      categoryName: category.name,
+    })
+    .from(item)
+    .leftJoin(category, eq(category.id, item.categoryId))
+    .orderBy(sql`lower(${item.name})`)
+    .all();
+  return opts.includeArchived === false ? rows.filter((r) => !r.archived) : rows;
+}
+
+export function listCategories(db: Db) {
+  return db.select().from(category).orderBy(category.id).all();
+}
+
+/** Shops, most recently paid first. */
+export function listShops(db: Db) {
+  return db
+    .all<{ id: number; displayName: string; aliases: string }>(
+      sql`select s.id, s.display_name as displayName, s.aliases
+          from shop s left join payment p on p.shop_id = s.id
+          group by s.id order by max(p.occurred_at) desc nulls last, lower(s.display_name)`,
+    )
+    .map((s) => ({ id: s.id, displayName: s.displayName, aliases: JSON.parse(s.aliases ?? "[]") as string[] }));
+}
+
+export type Suggestion = { itemId: number; name: string; timesChosen: number; preselect: boolean };
+
+/**
+ * Item chips for a shop and amount (PRD C2): ranked by picks at this amount bucket (weighted),
+ * then by picks at the shop overall, then recency. The top one is pre-selected after 3 picks.
+ */
+export function suggestItems(db: Db, shopId: number, amountPaise: number | null): Suggestion[] {
+  const bucket = amountPaise ? amountBucket(amountPaise) : -1;
+  const rows = db.all<{ itemId: number; name: string; atBucket: number; overall: number; last: number }>(sql`
+    select st.item_id as itemId, i.name as name,
+           sum(case when st.amount_bucket = ${bucket} then st.times_chosen else 0 end) as atBucket,
+           sum(st.times_chosen) as overall, max(st.last_chosen_at) as last
+    from shop_item_stat st join item i on i.id = st.item_id
+    where st.shop_id = ${shopId} and i.archived = 0
+    group by st.item_id
+    order by atBucket * 3 + overall desc, last desc
+    limit 8`);
+  return rows.map((r, i) => ({
+    itemId: r.itemId,
+    name: r.name,
+    timesChosen: amountPaise ? r.atBucket : r.overall,
+    preselect: i === 0 && (amountPaise ? r.atBucket : r.overall) >= PRESELECT_AFTER,
+  }));
+}
+
+export type LineRow = { id: number; itemId: number | null; itemName: string | null; qty: number; amountPaise: number };
+export type PaymentRow = {
+  id: number;
+  amountPaise: number;
+  direction: "debit" | "credit";
+  occurredAt: number;
+  shopId: number | null;
+  shopName: string | null;
+  upiApp: string | null;
+  status: "untagged" | "tagged" | "ignored";
+  kind: "spend" | "self_transfer" | "refund" | "paid_for_other";
+  note: string | null;
+  lines: LineRow[];
+};
+
+const paymentColumns = {
+  id: payment.id,
+  amountPaise: payment.amountPaise,
+  direction: payment.direction,
+  occurredAt: payment.occurredAt,
+  shopId: payment.shopId,
+  shopName: shop.displayName,
+  upiApp: payment.upiApp,
+  status: payment.status,
+  kind: payment.kind,
+  note: payment.note,
+};
+
+function attachLines(db: Db, rows: Omit<PaymentRow, "lines">[]): PaymentRow[] {
+  if (!rows.length) return [];
+  const lines = db
+    .select({
+      id: itemLine.id,
+      paymentId: itemLine.paymentId,
+      itemId: itemLine.itemId,
+      itemName: item.name,
+      qty: itemLine.qty,
+      amountPaise: itemLine.amountPaise,
+    })
+    .from(itemLine)
+    .leftJoin(item, eq(item.id, itemLine.itemId))
+    .where(
+      inArray(
+        itemLine.paymentId,
+        rows.map((r) => r.id),
+      ),
+    )
+    .orderBy(desc(itemLine.amountPaise))
+    .all();
+  const byPayment = new Map<number, LineRow[]>();
+  for (const { paymentId, ...l } of lines) byPayment.set(paymentId, [...(byPayment.get(paymentId) ?? []), l]);
+  return rows.map((r) => ({ ...r, lines: byPayment.get(r.id) ?? [] }));
+}
+
+export function getPayment(db: Db, id: number): PaymentRow | undefined {
+  const row = db
+    .select(paymentColumns)
+    .from(payment)
+    .leftJoin(shop, eq(shop.id, payment.shopId))
+    .where(eq(payment.id, id))
+    .get();
+  return row ? attachLines(db, [row])[0] : undefined;
+}
+
+export type PaymentFilters = { query?: string; upiApp?: string; shopId?: number; categoryId?: number; itemId?: number };
+
+/** The Payments list (A5): newest first, filtered and searched in SQL. */
+export function listPayments(db: Db, f: PaymentFilters = {}, limit = 500): PaymentRow[] {
+  const where = [];
+  if (f.query?.trim()) {
+    const ids = searchPaymentIds(db, f.query);
+    if (!ids.length) return [];
+    where.push(inArray(payment.id, ids));
+  }
+  if (f.upiApp) where.push(eq(payment.upiApp, f.upiApp));
+  if (f.shopId) where.push(eq(payment.shopId, f.shopId));
+  if (f.itemId)
+    where.push(sql`exists (select 1 from item_line l where l.payment_id = ${payment.id} and l.item_id = ${f.itemId})`);
+  if (f.categoryId)
+    where.push(
+      sql`exists (select 1 from item_line l join item i on i.id = l.item_id where l.payment_id = ${payment.id} and i.category_id = ${f.categoryId})`,
+    );
+  const rows = db
+    .select(paymentColumns)
+    .from(payment)
+    .leftJoin(shop, eq(shop.id, payment.shopId))
+    .where(where.length ? and(...where) : undefined)
+    .orderBy(desc(payment.occurredAt))
+    .limit(limit)
+    .all();
+  return attachLines(db, rows);
+}
+
+/** What counts as my spend: money out, kind "spend" (not transfers, refunds or paid-for-others). */
+const isOwnSpend = and(eq(payment.direction, "debit"), eq(payment.kind, "spend"));
+
+/** Home (A6): this month vs last month, top items and categories, recent payments. */
+export function monthSummary(db: Db, now = Date.now()) {
+  const cur = monthRange(now, 0);
+  const prev = monthRange(now, -1);
+  const total = (from: number, to: number) =>
+    Number(
+      db
+        .select({ s: sql<number>`coalesce(sum(${payment.amountPaise}), 0)` })
+        .from(payment)
+        .where(and(isOwnSpend, gte(payment.occurredAt, from), lt(payment.occurredAt, to)))
+        .get()?.s ?? 0,
+    );
+
+  const inThisMonth = and(isOwnSpend, gte(payment.occurredAt, cur.from), lt(payment.occurredAt, cur.to));
+  const topItems = db
+    .select({
+      id: item.id,
+      name: item.name,
+      totalPaise: sql<number>`sum(${itemLine.amountPaise})`,
+      count: sql<number>`count(*)`,
+      qty: sql<number>`sum(${itemLine.qty})`,
+    })
+    .from(itemLine)
+    .innerJoin(payment, eq(payment.id, itemLine.paymentId))
+    .innerJoin(item, eq(item.id, itemLine.itemId))
+    .where(inThisMonth)
+    .groupBy(item.id)
+    .orderBy(sql`sum(${itemLine.amountPaise}) desc`)
+    .limit(5)
+    .all()
+    .map((r) => ({ ...r, totalPaise: Number(r.totalPaise), count: Number(r.count), qty: Number(r.qty) }));
+
+  const topCategories = db
+    .select({
+      id: category.id,
+      name: category.name,
+      icon: category.icon,
+      colour: category.colour,
+      totalPaise: sql<number>`sum(${itemLine.amountPaise})`,
+    })
+    .from(itemLine)
+    .innerJoin(payment, eq(payment.id, itemLine.paymentId))
+    .innerJoin(item, eq(item.id, itemLine.itemId))
+    .innerJoin(category, eq(category.id, item.categoryId))
+    .where(inThisMonth)
+    .groupBy(category.id)
+    .orderBy(sql`sum(${itemLine.amountPaise}) desc`)
+    .limit(5)
+    .all()
+    .map((r) => ({ ...r, totalPaise: Number(r.totalPaise) }));
+
+  const recentRows = db
+    .select(paymentColumns)
+    .from(payment)
+    .leftJoin(shop, eq(shop.id, payment.shopId))
+    .orderBy(desc(payment.occurredAt))
+    .limit(5)
+    .all();
+
+  return {
+    thisMonthPaise: total(cur.from, cur.to),
+    lastMonthPaise: total(prev.from, prev.to),
+    topItems,
+    topCategories,
+    recent: attachLines(db, recentRows),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Settings (key/value): onboarding, app-lock preferences
+// ---------------------------------------------------------------------------------------------
+
+export function getSetting(db: Db, key: string, fallback: string): string {
+  return db.select({ value: setting.value }).from(setting).where(eq(setting.key, key)).get()?.value ?? fallback;
+}
+
+export function setSetting(db: Db, key: string, value: string) {
+  db.insert(setting).values({ key, value }).onConflictDoUpdate({ target: setting.key, set: { value } }).run();
+}

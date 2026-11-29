@@ -1,0 +1,114 @@
+import { Alert, Pressable, ScrollView, Switch, View } from "react-native";
+import { router } from "expo-router";
+import { TIMEOUT_CHOICES, useLock } from "@/lock/lock";
+import { Chip, Section, Text } from "@/components/ui/primitives";
+import { Screen } from "@/components/ui/screen";
+import { ChevronRight } from "@/components/ui/icons";
+
+function Row({
+  label,
+  hint,
+  onPress,
+  right,
+}: {
+  label: string;
+  hint?: string;
+  onPress?: () => void;
+  right?: React.ReactNode;
+}) {
+  return (
+    <Pressable
+      accessibilityRole={onPress ? "button" : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      className="min-h-12 flex-row items-center gap-3 py-2 active:opacity-70"
+    >
+      <View className="flex-1">
+        <Text>{label}</Text>
+        {hint && <Text variant="small">{hint}</Text>}
+      </View>
+      {right ?? (onPress && <ChevronRight size={18} className="text-secondary" />)}
+    </Pressable>
+  );
+}
+
+const LATER: [string, string][] = [
+  ["Automatic capture", "Bank SMS and UPI notifications — next update (Phase B)"],
+  ["Prompts and quiet hours", "Phase C"],
+  ["Shop names", "Phase B"],
+  ["Backup and restore", "Phase F"],
+  ["Export to CSV", "Phase F"],
+  ["Delete everything", "Phase F"],
+];
+
+/** Settings (PRD §7). Phase A: app lock, categories and items; the rest says when it arrives. */
+export default function Settings() {
+  const lock = useLock();
+
+  const toggleLock = (on: boolean) => {
+    if (on) return router.push("/lock-setup");
+    Alert.alert("Turn off app lock?", "Anyone holding your unlocked phone will be able to open Kharcha.", [
+      { text: "Keep it on", style: "cancel" },
+      { text: "Turn off", style: "destructive", onPress: () => lock.disable() },
+    ]);
+  };
+
+  return (
+    <Screen title="Settings" showSettings={false}>
+      <ScrollView contentContainerClassName="gap-3 px-4 pb-10">
+        <Section title="App lock">
+          <Row
+            label="Lock Kharcha"
+            hint="PIN or fingerprint; hides amounts in recent apps"
+            right={
+              <Switch accessibilityLabel="Lock Kharcha" value={lock.settings.enabled} onValueChange={toggleLock} />
+            }
+          />
+          {lock.settings.enabled && (
+            <>
+              <Row
+                label="Fingerprint or face"
+                right={
+                  <Switch
+                    accessibilityLabel="Fingerprint or face"
+                    value={lock.settings.biometric}
+                    onValueChange={lock.setBiometric}
+                  />
+                }
+              />
+              <Text variant="label">Lock after leaving the app</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {TIMEOUT_CHOICES.map((c) => (
+                  <Chip
+                    key={c.ms}
+                    label={c.label}
+                    selected={lock.settings.timeoutMs === c.ms}
+                    onPress={() => lock.setTimeoutMs(c.ms)}
+                  />
+                ))}
+              </View>
+            </>
+          )}
+        </Section>
+
+        <Section title="Your data">
+          <Row
+            label="Categories and items"
+            hint="Add, rename, merge or archive"
+            onPress={() => router.push("/manage-items")}
+          />
+        </Section>
+
+        <Section title="Coming later">
+          {LATER.map(([label, hint]) => (
+            <Row key={label} label={label} hint={hint} />
+          ))}
+        </Section>
+
+        <Text variant="small" className="text-center">
+          Kharcha keeps everything on this phone, encrypted. Nothing is sent anywhere.
+        </Text>
+      </ScrollView>
+    </Screen>
+  );
+}

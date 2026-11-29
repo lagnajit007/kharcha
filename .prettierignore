@@ -8,3 +8,4 @@ package-lock.json
 src/components/ui/floating-nav.tsx
 supabase
 src/lib/supabase/database.types.ts
+apps/mobile
