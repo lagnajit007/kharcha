@@ -45,3 +45,6 @@ example
 # Native projects are generated (Continuous Native Generation)
 /android
 /ios
+
+# On-device walkthrough screenshots (local only)
+docs/screenshots/

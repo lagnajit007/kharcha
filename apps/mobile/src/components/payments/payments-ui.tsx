@@ -1,8 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, View } from "react-native";
-import { BottomSheetBackdrop, BottomSheetModal, BottomSheetView } from "@gorhom/bottom-sheet";
+import {
+  BottomSheetBackdrop,
+  BottomSheetModal,
+  BottomSheetView,
+  type BottomSheetBackgroundProps,
+} from "@gorhom/bottom-sheet";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
-import { Pencil, Trash2 } from "@/components/ui/icons";
+import { CircleCheck, Pencil, Trash2 } from "@/components/ui/icons";
 import { useDb, useQuery } from "@/db/provider";
 import { deletePayment, getPayment, type PaymentRow } from "@/db/repo";
 import { formatINR } from "@/lib/money";
@@ -21,6 +27,17 @@ export const usePaymentsUi = () => useContext(PaymentsUiContext);
 const backdrop = (props: React.ComponentProps<typeof BottomSheetBackdrop>) => (
   <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} />
 );
+
+/** Sheet chrome from theme tokens; the library's defaults are white in dark mode too. */
+const sheetBackground = ({ style }: BottomSheetBackgroundProps) => (
+  <View style={style} className="rounded-t-panel bg-surface" />
+);
+const sheetHandle = () => (
+  <View className="items-center py-3">
+    <View className="h-1 w-10 rounded-full bg-border" />
+  </View>
+);
+const sheetChrome = { backdropComponent: backdrop, backgroundComponent: sheetBackground, handleComponent: sheetHandle };
 
 export function PaymentsUiProvider({ children }: { children: ReactNode }) {
   const formRef = useRef<BottomSheetModal>(null);
@@ -62,7 +79,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
         ref={formRef}
         snapPoints={["92%"]}
         enableDynamicSizing={false}
-        backdropComponent={backdrop}
+        {...sheetChrome}
         keyboardBehavior="interactive"
         android_keyboardInputMode="adjustResize"
       >
@@ -76,7 +93,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
         />
       </BottomSheetModal>
 
-      <BottomSheetModal ref={detailRef} backdropComponent={backdrop} onDismiss={() => setDetailId(null)}>
+      <BottomSheetModal ref={detailRef} {...sheetChrome} onDismiss={() => setDetailId(null)}>
         <BottomSheetView>
           {detailId !== null && (
             <PaymentDetail
@@ -96,9 +113,10 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
           entering={FadeInDown}
           exiting={FadeOutDown}
           accessibilityLiveRegion="polite"
-          className="absolute bottom-28 left-4 right-4 rounded-control bg-foreground px-4 py-3"
+          className="absolute bottom-48 left-4 right-4 flex-row items-center gap-3 rounded-control bg-foreground px-4 py-3"
         >
-          <Text className="text-background">{toast}</Text>
+          <CircleCheck size={20} className="text-background" />
+          <Text className="flex-1 text-background">{toast}</Text>
         </Animated.View>
       )}
     </PaymentsUiContext.Provider>
@@ -115,6 +133,7 @@ function PaymentDetail({
   onDeleted: (message: string) => void;
 }) {
   const { mutate } = useDb();
+  const insets = useSafeAreaInsets();
   const now = useNow();
   const p = useQuery((db) => getPayment(db, id), [id]);
   if (!p) return null;
@@ -137,7 +156,7 @@ function PaymentDetail({
     );
 
   return (
-    <View className="gap-5 px-5 pb-10">
+    <View className="gap-5 px-5" style={{ paddingBottom: insets.bottom + 16 }}>
       <View className="gap-1">
         <Text variant="heading">{p.shopName ?? "Payment"}</Text>
         <Text variant="small">

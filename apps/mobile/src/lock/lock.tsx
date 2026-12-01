@@ -7,7 +7,7 @@ import * as SecureStore from "expo-secure-store";
 import { Delete, Fingerprint, Lock } from "@/components/ui/icons";
 import { useDb, useQuery } from "@/db/provider";
 import { getSetting, setSetting } from "@/db/repo";
-import { createPinRecord, verifyPin, type PinRecord } from "@/lib/pin";
+import { createPinRecord, readyToCheck, verifyPin, type PinRecord } from "@/lib/pin";
 import { Button, Text, cn } from "@/components/ui/primitives";
 
 const PIN_KEY = "kharcha.lock.pin";
@@ -105,14 +105,27 @@ export function LockProvider({ children }: { children: ReactNode }) {
     setTimeoutMs: (ms) => mutate((db) => setSetting(db, "lock.timeoutMs", String(ms))),
   };
 
+  const hidden = settings.enabled && (locked || covered);
+
   return (
     <LockContext.Provider value={value}>
-      {children}
+      {/* While locked or covered, screen readers must not reach the amounts underneath. */}
+      <View
+        className="flex-1"
+        collapsable={false}
+        importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
+        accessibilityElementsHidden={hidden}
+      >
+        {children}
+      </View>
       {settings.enabled && locked && <LockScreen biometric={settings.biometric} onUnlock={() => setLocked(false)} />}
-      {settings.enabled && covered && !locked && <View className="absolute inset-0 bg-background" />}
+      {settings.enabled && covered && !locked && <View className="absolute inset-0 bg-background" style={ON_TOP} />}
     </LockContext.Provider>
   );
 }
+
+// Native screens (react-native-screens) are elevated on Android; without this the overlay draws beneath them.
+const ON_TOP = { zIndex: 1000, elevation: 1000 } as const;
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "bio", "0", "del"] as const;
 
@@ -136,24 +149,41 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
     if (biometric) tryBiometric();
   }, [biometric, tryBiometric]);
 
+  // The digits live in a ref so fast taps never build on a stale render, and taps made while a
+  // (blocking) check runs are ignored instead of being queued onto the old PIN.
+  const entered = useRef("");
+  const checking = useRef(false);
+  const show = (value: string) => {
+    entered.current = value;
+    setPin(value);
+  };
+
   async function press(key: (typeof KEYS)[number]) {
+    if (checking.current) return;
     if (key === "bio") return tryBiometric();
-    if (key === "del") return setPin((p) => p.slice(0, -1));
-    const next = (pin + key).slice(0, 6);
-    setPin(next);
+    if (key === "del") return show(entered.current.slice(0, -1));
+    const next = (entered.current + key).slice(0, 6);
+    show(next);
     setError(undefined);
-    if (next.length >= 4) {
+    if (next.length < 4) return;
+    checking.current = true;
+    try {
       const record = await readPin();
-      if (record && verifyPin(next, record)) onUnlock();
-      else if (next.length === 6) {
-        setPin("");
+      if (!record || !readyToCheck(next, record)) return;
+      await new Promise((r) => setTimeout(r, 16)); // let the last dot paint before the check
+      if (verifyPin(next, record)) return onUnlock();
+      // A wrong PIN of the stored length, or 6 digits for older records, starts over.
+      if (record.length || next.length === 6) {
+        show("");
         setError("Wrong PIN. Try again.");
       }
+    } finally {
+      checking.current = false;
     }
   }
 
   return (
-    <View className="absolute inset-0 items-center justify-center gap-8 bg-background px-8">
+    <View className="absolute inset-0 items-center justify-center gap-8 bg-background px-8" style={ON_TOP}>
       <View className="items-center gap-3">
         <Lock size={32} className="text-foreground" />
         <Text variant="title">Kharcha is locked</Text>
@@ -162,7 +192,8 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
             <View key={i} className={cn("h-3 w-3 rounded-full", i < pin.length ? "bg-accent" : "bg-muted")} />
           ))}
         </View>
-        {error && <Text className="text-danger">{error}</Text>}
+        {/* Space is kept for the message so the keypad doesn't jump. */}
+        <Text className="min-h-6 text-danger">{error ?? ""}</Text>
       </View>
       <View className="w-72 flex-row flex-wrap justify-between gap-y-4">
         {KEYS.map((k) => (
@@ -182,7 +213,7 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
             ) : k === "del" ? (
               <Delete size={26} className="text-foreground" />
             ) : (
-              <Text className="text-3xl">{k}</Text>
+              <Text className="text-2xl">{k}</Text>
             )}
           </Pressable>
         ))}

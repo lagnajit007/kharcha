@@ -25,7 +25,7 @@ function TabBar({ state }: BottomTabBarProps) {
         accessibilityRole="button"
         accessibilityLabel="Add a payment"
         onPress={openAdd}
-        className="absolute -top-7 right-5 h-14 w-14 items-center justify-center rounded-full bg-accent shadow-lg active:opacity-80"
+        className="absolute -top-[72px] right-5 h-14 w-14 items-center justify-center rounded-full bg-accent shadow-lg active:opacity-80"
       >
         <Plus size={28} className="text-accent-foreground" />
       </Pressable>
@@ -43,10 +43,12 @@ function TabBar({ state }: BottomTabBarProps) {
               onPress={() =>
                 router.navigate(route.name === "index" ? "/" : (`/${route.name}` as "/payments" | "/items"))
               }
-              className="flex-1 items-center justify-center gap-0.5"
+              className="flex-1 items-center justify-center gap-1"
             >
               <tab.Icon size={22} className={focused ? "text-accent" : "text-secondary"} />
-              <Text className={cn("text-xs font-medium", focused ? "text-accent" : "text-secondary")}>{tab.label}</Text>
+              <Text className={cn("text-sm font-semibold", focused ? "text-accent" : "text-secondary")}>
+                {tab.label}
+              </Text>
             </Pressable>
           );
         })}

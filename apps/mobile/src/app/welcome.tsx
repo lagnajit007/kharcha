@@ -49,10 +49,8 @@ export default function Welcome() {
         <View className="h-14 w-14 items-center justify-center rounded-panel bg-accent-subtle">
           <s.Icon size={28} className="text-accent" />
         </View>
-        <Text variant="title" className="text-3xl">
-          {s.title}
-        </Text>
-        <Text className="text-lg text-secondary">{s.body}</Text>
+        <Text variant="title">{s.title}</Text>
+        <Text className="text-secondary">{s.body}</Text>
       </View>
       <View className="gap-3 pb-6">
         {last ? (

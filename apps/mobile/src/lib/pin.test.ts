@@ -1,4 +1,4 @@
-import { createPinRecord, isValidPin, verifyPin } from "./pin";
+import { createPinRecord, isValidPin, readyToCheck, verifyPin } from "./pin";
 
 describe("PIN hashing (A3)", () => {
   it("accepts 4 to 6 digit PINs only", () => {
@@ -20,5 +20,20 @@ describe("PIN hashing (A3)", () => {
     const a = createPinRecord("4821", new Uint8Array(16).fill(1), 1000);
     const b = createPinRecord("4821", new Uint8Array(16).fill(2), 1000);
     expect(a.hash).not.toBe(b.hash);
+  });
+
+  it("records the PIN length so the lock checks once, at the right length", () => {
+    const record = createPinRecord("482193", new Uint8Array(16).fill(3), 1000);
+    expect(record.length).toBe(6);
+    expect(readyToCheck("4821", record)).toBe(false);
+    expect(readyToCheck("48219", record)).toBe(false);
+    expect(readyToCheck("482193", record)).toBe(true);
+  });
+
+  it("checks from 4 digits on for older records without a length", () => {
+    const { length: _, ...old } = createPinRecord("4821", new Uint8Array(16).fill(3), 1000);
+    expect(readyToCheck("482", old)).toBe(false);
+    expect(readyToCheck("4821", old)).toBe(true);
+    expect(readyToCheck("48219", old)).toBe(true);
   });
 });

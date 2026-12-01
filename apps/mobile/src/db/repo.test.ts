@@ -182,6 +182,18 @@ describe("shop memory and suggestions (A4, PRD C2)", () => {
     expect(at40[0].itemId).toBe(cig);
     expect(at40[0].preselect).toBe(false); // only 2 times at ₹40
   });
+
+  it("pre-selects the top item after 3 tags at the shop, even at mixed amounts", async () => {
+    const { db } = await fresh();
+    const chai = itemId(db, "Chai");
+    const pay = (amountPaise: number) =>
+      savePayment(db, { amountPaise, shopName: "Tapri", upiApp: "gpay", lines: [{ itemId: chai, amountPaise }] }, NOW);
+    pay(2000);
+    const shopId = getPayment(db, pay(5000))!.shopId!;
+    expect(suggestItems(db, shopId, 2000)[0].preselect).toBe(false); // 2 tags so far
+    pay(2000);
+    expect(suggestItems(db, shopId, 2000)[0]).toMatchObject({ itemId: chai, preselect: true });
+  });
 });
 
 describe("updatePayment / deletePayment (A5)", () => {

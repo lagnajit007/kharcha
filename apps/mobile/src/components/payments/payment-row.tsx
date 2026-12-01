@@ -19,10 +19,10 @@ export function PaymentRow({ payment: p, onPress }: { payment: Row; onPress: (p:
       accessibilityRole="button"
       accessibilityLabel={`${p.shopName ?? "Payment"}, ${formatINR(p.amountPaise)}`}
       onPress={() => onPress(p)}
-      className="min-h-14 flex-row items-center gap-3 rounded-control px-2 py-2.5 active:bg-muted"
+      className="min-h-14 flex-row items-center gap-3 rounded-control px-2 py-3 active:bg-muted"
     >
-      <View className="flex-1 gap-0.5">
-        <Text className="font-medium" numberOfLines={1}>
+      <View className="flex-1 gap-1">
+        <Text className="font-semibold" numberOfLines={1}>
           {p.shopName ?? "Unknown payee"}
         </Text>
         <Text variant="small" numberOfLines={1}>

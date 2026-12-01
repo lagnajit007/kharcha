@@ -23,11 +23,14 @@ export function useDb() {
 
 /** Re-runs `read` whenever the database changes. Reads are synchronous and indexed, so this is cheap. */
 export function useQuery<T>(read: (db: Db) => T, deps: unknown[] = []): T {
+  // Reads hit the database, which React Compiler can't see; it would cache stale results.
+  "use no memo";
   const { db, version } = useDb();
   return useMemoized(() => read(db), [db, version, ...deps]);
 }
 
 function useMemoized<T>(fn: () => T, deps: unknown[]): T {
+  "use no memo";
   const [state, setState] = useState<{ deps: unknown[]; value: T } | null>(null);
   const same = state && state.deps.length === deps.length && state.deps.every((d, i) => Object.is(d, deps[i]));
   if (same) return state.value;

@@ -26,10 +26,10 @@ const textVariants = cva("text-foreground", {
     variant: {
       body: "text-base",
       small: "text-sm text-secondary",
-      label: "text-sm font-medium",
-      title: "text-2xl font-bold tracking-tight",
-      display: "text-5xl font-bold tracking-tight",
-      heading: "text-lg font-semibold",
+      label: "text-sm font-semibold",
+      title: "text-2xl font-semibold tracking-tight",
+      display: "text-5xl font-semibold tracking-tight",
+      heading: "text-base font-semibold",
     },
   },
   defaultVariants: { variant: "body" },
@@ -108,7 +108,7 @@ export function Input({
   ...props
 }: TextInputProps & { label?: string; error?: string; className?: string; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   return (
-    <View className="gap-1.5">
+    <View className="gap-2">
       {label && <Text variant="label">{label}</Text>}
       <TextInput
         ref={ref}
@@ -146,12 +146,12 @@ export function Chip({
         onPress?.();
       }}
       className={cn(
-        "min-h-10 justify-center rounded-full border px-3.5",
+        "min-h-10 justify-center rounded-full border px-4",
         selected ? "border-accent bg-accent-subtle" : "border-border bg-surface",
         className,
       )}
     >
-      <RNText className={cn("text-sm font-medium", selected ? "text-accent" : "text-foreground")}>{label}</RNText>
+      <RNText className={cn("text-sm font-semibold", selected ? "text-accent" : "text-foreground")}>{label}</RNText>
     </Pressable>
   );
 }

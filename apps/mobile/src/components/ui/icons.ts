@@ -6,6 +6,7 @@ import { cssInterop } from "nativewind";
 import {
   ChartColumn,
   ChevronRight,
+  CircleCheck,
   Delete,
   Fingerprint,
   House,
@@ -26,6 +27,7 @@ import {
 const icons = {
   ChartColumn,
   ChevronRight,
+  CircleCheck,
   Delete,
   Fingerprint,
   House,
@@ -49,6 +51,7 @@ for (const icon of Object.values(icons) as LucideIcon[]) {
 export {
   ChartColumn,
   ChevronRight,
+  CircleCheck,
   Delete,
   Fingerprint,
   House,

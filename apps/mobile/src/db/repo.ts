@@ -383,7 +383,8 @@ export function suggestItems(db: Db, shopId: number, amountPaise: number | null)
     itemId: r.itemId,
     name: r.name,
     timesChosen: amountPaise ? r.atBucket : r.overall,
-    preselect: i === 0 && (amountPaise ? r.atBucket : r.overall) >= PRESELECT_AFTER,
+    // PRD C2: after 3 tags at this shop the top suggestion is pre-selected; the amount only ranks.
+    preselect: i === 0 && r.overall >= PRESELECT_AFTER,
   }));
 }
 

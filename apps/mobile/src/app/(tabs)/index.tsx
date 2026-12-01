@@ -16,10 +16,10 @@ function Bars({ rows }: { rows: { key: string | number; name: string; totalPaise
   return (
     <View className="gap-3">
       {rows.map((r) => (
-        <View key={r.key} className="gap-1.5">
+        <View key={r.key} className="gap-2">
           <View className="flex-row justify-between">
-            <Text className="font-medium">{r.name}</Text>
-            <Text>{formatINR(r.totalPaise)}</Text>
+            <Text>{r.name}</Text>
+            <Text className="font-semibold">{formatINR(r.totalPaise)}</Text>
           </View>
           <View className="flex-row items-center gap-3">
             <View className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
@@ -29,7 +29,7 @@ function Bars({ rows }: { rows: { key: string | number; name: string; totalPaise
               />
             </View>
             {r.meta && (
-              <Text variant="small" className="w-20 text-right text-xs">
+              <Text variant="small" className="w-20 text-right">
                 {r.meta}
               </Text>
             )}
@@ -72,8 +72,8 @@ export default function Home() {
           </Text>
           <View className="flex-row flex-wrap items-center gap-2">
             {percent !== null && (
-              <View className={cn("rounded-full px-2 py-0.5", diff > 0 ? "bg-danger/10" : "bg-success/10")}>
-                <Text className={cn("text-sm font-medium", diff > 0 ? "text-danger" : "text-success")}>
+              <View className={cn("rounded-full px-2 py-1", diff > 0 ? "bg-danger/10" : "bg-success/10")}>
+                <Text className={cn("text-sm font-semibold", diff > 0 ? "text-danger" : "text-success")}>
                   {diff > 0 ? "+" : ""}
                   {percent}% vs {monthName(now, -1)}
                 </Text>

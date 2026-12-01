@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { ScrollView, View, type TextInput } from "react-native";
+import { Keyboard, ScrollView, View, type TextInput } from "react-native";
 import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import * as Haptics from "expo-haptics";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDb, useQuery } from "@/db/provider";
 import { InputError, listItems, listShops, savePayment, suggestItems, updatePayment, type PaymentRow } from "@/db/repo";
 import { formatINR, parseRupees } from "@/lib/money";
@@ -20,6 +21,7 @@ const fieldClass = "h-12 rounded-control border border-border bg-surface px-3 te
  */
 export function PaymentForm({ editing, onDone }: { editing?: PaymentRow | null; onDone: (message: string) => void }) {
   const { db, mutate } = useDb();
+  const insets = useSafeAreaInsets();
   const shops = useQuery(listShops);
   const items = useQuery((db) => listItems(db, { includeArchived: false }));
 
@@ -81,6 +83,8 @@ export function PaymentForm({ editing, onDone }: { editing?: PaymentRow | null; 
   /** Picking a known shop pre-fills its usual item and app (only on new payments). */
   function pickShop(name: string) {
     setShopName(name);
+    // A chosen shop usually completes the form; close the keyboard so Save is in view.
+    Keyboard.dismiss();
     if (editing) return;
     const shop = shops.find((s) => s.displayName === name);
     if (!shop) return;
@@ -130,149 +134,153 @@ export function PaymentForm({ editing, onDone }: { editing?: PaymentRow | null; 
   const labelFor = (key: string) => itemChips.find((c) => c.key === key)?.label ?? key.slice(4);
 
   return (
-    <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pb-10">
-      <Text variant="title">{editing ? "Edit payment" : "Quick add"}</Text>
+    <View className="flex-1">
+      <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pb-6">
+        <Text variant="title">{editing ? "Edit payment" : "Quick add"}</Text>
 
-      <View className="gap-1.5">
-        <Text variant="label">Amount</Text>
-        <View className="flex-row items-center rounded-control border border-border bg-surface px-3">
-          <Text className="text-3xl font-bold text-secondary">₹</Text>
-          <BottomSheetTextInput
-            ref={amountRef as never}
-            accessibilityLabel="Amount"
-            keyboardType="decimal-pad"
-            inputMode="decimal"
-            value={amountText}
-            onChangeText={(t) => {
-              setAmountText(t);
-              setSplitText(evenSplit(parseRupees(t), selected));
-            }}
-            placeholder="0"
-            className="h-16 flex-1 px-2 text-3xl font-bold text-foreground"
-          />
+        <View className="gap-2">
+          <Text variant="label">Amount</Text>
+          <View className="flex-row items-center rounded-control border border-border bg-surface px-3">
+            <Text className="text-2xl font-semibold text-secondary">₹</Text>
+            <BottomSheetTextInput
+              ref={amountRef as never}
+              accessibilityLabel="Amount"
+              keyboardType="decimal-pad"
+              inputMode="decimal"
+              value={amountText}
+              onChangeText={(t) => {
+                setAmountText(t);
+                setSplitText(evenSplit(parseRupees(t), selected));
+              }}
+              placeholder="0"
+              className="h-16 flex-1 px-2 text-5xl font-semibold text-foreground"
+            />
+          </View>
         </View>
-      </View>
 
-      <View className="gap-2">
-        <Text variant="label">Paid to</Text>
-        <BottomSheetTextInput
-          accessibilityLabel="Paid to"
-          placeholder="Shop or person"
-          value={shopName}
-          onChangeText={setShopName}
-          className={fieldClass}
-          maxLength={120}
-        />
-        {shopChips.length > 0 && (
+        <View className="gap-2">
+          <Text variant="label">Paid to</Text>
+          <BottomSheetTextInput
+            accessibilityLabel="Paid to"
+            placeholder="Shop or person"
+            value={shopName}
+            onChangeText={setShopName}
+            className={fieldClass}
+            maxLength={120}
+          />
+          {shopChips.length > 0 && (
+            <View className="flex-row flex-wrap gap-2">
+              {shopChips.map((s) => (
+                <Chip
+                  key={s.id}
+                  label={s.displayName}
+                  selected={matched?.id === s.id}
+                  onPress={() => pickShop(s.displayName)}
+                />
+              ))}
+            </View>
+          )}
+        </View>
+
+        <View className="gap-2">
+          <Text variant="label">Paid with</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+            {UPI_APPS.map((a) => (
+              <Chip key={a.value} label={a.label} selected={upiApp === a.value} onPress={() => setUpiApp(a.value)} />
+            ))}
+          </ScrollView>
+        </View>
+
+        <View className="gap-2">
+          <Text variant="label">What did you buy?</Text>
           <View className="flex-row flex-wrap gap-2">
-            {shopChips.map((s) => (
-              <Chip
-                key={s.id}
-                label={s.displayName}
-                selected={matched?.id === s.id}
-                onPress={() => pickShop(s.displayName)}
-              />
+            {itemChips.slice(0, 24).map((c) => (
+              <Chip key={c.key} label={c.label} selected={selected.includes(c.key)} onPress={() => toggle(c.key)} />
+            ))}
+          </View>
+          <View className="flex-row gap-2">
+            <BottomSheetTextInput
+              accessibilityLabel="Something else?"
+              placeholder="Something else?"
+              value={itemDraft}
+              onChangeText={setItemDraft}
+              onSubmitEditing={addItem}
+              className={cn(fieldClass, "flex-1")}
+              maxLength={60}
+            />
+            <Button variant="secondary" onPress={addItem} disabled={!itemDraft.trim()}>
+              Add
+            </Button>
+          </View>
+        </View>
+
+        {selected.length >= 2 && (
+          <View className="gap-2">
+            <Text variant="label">Split the amount</Text>
+            {selected.map((key) => (
+              <View key={key} className="flex-row items-center gap-3">
+                <Text className="flex-1" numberOfLines={1}>
+                  {labelFor(key)}
+                </Text>
+                <BottomSheetTextInput
+                  accessibilityLabel={`Amount for ${labelFor(key)}`}
+                  keyboardType="decimal-pad"
+                  value={splitText[key] ?? ""}
+                  onChangeText={(t) => setSplitText({ ...splitText, [key]: t })}
+                  className={cn(fieldClass, "w-32 text-right")}
+                />
+              </View>
+            ))}
+            <Text
+              className={status?.state === "ok" ? "text-sm text-success" : "text-sm text-danger"}
+              accessibilityLiveRegion="polite"
+            >
+              {!status
+                ? "Enter the amount first"
+                : status.state === "ok"
+                  ? "Adds up to the total"
+                  : status.state === "left"
+                    ? `${formatINR(status.diff)} left to assign`
+                    : `${formatINR(status.diff)} over the total`}
+            </Text>
+          </View>
+        )}
+
+        {!editing && (
+          <View className="flex-row gap-2">
+            {["Today", "Yesterday", "2 days ago"].map((label, i) => (
+              <Chip key={label} label={label} selected={dayOffset === i} onPress={() => setDayOffset(i)} />
             ))}
           </View>
         )}
-      </View>
 
-      <View className="gap-2">
-        <Text variant="label">Paid with</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
-          {UPI_APPS.map((a) => (
-            <Chip key={a.value} label={a.label} selected={upiApp === a.value} onPress={() => setUpiApp(a.value)} />
-          ))}
-        </ScrollView>
-      </View>
-
-      <View className="gap-2">
-        <Text variant="label">What did you buy?</Text>
-        <View className="flex-row flex-wrap gap-2">
-          {itemChips.slice(0, 24).map((c) => (
-            <Chip key={c.key} label={c.label} selected={selected.includes(c.key)} onPress={() => toggle(c.key)} />
-          ))}
-        </View>
-        <View className="flex-row gap-2">
-          <BottomSheetTextInput
-            accessibilityLabel="Something else?"
-            placeholder="Something else?"
-            value={itemDraft}
-            onChangeText={setItemDraft}
-            onSubmitEditing={addItem}
-            className={cn(fieldClass, "flex-1")}
-            maxLength={60}
-          />
-          <Button variant="secondary" onPress={addItem} disabled={!itemDraft.trim()}>
-            Add
-          </Button>
-        </View>
-      </View>
-
-      {selected.length >= 2 && (
         <View className="gap-2">
-          <Text variant="label">Split the amount</Text>
-          {selected.map((key) => (
-            <View key={key} className="flex-row items-center gap-3">
-              <Text className="flex-1" numberOfLines={1}>
-                {labelFor(key)}
-              </Text>
-              <BottomSheetTextInput
-                accessibilityLabel={`Amount for ${labelFor(key)}`}
-                keyboardType="decimal-pad"
-                value={splitText[key] ?? ""}
-                onChangeText={(t) => setSplitText({ ...splitText, [key]: t })}
-                className={cn(fieldClass, "w-32 text-right")}
-              />
-            </View>
-          ))}
-          <Text
-            className={status?.state === "ok" ? "text-sm text-success" : "text-sm text-danger"}
-            accessibilityLiveRegion="polite"
-          >
-            {!status
-              ? "Enter the amount first"
-              : status.state === "ok"
-                ? "Adds up to the total"
-                : status.state === "left"
-                  ? `${formatINR(status.diff)} left to assign`
-                  : `${formatINR(status.diff)} over the total`}
+          <Text variant="label">Note (optional)</Text>
+          <BottomSheetTextInput
+            accessibilityLabel="Note"
+            value={note}
+            onChangeText={setNote}
+            className={fieldClass}
+            maxLength={500}
+          />
+        </View>
+      </BottomSheetScrollView>
+
+      {/* Save stays in view so a known shop is amount → shop → Save, without scrolling. */}
+      <View className="gap-2 border-t border-border px-5 pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
+        {error && (
+          <Text className="text-danger" accessibilityRole="alert">
+            {error}
           </Text>
-        </View>
-      )}
-
-      {!editing && (
-        <View className="flex-row gap-2">
-          {["Today", "Yesterday", "2 days ago"].map((label, i) => (
-            <Chip key={label} label={label} selected={dayOffset === i} onPress={() => setDayOffset(i)} />
-          ))}
-        </View>
-      )}
-
-      <View className="gap-1.5">
-        <Text variant="label">Note (optional)</Text>
-        <BottomSheetTextInput
-          accessibilityLabel="Note"
-          value={note}
-          onChangeText={setNote}
-          className={fieldClass}
-          maxLength={500}
-        />
+        )}
+        <Button
+          size="lg"
+          onPress={save}
+          disabled={!amountPaise || !shopName.trim() || (status !== null && status.state !== "ok")}
+        >
+          Save
+        </Button>
       </View>
-
-      {error && (
-        <Text className="text-danger" accessibilityRole="alert">
-          {error}
-        </Text>
-      )}
-
-      <Button
-        size="lg"
-        onPress={save}
-        disabled={!amountPaise || !shopName.trim() || (status !== null && status.state !== "ok")}
-      >
-        Save
-      </Button>
-    </BottomSheetScrollView>
+    </View>
   );
 }

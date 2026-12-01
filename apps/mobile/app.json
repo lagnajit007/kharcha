@@ -36,7 +36,8 @@
         }
       ],
       "expo-secure-store",
-      "expo-local-authentication"
+      "expo-local-authentication",
+      "./plugins/with-cmake-long-paths"
     ],
     "experiments": {
       "typedRoutes": true,

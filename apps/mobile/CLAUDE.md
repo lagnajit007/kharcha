@@ -2,6 +2,9 @@
 
 Local-first Android app. Spec: `docs/PRD.md` in this folder. Device setup: `docs/SETUP.md`. Expo notes: @AGENTS.md
 
+Skills: use `mobile-app-ui-design` for any screen or UI change (4 type sizes, 2 weights, 4/8 spacing, thumb zone).
+`android-development` is for native Kotlin/Compose work (e.g. a native module for Phase B); this app's UI is React Native.
+
 The Next.js app at the repo root is a separate product; do not apply its UI Arc or Supabase rules here.
 
 ## Commands
@@ -28,4 +31,7 @@ Run these from `apps/mobile`:
 - The database is SQLCipher. If `PRAGMA cipher_version` is empty, refuse to open it.
 - Repository writes go through `repo.ts` in one transaction each; screens change data only via `mutate()` so they refresh.
 - Colours come from the theme tokens in `src/global.css` (`bg-surface`, `text-secondary`…); icons from `src/components/ui/icons.ts`.
+- Type scale: `text-sm`/`text-base`/`text-2xl`/`text-5xl`, weights normal and `font-semibold` only.
+- React Compiler is on: hooks that read the database must opt out with `"use no memo"` (see `src/db/provider.tsx`).
+- Overlays above the navigator need `zIndex`/`elevation` and must hide the content beneath from screen readers.
 - Run typecheck, lint, and test before saying a task is done.
