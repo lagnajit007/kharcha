@@ -22,6 +22,7 @@ export type StagedFilters = {
   status?: "untagged" | "tagged";
   direction?: "debit" | "credit";
   categoryIds: number[];
+  itemId?: number;
   shopId?: number;
   upiApp?: string;
   minRupees: string;
@@ -47,6 +48,7 @@ export function toPaymentFilters(s: StagedFilters, query: string, now: number): 
     from: range.from,
     to: range.to,
     categoryIds: s.categoryIds.length ? s.categoryIds : undefined,
+    itemId: s.itemId,
     shopId: s.shopId,
     upiApp: s.upiApp,
     minPaise,
@@ -59,6 +61,7 @@ export function activeAdvancedCount(s: StagedFilters): number {
   if (s.datePreset !== "all") n++;
   if (s.direction) n++;
   if (s.categoryIds.length) n++;
+  if (s.itemId !== undefined) n++;
   if (s.shopId !== undefined) n++;
   if (s.upiApp !== undefined) n++;
   if (s.minRupees.trim() || s.maxRupees.trim()) n++;

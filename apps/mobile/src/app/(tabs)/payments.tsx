@@ -1,10 +1,10 @@
-import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { FlashList } from "@shopify/flash-list";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { useQuery } from "@/db/provider";
-import { listCategories, listPayments, listShops, type PaymentRow as Row } from "@/db/repo";
+import { listCategories, listItems, listPayments, listShops, type PaymentRow as Row } from "@/db/repo";
 import { formatINR } from "@/lib/money";
 import { DATE_PRESETS, groupByDay } from "@/lib/days";
 import { UPI_APPS } from "@/lib/starter";
@@ -37,17 +37,36 @@ const STATUS_TABS = [
  */
 export default function Payments() {
   const { openAdd, openDetail } = usePaymentsUi();
+  const params = useLocalSearchParams<{ categoryId?: string; shopId?: string; upiApp?: string; itemId?: string }>();
   const filterSheetRef = useRef<BottomSheetModal>(null);
   const [query, setQuery] = useState("");
   const [staged, setStaged] = useState<StagedFilters>(EMPTY_STAGED_FILTERS);
   const deferredQuery = useDeferredValue(query);
   const now = useNow();
 
+  useEffect(() => {
+    if (!params.categoryId && !params.shopId && !params.upiApp && !params.itemId) return;
+    const catId = params.categoryId ? Number(params.categoryId) : undefined;
+    const sId = params.shopId ? Number(params.shopId) : undefined;
+    const iId = params.itemId ? Number(params.itemId) : undefined;
+    const t = setTimeout(() => {
+      setStaged({
+        ...EMPTY_STAGED_FILTERS,
+        categoryIds: catId && Number.isInteger(catId) ? [catId] : [],
+        shopId: sId && Number.isInteger(sId) ? sId : undefined,
+        itemId: iId && Number.isInteger(iId) ? iId : undefined,
+        upiApp: params.upiApp || undefined,
+      });
+    }, 0);
+    return () => clearTimeout(t);
+  }, [params.categoryId, params.shopId, params.upiApp, params.itemId]);
+
   const sqlFilters = useMemo(() => toPaymentFilters(staged, deferredQuery, now), [staged, deferredQuery, now]);
   const rows = useQuery((db) => listPayments(db, sqlFilters), [sqlFilters]);
   const anyPayments = useQuery((db) => listPayments(db, {}, 1).length > 0);
   const shops = useQuery(listShops);
   const categories = useQuery(listCategories);
+  const items = useQuery((db) => listItems(db, { includeArchived: true }));
 
   const entries = useMemo<ListEntry[]>(() => {
     const out: ListEntry[] = [];
@@ -109,6 +128,16 @@ export default function Payments() {
         });
       }
     }
+    if (staged.itemId !== undefined) {
+      const name = items.find((i) => i.id === staged.itemId)?.name;
+      if (name) {
+        list.push({
+          key: "item",
+          label: `${name} ×`,
+          clear: () => setStaged((s) => ({ ...s, itemId: undefined })),
+        });
+      }
+    }
     if (staged.upiApp) {
       const label = UPI_APPS.find((a) => a.value === staged.upiApp)?.label ?? staged.upiApp;
       list.push({
@@ -131,7 +160,7 @@ export default function Payments() {
       });
     }
     return list;
-  }, [staged, periodLabel, categories, shops]);
+  }, [staged, periodLabel, categories, shops, items]);
 
   if (!anyPayments) {
     return (

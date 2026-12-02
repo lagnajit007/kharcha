@@ -1,34 +1,314 @@
-import { View } from "react-native";
-import { useQuery } from "@/db/provider";
-import { Empty, Text } from "@/components/ui/primitives";
+import { useState } from "react";
+import { Alert, Pressable, ScrollView, TextInput, View } from "react-native";
+import { router } from "expo-router";
+import { useDb, useQuery } from "@/db/provider";
+import {
+  countTaggedPayments,
+  deleteGoal,
+  itemBreakdowns,
+  listCategories,
+  listGoalsWithProgress,
+  listItems,
+  upsertGoal,
+} from "@/db/repo";
+import { formatINRCompact, parseRupees } from "@/lib/money";
+import { monthName } from "@/lib/days";
+import { appLabel, categoryColour, itemEmoji } from "@/lib/starter";
+import { useNow } from "@/hooks/use-now";
+import { ChartColumn, ChevronRight } from "@/components/ui/icons";
+import { Button, Chip, Empty, Section, Text, cn, inputClass } from "@/components/ui/primitives";
+import { useThemeColors } from "@/components/ui/theme";
 import { Screen } from "@/components/ui/screen";
-import { ChartColumn } from "@/components/ui/icons";
-import { sql } from "drizzle-orm";
+import { GoalCard } from "@/components/kharcha/goal-card";
 
 const TAGGED_NEEDED = 5;
 
-/** Items (PRD §7): habits by item arrive in Phase E; until then, say what will appear and when. */
+type Tab = "item" | "category" | "shop" | "app";
+const TABS: { id: Tab; label: string }[] = [
+  { id: "item", label: "Items" },
+  { id: "category", label: "Categories" },
+  { id: "shop", label: "Shops" },
+  { id: "app", label: "Apps" },
+];
+
+type BarRow = {
+  key: string | number;
+  label: string;
+  totalPaise: number;
+  meta: string;
+  fill: string;
+  onPress: () => void;
+};
+
+/** Items & habits (PRD E1, E3, E4). Shows breakdowns after 5 tagged payments plus monthly goals. */
 export default function Items() {
-  const tagged = useQuery((db) =>
-    Number(db.get<{ n: number }>(sql`select count(*) as n from payment where status = 'tagged'`)?.n ?? 0),
-  );
+  const { mutate } = useDb();
+  const now = useNow();
+  const colors = useThemeColors();
+  const [monthOffset, setMonthOffset] = useState<0 | -1>(0);
+  const [tab, setTab] = useState<Tab>("item");
+  const [addingGoal, setAddingGoal] = useState(false);
+  const [goalType, setGoalType] = useState<"item" | "category">("item");
+  const [pickedId, setPickedId] = useState<number | null>(null);
+  const [limitRupees, setLimitRupees] = useState("");
+  const [goalError, setGoalError] = useState<string>();
+
+  const tagged = useQuery(countTaggedPayments);
+  const data = useQuery((db) => itemBreakdowns(db, monthOffset, now), [monthOffset, now]);
+  const goals = useQuery((db) => listGoalsWithProgress(db, now), [now]);
+  const allItems = useQuery((db) => listItems(db, { includeArchived: false }));
+  const allCategories = useQuery(listCategories);
+
   const left = Math.max(TAGGED_NEEDED - tagged, 0);
+
+  if (left > 0 && goals.length === 0) {
+    return (
+      <Screen title="Items">
+        <Empty
+          icon={<ChartColumn size={24} className="text-text-muted" />}
+          title="Your habits, item by item"
+          body={`Tag ${left} more ${left === 1 ? "payment" : "payments"} with what you bought. Then this shows how much you spend on each item, how often, and how prices change.`}
+          action={
+            <View className="w-full gap-2">
+              <Button onPress={() => router.navigate("/payments")}>Tag payments</Button>
+            </View>
+          }
+        />
+        <View className="px-8 pb-24">
+          <Text variant="caption" className="text-center">
+            {tagged} of {TAGGED_NEEDED} tagged so far
+          </Text>
+        </View>
+      </Screen>
+    );
+  }
+
+  const rows: BarRow[] =
+    tab === "item"
+      ? data.byItem.map((i) => ({
+          key: i.id,
+          label: `${itemEmoji(i.name, i.categoryName)} ${i.name}`,
+          totalPaise: i.totalPaise,
+          meta: i.qty > i.count ? `${i.qty} bought · ${i.count}×` : `${i.count}×`,
+          fill: categoryColour(i.categoryName),
+          onPress: () => router.push({ pathname: "/item/[id]", params: { id: String(i.id) } }),
+        }))
+      : tab === "category"
+        ? data.byCategory.map((c) => ({
+            key: c.id,
+            label: c.name,
+            totalPaise: c.totalPaise,
+            meta: `${c.count}×`,
+            fill: categoryColour(c.name),
+            onPress: () => router.navigate({ pathname: "/payments", params: { categoryId: String(c.id) } }),
+          }))
+        : tab === "shop"
+          ? data.byShop.map((s) => ({
+              key: s.id,
+              label: s.name,
+              totalPaise: s.totalPaise,
+              meta: `${s.count}×`,
+              fill: "bg-neem",
+              onPress: () => router.navigate({ pathname: "/payments", params: { shopId: String(s.id) } }),
+            }))
+          : data.byApp.map((a) => ({
+              key: a.app,
+              label: appLabel(a.app),
+              totalPaise: a.totalPaise,
+              meta: `${a.count}×`,
+              fill: "bg-neem",
+              onPress: () => router.navigate({ pathname: "/payments", params: { upiApp: a.app } }),
+            }));
+
+  const max = Math.max(...rows.map((r) => r.totalPaise), 1);
+
+  function saveGoal() {
+    setGoalError(undefined);
+    const limitPaise = parseRupees(limitRupees);
+    if (!pickedId) return setGoalError(`Choose ${goalType === "item" ? "an item" : "a category"}`);
+    if (!limitPaise) return setGoalError("Enter a monthly limit in rupees");
+    mutate((db) =>
+      upsertGoal(
+        db,
+        goalType === "item" ? { itemId: pickedId, limitPaise } : { categoryId: pickedId, limitPaise },
+        now,
+      ),
+    );
+    setAddingGoal(false);
+    setPickedId(null);
+    setLimitRupees("");
+  }
+
   return (
     <Screen title="Items">
-      <Empty
-        icon={<ChartColumn size={24} className="text-text-muted" />}
-        title="Your habits, item by item"
-        body={
-          left
-            ? `Tag ${left} more ${left === 1 ? "payment" : "payments"} with what you bought. Then this shows how much you spend on each item, how often, and how prices change.`
-            : "You've tagged enough payments. Item trends, counts and price history arrive in a later update."
-        }
-      />
-      <View className="px-8">
-        <Text variant="caption" className="text-center">
-          {tagged} tagged so far
-        </Text>
-      </View>
+      <ScrollView contentContainerClassName="gap-3 px-5 pb-28">
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="flex-row gap-2">
+            <Chip label={monthName(now, 0)} selected={monthOffset === 0} onPress={() => setMonthOffset(0)} />
+            <Chip label={monthName(now, -1)} selected={monthOffset === -1} onPress={() => setMonthOffset(-1)} />
+          </View>
+          <Button variant="secondary" size="md" onPress={() => router.push("/recap")}>
+            Recap
+          </Button>
+        </View>
+
+        <View className="flex-row rounded-full bg-surface-muted p-1">
+          {TABS.map((t) => {
+            const active = tab === t.id;
+            return (
+              <Pressable
+                key={t.id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                onPress={() => setTab(t.id)}
+                className={cn("min-h-10 flex-1 items-center justify-center rounded-full px-2", active && "bg-lime")}
+              >
+                <Text variant="label" className={active ? "text-on-lime" : "text-text-muted"} numberOfLines={1}>
+                  {t.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Section
+          title={`${monthName(now, monthOffset)} · ${TABS.find((t) => t.id === tab)?.label ?? ""}`}
+          action={
+            <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
+              {formatINRCompact(data.totalSpendPaise)} total
+            </Text>
+          }
+        >
+          {rows.length === 0 ? (
+            <Text variant="caption">Nothing tagged for this month yet.</Text>
+          ) : (
+            rows.map((r) => (
+              <Pressable
+                key={r.key}
+                accessibilityRole="button"
+                onPress={r.onPress}
+                className="gap-1.5 rounded-input py-1.5 active:bg-surface-muted"
+              >
+                <View className="flex-row items-center justify-between gap-2">
+                  <Text variant="body-strong" className="flex-1" numberOfLines={1}>
+                    {r.label}
+                  </Text>
+                  <Text variant="caption">{r.meta}</Text>
+                  <ChevronRight size={16} className="text-text-muted" />
+                </View>
+                <View className="flex-row items-center gap-3">
+                  <View className="h-2 flex-1 overflow-hidden rounded-full bg-surface-muted">
+                    <View
+                      className={cn("h-full rounded-full", r.fill)}
+                      style={{ width: `${Math.max((r.totalPaise / max) * 100, 3)}%` }}
+                    />
+                  </View>
+                  <Text variant="label" style={{ fontVariant: ["tabular-nums"] }} className="w-16 text-right">
+                    {formatINRCompact(r.totalPaise)}
+                  </Text>
+                </View>
+              </Pressable>
+            ))
+          )}
+        </Section>
+
+        <Section
+          title="Habit goals"
+          action={
+            <Button
+              variant="tertiary"
+              size="md"
+              onPress={() => {
+                setAddingGoal((v) => !v);
+                setGoalError(undefined);
+              }}
+            >
+              {addingGoal ? "Cancel" : "+ Set goal"}
+            </Button>
+          }
+        >
+          {addingGoal && (
+            <View className="gap-3 rounded-input bg-surface-muted p-3">
+              <View className="flex-row gap-2">
+                <Chip
+                  label="Item"
+                  selected={goalType === "item"}
+                  onPress={() => {
+                    setGoalType("item");
+                    setPickedId(null);
+                  }}
+                />
+                <Chip
+                  label="Category"
+                  selected={goalType === "category"}
+                  onPress={() => {
+                    setGoalType("category");
+                    setPickedId(null);
+                  }}
+                />
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+                {(goalType === "item" ? allItems : allCategories).map((entry) => (
+                  <Chip
+                    key={entry.id}
+                    label={entry.name}
+                    emoji={goalType === "item" ? itemEmoji(entry.name) : undefined}
+                    selected={pickedId === entry.id}
+                    onPress={() => setPickedId(entry.id)}
+                  />
+                ))}
+              </ScrollView>
+              <TextInput
+                accessibilityLabel="Monthly limit in rupees"
+                placeholder="Monthly limit (₹), e.g. 1500"
+                placeholderTextColor={colors.textFaint}
+                keyboardType="decimal-pad"
+                value={limitRupees}
+                onChangeText={setLimitRupees}
+                className={inputClass}
+              />
+              {goalError && <Text className="text-label text-sindoor">{goalError}</Text>}
+              <Button size="md" onPress={saveGoal}>
+                Save goal
+              </Button>
+            </View>
+          )}
+
+          {goals.length === 0 && !addingGoal ? (
+            <Text variant="caption">
+              Set a monthly limit on an item or category to watch habits calmly without surprise alerts.
+            </Text>
+          ) : (
+            <View className="gap-3">
+              {goals.map((g) => (
+                <Pressable
+                  key={g.id}
+                  onPress={() => {
+                    if (g.itemId) router.push({ pathname: "/item/[id]", params: { id: String(g.itemId) } });
+                  }}
+                  onLongPress={() =>
+                    Alert.alert("Remove goal?", `Stop tracking the monthly limit for ${g.name}?`, [
+                      { text: "Keep", style: "cancel" },
+                      { text: "Remove", style: "destructive", onPress: () => mutate((db) => deleteGoal(db, g.id)) },
+                    ])
+                  }
+                >
+                  <GoalCard
+                    name={g.name}
+                    emoji={g.itemId ? itemEmoji(g.name, g.categoryName) : "🎯"}
+                    spentPaise={g.spentPaise}
+                    limitPaise={g.limitPaise ?? 0}
+                    spentCount={g.count}
+                    limitCount={g.limitCount ?? undefined}
+                    countLabel={g.count ? `${g.count}×` : undefined}
+                  />
+                </Pressable>
+              ))}
+              {goals.length > 0 && <Text variant="caption">Hold a goal card to remove it.</Text>}
+            </View>
+          )}
+        </Section>
+      </ScrollView>
     </Screen>
   );
 }

@@ -1301,3 +1301,381 @@ export function matchingOwedForCredit(db: Db, creditPaymentId: number): PaymentR
     return o.amountPaise === c.amountPaise && Math.abs(c.occurredAt - o.occurredAt) <= 30 * 86_400_000;
   });
 }
+
+// ---------------------------------------------------------------------------------------------
+// Phase E: Items breakdowns (E1), Item detail & shop price history (E2), Habit goals (E3), Recap (E4)
+// ---------------------------------------------------------------------------------------------
+
+export const countTaggedPayments = (db: Db): number =>
+  Number(
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(payment)
+      .where(eq(payment.status, "tagged"))
+      .get()?.n ?? 0,
+  );
+
+export type ItemBreakdown = {
+  totalSpendPaise: number;
+  byItem: { id: number; name: string; categoryName: string | null; totalPaise: number; count: number; qty: number }[];
+  byCategory: { id: number; name: string; totalPaise: number; count: number }[];
+  byShop: { id: number; name: string; totalPaise: number; count: number }[];
+  byApp: { app: string; totalPaise: number; count: number }[];
+};
+
+export function itemBreakdowns(db: Db, monthOffset = 0, now = Date.now()): ItemBreakdown {
+  const { from, to } = monthRange(now, monthOffset);
+  const inMonth = and(isOwnSpend, gte(payment.occurredAt, from), lt(payment.occurredAt, to));
+
+  const totalSpendPaise = Number(
+    db
+      .select({ s: sql<number>`coalesce(sum(${payment.amountPaise}), 0)` })
+      .from(payment)
+      .where(inMonth)
+      .get()?.s ?? 0,
+  );
+
+  const byItem = db
+    .select({
+      id: item.id,
+      name: item.name,
+      categoryName: sql<string | null>`(select c.name from category c where c.id = ${item.categoryId})`,
+      totalPaise: sql<number>`sum(${itemLine.amountPaise})`,
+      count: sql<number>`count(distinct ${payment.id})`,
+      qty: sql<number>`sum(${itemLine.qty})`,
+    })
+    .from(itemLine)
+    .innerJoin(payment, eq(payment.id, itemLine.paymentId))
+    .innerJoin(item, eq(item.id, itemLine.itemId))
+    .where(inMonth)
+    .groupBy(item.id)
+    .orderBy(sql`sum(${itemLine.amountPaise}) desc`)
+    .all()
+    .map((r) => ({ ...r, totalPaise: Number(r.totalPaise), count: Number(r.count), qty: Number(r.qty) }));
+
+  const byCategory = db
+    .select({
+      id: category.id,
+      name: category.name,
+      totalPaise: sql<number>`sum(${itemLine.amountPaise})`,
+      count: sql<number>`count(distinct ${payment.id})`,
+    })
+    .from(itemLine)
+    .innerJoin(payment, eq(payment.id, itemLine.paymentId))
+    .innerJoin(item, eq(item.id, itemLine.itemId))
+    .innerJoin(category, eq(category.id, item.categoryId))
+    .where(inMonth)
+    .groupBy(category.id)
+    .orderBy(sql`sum(${itemLine.amountPaise}) desc`)
+    .all()
+    .map((r) => ({ ...r, totalPaise: Number(r.totalPaise), count: Number(r.count) }));
+
+  const byShop = db
+    .select({
+      id: shop.id,
+      name: shop.displayName,
+      totalPaise: sql<number>`sum(${payment.amountPaise})`,
+      count: sql<number>`count(*)`,
+    })
+    .from(payment)
+    .innerJoin(shop, eq(shop.id, payment.shopId))
+    .where(inMonth)
+    .groupBy(shop.id)
+    .orderBy(sql`sum(${payment.amountPaise}) desc`)
+    .all()
+    .map((r) => ({ ...r, totalPaise: Number(r.totalPaise), count: Number(r.count) }));
+
+  const byApp = db
+    .select({
+      app: sql<string>`coalesce(${payment.upiApp}, 'other')`,
+      totalPaise: sql<number>`sum(${payment.amountPaise})`,
+      count: sql<number>`count(*)`,
+    })
+    .from(payment)
+    .where(inMonth)
+    .groupBy(sql`coalesce(${payment.upiApp}, 'other')`)
+    .orderBy(sql`sum(${payment.amountPaise}) desc`)
+    .all()
+    .map((r) => ({ ...r, totalPaise: Number(r.totalPaise), count: Number(r.count) }));
+
+  return { totalSpendPaise, byItem, byCategory, byShop, byApp };
+}
+
+export type ItemDetailData = {
+  item: { id: number; name: string; categoryId: number | null; categoryName: string | null; unit: string | null };
+  thisMonth: { totalPaise: number; count: number; qty: number; avgPaise: number };
+  sixMonths: { offset: number; totalPaise: number; count: number; qty: number }[];
+  shops: {
+    shopId: number;
+    shopName: string;
+    count: number;
+    qty: number;
+    avgUnitPaise: number;
+    lastPaise: number;
+    lastAt: number;
+  }[];
+};
+
+export function itemDetail(db: Db, itemId: number, now = Date.now()): ItemDetailData | null {
+  const row = db
+    .select({
+      id: item.id,
+      name: item.name,
+      categoryId: item.categoryId,
+      categoryName: category.name,
+      unit: item.unit,
+    })
+    .from(item)
+    .leftJoin(category, eq(category.id, item.categoryId))
+    .where(eq(item.id, itemId))
+    .get();
+  if (!row) return null;
+
+  const sixMonths: ItemDetailData["sixMonths"] = [];
+  for (let offset = -5; offset <= 0; offset++) {
+    const { from, to } = monthRange(now, offset);
+    const agg = db
+      .select({
+        totalPaise: sql<number>`coalesce(sum(${itemLine.amountPaise}), 0)`,
+        count: sql<number>`count(distinct ${payment.id})`,
+        qty: sql<number>`coalesce(sum(${itemLine.qty}), 0)`,
+      })
+      .from(itemLine)
+      .innerJoin(payment, eq(payment.id, itemLine.paymentId))
+      .where(and(eq(itemLine.itemId, itemId), isOwnSpend, gte(payment.occurredAt, from), lt(payment.occurredAt, to)))
+      .get();
+    sixMonths.push({
+      offset,
+      totalPaise: Number(agg?.totalPaise ?? 0),
+      count: Number(agg?.count ?? 0),
+      qty: Number(agg?.qty ?? 0),
+    });
+  }
+
+  const cur = sixMonths[sixMonths.length - 1];
+  const avgPaise = cur.qty > 0 ? Math.round(cur.totalPaise / cur.qty) : 0;
+
+  const shopRows = db
+    .select({
+      shopId: shop.id,
+      shopName: shop.displayName,
+      amountPaise: itemLine.amountPaise,
+      qty: itemLine.qty,
+      occurredAt: payment.occurredAt,
+    })
+    .from(itemLine)
+    .innerJoin(payment, eq(payment.id, itemLine.paymentId))
+    .innerJoin(shop, eq(shop.id, payment.shopId))
+    .where(and(eq(itemLine.itemId, itemId), isOwnSpend))
+    .orderBy(desc(payment.occurredAt))
+    .all();
+
+  const shopMap = new Map<
+    number,
+    {
+      shopId: number;
+      shopName: string;
+      count: number;
+      totalPaise: number;
+      qty: number;
+      lastPaise: number;
+      lastAt: number;
+    }
+  >();
+  for (const r of shopRows) {
+    const unitPrice = Math.round(r.amountPaise / Math.max(1, r.qty));
+    const prev = shopMap.get(r.shopId);
+    if (!prev) {
+      shopMap.set(r.shopId, {
+        shopId: r.shopId,
+        shopName: r.shopName,
+        count: 1,
+        totalPaise: r.amountPaise,
+        qty: r.qty,
+        lastPaise: unitPrice,
+        lastAt: r.occurredAt,
+      });
+    } else {
+      prev.count += 1;
+      prev.totalPaise += r.amountPaise;
+      prev.qty += r.qty;
+    }
+  }
+  const shops = [...shopMap.values()]
+    .map((s) => ({
+      shopId: s.shopId,
+      shopName: s.shopName,
+      count: s.count,
+      qty: s.qty,
+      avgUnitPaise: Math.round(s.totalPaise / Math.max(1, s.qty)),
+      lastPaise: s.lastPaise,
+      lastAt: s.lastAt,
+    }))
+    .sort((a, b) => b.count - a.count);
+
+  return {
+    item: row,
+    thisMonth: { totalPaise: cur.totalPaise, count: cur.count, qty: cur.qty, avgPaise },
+    sixMonths,
+    shops,
+  };
+}
+
+export type GoalRow = {
+  id: number;
+  itemId: number | null;
+  categoryId: number | null;
+  name: string;
+  categoryName: string | null;
+  limitPaise: number | null;
+  limitCount: number | null;
+  spentPaise: number;
+  count: number;
+  qty: number;
+};
+
+export function upsertGoal(
+  db: Db,
+  input: {
+    itemId?: number | null;
+    categoryId?: number | null;
+    limitPaise?: number | null;
+    limitCount?: number | null;
+  },
+  now = Date.now(),
+): number {
+  const itemId = input.itemId ?? null;
+  const categoryId = itemId ? null : (input.categoryId ?? null);
+  if (!itemId && !categoryId) throw new InputError("Pick an item or category");
+  const limitPaise = input.limitPaise && input.limitPaise > 0 ? Math.round(input.limitPaise) : null;
+  const limitCount = input.limitCount && input.limitCount > 0 ? Math.round(input.limitCount) : null;
+  if (!limitPaise && !limitCount) throw new InputError("Enter a monthly limit");
+
+  const existing = db
+    .select({ id: goal.id })
+    .from(goal)
+    .where(itemId ? eq(goal.itemId, itemId) : eq(goal.categoryId, categoryId!))
+    .get();
+  if (existing) {
+    db.update(goal).set({ limitPaise, limitCount, updatedAt: now }).where(eq(goal.id, existing.id)).run();
+    return existing.id;
+  }
+  return db
+    .insert(goal)
+    .values({ itemId, categoryId, limitPaise, limitCount, createdAt: now, updatedAt: now })
+    .returning({ id: goal.id })
+    .get().id;
+}
+
+export function deleteGoal(db: Db, id: number) {
+  db.delete(goal).where(eq(goal.id, id)).run();
+}
+
+export function listGoalsWithProgress(db: Db, now = Date.now()): GoalRow[] {
+  const { from, to } = monthRange(now, 0);
+  const inMonth = and(isOwnSpend, gte(payment.occurredAt, from), lt(payment.occurredAt, to));
+  const goals = db
+    .select({
+      id: goal.id,
+      itemId: goal.itemId,
+      categoryId: goal.categoryId,
+      limitPaise: goal.limitPaise,
+      limitCount: goal.limitCount,
+      itemName: item.name,
+      categoryName: category.name,
+    })
+    .from(goal)
+    .leftJoin(item, eq(item.id, goal.itemId))
+    .leftJoin(category, eq(category.id, sql`coalesce(${goal.categoryId}, ${item.categoryId})`))
+    .orderBy(desc(goal.updatedAt))
+    .all();
+
+  return goals.map((g) => {
+    const cond = g.itemId ? eq(itemLine.itemId, g.itemId) : eq(item.categoryId, g.categoryId!);
+    const agg = db
+      .select({
+        spentPaise: sql<number>`coalesce(sum(${itemLine.amountPaise}), 0)`,
+        count: sql<number>`count(distinct ${payment.id})`,
+        qty: sql<number>`coalesce(sum(${itemLine.qty}), 0)`,
+      })
+      .from(itemLine)
+      .innerJoin(payment, eq(payment.id, itemLine.paymentId))
+      .innerJoin(item, eq(item.id, itemLine.itemId))
+      .where(and(inMonth, cond))
+      .get();
+    return {
+      id: g.id,
+      itemId: g.itemId,
+      categoryId: g.categoryId,
+      name: g.itemName ?? g.categoryName ?? "Goal",
+      categoryName: g.categoryName,
+      limitPaise: g.limitPaise,
+      limitCount: g.limitCount,
+      spentPaise: Number(agg?.spentPaise ?? 0),
+      count: Number(agg?.count ?? 0),
+      qty: Number(agg?.qty ?? 0),
+    };
+  });
+}
+
+export type MonthlyRecap = {
+  monthOffset: number;
+  totalPaise: number;
+  prevTotalPaise: number;
+  paymentCount: number;
+  taggedCount: number;
+  topItems: { id: number; name: string; categoryName: string | null; totalPaise: number; count: number }[];
+  biggestDrop: {
+    name: string;
+    categoryName: string | null;
+    prevPaise: number;
+    curPaise: number;
+    savedPaise: number;
+  } | null;
+  owedUnsettledPaise: number;
+  owedCount: number;
+};
+
+export function monthlyRecap(db: Db, monthOffset = 0, now = Date.now()): MonthlyRecap {
+  const curRange = monthRange(now, monthOffset);
+  const cur = itemBreakdowns(db, monthOffset, now);
+  const prev = itemBreakdowns(db, monthOffset - 1, now);
+
+  const counts = db
+    .select({
+      total: sql<number>`count(*)`,
+      tagged: sql<number>`coalesce(sum(case when ${payment.status} = 'tagged' then 1 else 0 end), 0)`,
+    })
+    .from(payment)
+    .where(and(isOwnSpend, gte(payment.occurredAt, curRange.from), lt(payment.occurredAt, curRange.to)))
+    .get();
+
+  const curByItem = new Map(cur.byItem.map((i) => [i.id, i.totalPaise]));
+  let biggestDrop: MonthlyRecap["biggestDrop"] = null;
+  for (const prevItem of prev.byItem) {
+    const curPaise = curByItem.get(prevItem.id) ?? 0;
+    const savedPaise = prevItem.totalPaise - curPaise;
+    if (savedPaise > 0 && (!biggestDrop || savedPaise > biggestDrop.savedPaise)) {
+      biggestDrop = {
+        name: prevItem.name,
+        categoryName: prevItem.categoryName,
+        prevPaise: prevItem.totalPaise,
+        curPaise,
+        savedPaise,
+      };
+    }
+  }
+
+  const owed = listOwedToMe(db);
+  return {
+    monthOffset,
+    totalPaise: cur.totalSpendPaise,
+    prevTotalPaise: prev.totalSpendPaise,
+    paymentCount: Number(counts?.total ?? 0),
+    taggedCount: Number(counts?.tagged ?? 0),
+    topItems: cur.byItem.slice(0, 3),
+    biggestDrop,
+    owedUnsettledPaise: owed.totalPaise,
+    owedCount: owed.rows.length,
+  };
+}

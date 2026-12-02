@@ -3,13 +3,18 @@ import type { Db } from "./types";
 import {
   archiveItem,
   countPayments,
+  countTaggedPayments,
   countToTag,
   createAutoRule,
   deleteAutoRule,
+  deleteGoal,
   deletePayment,
   getPayment,
   getSetting,
+  itemBreakdowns,
+  itemDetail,
   listAutoRules,
+  listGoalsWithProgress,
   listItems,
   listOwedToMe,
   listPayments,
@@ -18,6 +23,7 @@ import {
   matchAutoRule,
   mergeItems,
   monthSummary,
+  monthlyRecap,
   renameItem,
   savePayment,
   searchPaymentIds,
@@ -34,6 +40,7 @@ import {
   unskipPayment,
   untagPayment,
   updatePayment,
+  upsertGoal,
 } from "./repo";
 import { STARTER_ITEMS } from "../lib/starter";
 
@@ -621,5 +628,92 @@ describe("Phase C (skip, auto-tag rules, paid for someone else & owed-to-me)", (
     expect(listOwedToMe(db).totalPaise).toBe(0);
     unsettleOwedPayment(db, owed.rows[0].id, NOW);
     expect(listOwedToMe(db).totalPaise).toBe(60000);
+  });
+});
+
+describe("Phase E (item breakdowns, item detail, habit goals, monthly recap)", () => {
+  it("computes breakdowns, item 6-month trend & shop prices, goals, and monthly recap", async () => {
+    const { db } = await fresh();
+    const milk = itemId(db, "Milk");
+    const chai = itemId(db, "Chai");
+
+    // Previous month spend (Oct 2026) — higher on Chai so Nov shows a drop
+    savePayment(
+      db,
+      {
+        amountPaise: 12000,
+        shopName: "Chai Point",
+        upiApp: "phonepe",
+        occurredAt: at("2026-10-15T10:00:00+05:30"),
+        lines: [{ itemId: chai, amountPaise: 12000, qty: 6 }],
+      },
+      NOW,
+    );
+
+    // Current month (Nov 2026)
+    savePayment(
+      db,
+      {
+        amountPaise: 6000,
+        shopName: "Nandini",
+        upiApp: "gpay",
+        occurredAt: at("2026-11-10T08:00:00+05:30"),
+        lines: [{ itemId: milk, amountPaise: 6000, qty: 2 }],
+      },
+      NOW,
+    );
+    savePayment(
+      db,
+      {
+        amountPaise: 3200,
+        shopName: "Corner Mart",
+        upiApp: "gpay",
+        occurredAt: at("2026-11-12T08:00:00+05:30"),
+        lines: [{ itemId: milk, amountPaise: 3200, qty: 1 }],
+      },
+      NOW,
+    );
+    savePayment(
+      db,
+      {
+        amountPaise: 4000,
+        shopName: "Chai Point",
+        upiApp: "phonepe",
+        occurredAt: at("2026-11-14T16:00:00+05:30"),
+        lines: [{ itemId: chai, amountPaise: 4000, qty: 2 }],
+      },
+      NOW,
+    );
+
+    expect(countTaggedPayments(db)).toBe(4);
+
+    const b = itemBreakdowns(db, 0, NOW);
+    expect(b.totalSpendPaise).toBe(13200);
+    expect(b.byItem[0]).toMatchObject({ id: milk, totalPaise: 9200, count: 2, qty: 3 });
+    expect(b.byCategory.map((c) => c.name)).toContain("Groceries");
+    expect(b.byShop.map((s) => s.name)).toEqual(["Nandini", "Chai Point", "Corner Mart"]);
+    expect(b.byApp).toEqual([
+      { app: "gpay", totalPaise: 9200, count: 2 },
+      { app: "phonepe", totalPaise: 4000, count: 1 },
+    ]);
+
+    const detail = itemDetail(db, milk, NOW)!;
+    expect(detail.thisMonth).toEqual({ totalPaise: 9200, count: 2, qty: 3, avgPaise: 3067 });
+    expect(detail.sixMonths).toHaveLength(6);
+    expect(detail.sixMonths[5].totalPaise).toBe(9200);
+    expect(detail.shops).toHaveLength(2);
+    expect(detail.shops.find((s) => s.shopName === "Nandini")?.avgUnitPaise).toBe(3000);
+
+    const gid = upsertGoal(db, { itemId: milk, limitPaise: 10000 }, NOW);
+    const goals = listGoalsWithProgress(db, NOW);
+    expect(goals).toHaveLength(1);
+    expect(goals[0]).toMatchObject({ id: gid, name: "Milk", spentPaise: 9200, limitPaise: 10000, count: 2 });
+    deleteGoal(db, gid);
+    expect(listGoalsWithProgress(db, NOW)).toHaveLength(0);
+
+    const recap = monthlyRecap(db, 0, NOW);
+    expect(recap.totalPaise).toBe(13200);
+    expect(recap.prevTotalPaise).toBe(12000);
+    expect(recap.biggestDrop).toMatchObject({ name: "Chai", savedPaise: 8000 });
   });
 });
