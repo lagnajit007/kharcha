@@ -5,7 +5,8 @@ import { drizzle } from "drizzle-orm/expo-sqlite";
 import { migrate } from "drizzle-orm/expo-sqlite/migrator";
 import migrations from "../../drizzle/migrations";
 import * as schema from "./schema";
-import { seedStarter } from "./repo";
+import { getSetting, seedStarter, setSetting } from "./repo";
+import { reconcileMerchants } from "../merchants/resolver";
 import type { Db } from "./types";
 
 const DB_NAME = "kharcha.db";
@@ -54,5 +55,9 @@ export async function openDatabase(opts: { existingOnly?: boolean } = {}): Promi
   const db = drizzle(sqlite, { schema }) as unknown as Db;
   await migrate(db as never, migrations);
   seedStarter(db);
+  if (getSetting(db, "merchants.engine.v2", "0") !== "1") {
+    reconcileMerchants(db);
+    setSetting(db, "merchants.engine.v2", "1");
+  }
   return { db, sqlite };
 }

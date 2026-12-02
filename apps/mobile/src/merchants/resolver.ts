@@ -1,9 +1,11 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { category, merchantAlias, merchantLogo, shop } from "@/db/schema";
 import type { Db } from "@/db/types";
 import { extractMerchantFields } from "./extract";
 import { LruCache } from "./lru";
-import { canonicalizeName, isHighConfidenceFuzzyMatch, normalizeMerchant } from "./normalize";
+import { canonicalizeName, formatDisplayName, isHighConfidenceFuzzyMatch, normalizeMerchant } from "./normalize";
 import type { MerchantKind, MerchantLogoStatus, MerchantPresentation, ResolutionSource } from "./types";
 
 const presentationCache = new LruCache<number, MerchantPresentation>(500);
@@ -25,7 +27,7 @@ function upsertAlias(
   shopId: number,
   aliasValue: string | null | undefined,
   aliasNorm: string | null | undefined,
-  kind: "name" | "upi_id" | "domain" | "handle",
+  kind: "name" | "upi_id" | "domain" | "handle" | "fingerprint",
   source: "user" | "sms" | "auto",
   confidence: number,
   now: number,
@@ -39,7 +41,7 @@ function upsertAlias(
     .run();
 }
 
-function findByAlias(tx: Db, norm: string, kind: "name" | "upi_id" | "domain" | "handle") {
+function findByAlias(tx: Db, norm: string, kind: "name" | "upi_id" | "domain" | "handle" | "fingerprint") {
   return tx
     .select({
       shopId: merchantAlias.shopId,
@@ -50,6 +52,25 @@ function findByAlias(tx: Db, norm: string, kind: "name" | "upi_id" | "domain" | 
     .innerJoin(shop, eq(shop.id, merchantAlias.shopId))
     .where(and(eq(merchantAlias.aliasNorm, norm.toLowerCase()), eq(merchantAlias.kind, kind)))
     .get();
+}
+
+/** Deterministic SHA-256 fingerprint of raw narration/payee with transaction numbers masked. */
+function narrationFingerprint(input: {
+  payee?: string | null;
+  upiId?: string | null;
+  narration?: string | null;
+}): string | null {
+  const parts = [input.payee, input.upiId, input.narration]
+    .map((s) =>
+      (s ?? "")
+        .trim()
+        .toLowerCase()
+        .replace(/\b\d{6,}\b/g, "#")
+        .replace(/\s+/g, " "),
+    )
+    .filter(Boolean);
+  if (!parts.length) return null;
+  return bytesToHex(sha256(utf8ToBytes(parts.join("|"))));
 }
 
 /**
@@ -68,11 +89,12 @@ export function resolveMerchantIdentity(
   const normalized = normalizeMerchant(extracted);
   const rawName = extracted.candidateName?.trim() ?? null;
   const upiId = extracted.upiId?.trim() ?? null;
+  const fp = narrationFingerprint(input);
 
   let matchedShopId: number | null = null;
   let source: ResolutionSource = "fallback";
 
-  // 1 & 2: Exact indexed lookup by UPI ID -> domain -> handle -> exact raw name -> canonical key
+  // 1 & 2: User-confirmed / exact indexed lookup (UPI ID -> domain -> narration fingerprint -> handle -> name)
   if (upiId) {
     const hit = findByAlias(tx, upiId, "upi_id");
     if (hit) {
@@ -80,14 +102,21 @@ export function resolveMerchantIdentity(
       source = hit.userConfirmed || hit.source === "user" ? "user_confirmed" : "exact";
     }
   }
-  if (!matchedShopId && normalized.candidateDomain) {
+  if (!matchedShopId && normalized.candidateDomain && normalized.confidence >= 0.85) {
     const hit = findByAlias(tx, normalized.candidateDomain, "domain");
     if (hit) {
       matchedShopId = hit.shopId;
       source = hit.userConfirmed || hit.source === "user" ? "user_confirmed" : "alias";
     }
   }
-  if (!matchedShopId && normalized.vpaBrandSlug) {
+  if (!matchedShopId && fp) {
+    const hit = findByAlias(tx, fp, "fingerprint");
+    if (hit) {
+      matchedShopId = hit.shopId;
+      source = hit.userConfirmed || hit.source === "user" ? "user_confirmed" : "exact";
+    }
+  }
+  if (!matchedShopId && normalized.vpaBrandSlug && normalized.confidence >= 0.85) {
     const hit = findByAlias(tx, normalized.vpaBrandSlug, "handle");
     if (hit) {
       matchedShopId = hit.shopId;
@@ -132,7 +161,7 @@ export function resolveMerchantIdentity(
     }
   }
 
-  // 5: High-confidence fuzzy matching (strictly bounded, never merges individuals)
+  // 5: High-confidence fuzzy matching (strictly bounded, requires >= 85% / corroboration or exact multi-token match)
   if (!matchedShopId && normalized.merchantKind !== "individual" && normalized.tokens.length >= 1) {
     const candidates = tx
       .select({
@@ -140,13 +169,22 @@ export function resolveMerchantIdentity(
         displayName: shop.displayName,
         canonicalKey: shop.canonicalKey,
         merchantKind: shop.merchantKind,
+        upiIds: shop.upiIds,
+        verifiedDomain: shop.verifiedDomain,
       })
       .from(shop)
       .all();
     for (const c of candidates) {
       const cKey = c.canonicalKey ?? canonicalizeName(c.displayName).key;
       const cTokens = cKey ? cKey.split(" ").filter(Boolean) : [];
+      const hasCorroboration =
+        Boolean(
+          normalized.vpaBrandSlug && jsonList(c.upiIds).some((u) => u.toLowerCase().includes(normalized.vpaBrandSlug!)),
+        ) ||
+        Boolean(normalized.candidateDomain && c.verifiedDomain === normalized.candidateDomain) ||
+        (normalized.tokens.length >= 2 && cTokens.length >= 2);
       if (
+        hasCorroboration &&
         isHighConfidenceFuzzyMatch(
           { canonicalKey: normalized.canonicalKey, tokens: normalized.tokens, merchantKind: normalized.merchantKind },
           { canonicalKey: cKey, tokens: cTokens, merchantKind: c.merchantKind },
@@ -158,6 +196,10 @@ export function resolveMerchantIdentity(
       }
     }
   }
+
+  // Confidence gate (§5): < 0.65 never auto-assigns a brand/domain; 0.65–0.84 keeps candidate domain pending verification
+  const verifiedDomain = normalized.confidence >= 0.85 ? normalized.candidateDomain : null;
+  const candidateLogoDomain = normalized.confidence >= 0.65 ? normalized.candidateDomain : null;
 
   if (matchedShopId) {
     const existing = tx.select().from(shop).where(eq(shop.id, matchedShopId)).get()!;
@@ -174,7 +216,7 @@ export function resolveMerchantIdentity(
         upiIds,
         canonicalKey: existing.canonicalKey ?? normalized.canonicalKey,
         merchantKind: nextKind,
-        verifiedDomain: existing.verifiedDomain ?? normalized.candidateDomain,
+        verifiedDomain: existing.verifiedDomain ?? verifiedDomain,
         resolutionConfidence: Math.max(existing.resolutionConfidence, normalized.confidence),
         resolutionSource: existing.resolutionSource ?? source,
         userConfirmed: existing.userConfirmed || !!input.userConfirmed,
@@ -185,10 +227,11 @@ export function resolveMerchantIdentity(
     const aliasSrc = input.userConfirmed ? "user" : "sms";
     upsertAlias(tx, matchedShopId, rawName, rawName, "name", aliasSrc, normalized.confidence, now);
     upsertAlias(tx, matchedShopId, upiId, upiId, "upi_id", aliasSrc, 1, now);
+    upsertAlias(tx, matchedShopId, fp, fp, "fingerprint", "auto", normalized.confidence, now);
     upsertAlias(tx, matchedShopId, normalized.vpaBrandSlug, normalized.vpaBrandSlug, "handle", "auto", 0.9, now);
-    upsertAlias(tx, matchedShopId, normalized.candidateDomain, normalized.candidateDomain, "domain", "auto", 0.95, now);
+    if (verifiedDomain) upsertAlias(tx, matchedShopId, verifiedDomain, verifiedDomain, "domain", "auto", 0.95, now);
 
-    ensureLogoRow(tx, matchedShopId, normalized.bundledKey, normalized.candidateDomain, nextKind, now);
+    ensureLogoRow(tx, matchedShopId, normalized.bundledKey, candidateLogoDomain, nextKind, now);
     invalidateMerchantCache(matchedShopId);
     return { shopId: matchedShopId, source, merchantKind: nextKind };
   }
@@ -203,18 +246,19 @@ export function resolveMerchantIdentity(
         .get()?.id ?? null)
     : null;
 
-  const aliases = rawName && rawName !== normalized.displayName ? [rawName] : [];
+  const displayName = input.userConfirmed && rawName && !normalized.bundledKey ? rawName : normalized.displayName;
+  const aliases = rawName && rawName !== displayName ? [rawName] : [];
   const upiIds = upiId ? [upiId] : [];
   const newId = tx
     .insert(shop)
     .values({
-      displayName: normalized.displayName,
+      displayName,
       aliases,
       upiIds,
       defaultCategoryId,
       canonicalKey: normalized.canonicalKey,
       merchantKind: normalized.merchantKind,
-      verifiedDomain: normalized.candidateDomain,
+      verifiedDomain,
       resolutionConfidence: normalized.confidence,
       resolutionSource: source,
       userConfirmed: !!input.userConfirmed,
@@ -223,13 +267,14 @@ export function resolveMerchantIdentity(
     .get().id;
 
   const aliasSrc = input.userConfirmed ? "user" : "auto";
-  upsertAlias(tx, newId, normalized.displayName, normalized.displayName, "name", aliasSrc, 1, now);
+  upsertAlias(tx, newId, displayName, displayName, "name", aliasSrc, 1, now);
   upsertAlias(tx, newId, rawName, rawName, "name", aliasSrc, normalized.confidence, now);
   upsertAlias(tx, newId, upiId, upiId, "upi_id", aliasSrc, 1, now);
+  upsertAlias(tx, newId, fp, fp, "fingerprint", "auto", normalized.confidence, now);
   upsertAlias(tx, newId, normalized.vpaBrandSlug, normalized.vpaBrandSlug, "handle", "auto", 0.9, now);
-  upsertAlias(tx, newId, normalized.candidateDomain, normalized.candidateDomain, "domain", "auto", 0.95, now);
+  if (verifiedDomain) upsertAlias(tx, newId, verifiedDomain, verifiedDomain, "domain", "auto", 0.95, now);
 
-  ensureLogoRow(tx, newId, normalized.bundledKey, normalized.candidateDomain, normalized.merchantKind, now);
+  ensureLogoRow(tx, newId, normalized.bundledKey, candidateLogoDomain, normalized.merchantKind, now);
   invalidateMerchantCache(newId);
   return { shopId: newId, source, merchantKind: normalized.merchantKind };
 }
@@ -360,4 +405,71 @@ export function getMerchantPresentations(db: Db, shopIds: number[]): Map<number,
 export function getMerchantPresentation(db: Db, shopId: number | null): MerchantPresentation | null {
   if (!shopId) return null;
   return getMerchantPresentations(db, [shopId]).get(shopId) ?? null;
+}
+
+/**
+ * Re-normalizes existing unconfirmed merchants (e.g. after registry or parser improvements)
+ * so bank-truncated names ("Snapmint Financi") and mixed-case names ("Nidhi chaurasiya") upgrade cleanly.
+ */
+export function reconcileMerchants(db: Db, now = Date.now()): number {
+  let updated = 0;
+  db.transaction((tx) => {
+    const rows = tx.select().from(shop).all();
+    for (const s of rows) {
+      if (s.userConfirmed) continue;
+      const upis = jsonList(s.upiIds);
+      const extracted = extractMerchantFields({ payee: s.displayName, upiId: upis[0] ?? null });
+      const normalized = normalizeMerchant(extracted);
+      const nextName =
+        normalized.bundledKey || normalized.displayName !== formatDisplayName(s.displayName)
+          ? normalized.displayName
+          : formatDisplayName(s.displayName);
+
+      if (!nextName) continue;
+
+      const clash = tx
+        .select({ id: shop.id })
+        .from(shop)
+        .where(and(sql`lower(${shop.displayName}) = lower(${nextName})`, sql`${shop.id} <> ${s.id}`))
+        .get();
+
+      const resolvedName = clash ? s.displayName : nextName;
+      const changed =
+        resolvedName !== s.displayName ||
+        (normalized.bundledKey && !s.verifiedDomain && normalized.candidateDomain) ||
+        normalized.merchantKind !== s.merchantKind;
+
+      if (!changed && !normalized.bundledKey) continue;
+
+      const nextAliases =
+        resolvedName !== s.displayName ? uniq([...jsonList(s.aliases), s.displayName]) : jsonList(s.aliases);
+
+      tx.update(shop)
+        .set({
+          displayName: resolvedName,
+          aliases: nextAliases,
+          canonicalKey: normalized.canonicalKey,
+          merchantKind: normalized.merchantKind === "unknown" ? s.merchantKind : normalized.merchantKind,
+          verifiedDomain: s.verifiedDomain ?? (normalized.confidence >= 0.85 ? normalized.candidateDomain : null),
+          resolutionConfidence: Math.max(s.resolutionConfidence, normalized.confidence),
+          resolutionSource: normalized.bundledKey ? "bundled" : s.resolutionSource,
+        })
+        .where(eq(shop.id, s.id))
+        .run();
+
+      upsertAlias(tx, s.id, resolvedName, resolvedName, "name", "auto", normalized.confidence, now);
+      if (s.displayName !== resolvedName) upsertAlias(tx, s.id, s.displayName, s.displayName, "name", "auto", 0.9, now);
+      ensureLogoRow(
+        tx,
+        s.id,
+        normalized.bundledKey,
+        normalized.confidence >= 0.65 ? normalized.candidateDomain : null,
+        normalized.merchantKind,
+        now,
+      );
+      invalidateMerchantCache(s.id);
+      updated++;
+    }
+  });
+  return updated;
 }

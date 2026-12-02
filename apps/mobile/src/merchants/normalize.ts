@@ -2,7 +2,7 @@ import { matchBundledBrand } from "./bundled";
 import type { ExtractedMerchant, MerchantKind, NormalizedMerchant } from "./types";
 
 const LEGAL_SUFFIXES =
-  /\b(?:private\s+limited|pvt\.?\s*ltd\.?|limited|ltd\.?|llp|inc\.?|corp\.?|corporation|co\.?|company|technologies|technology|tech|solutions|services|enterprises|enterprise|industries|trading|retail|online|payments|india|global)\b/gi;
+  /\b(?:private\s+limited|pvt\.?\s*ltd\.?|limited|ltd\.?|llp|inc\.?|corp\.?|corporation|co\.?|company|technologies|technology|tech|solutions|services|enterprises|enterprise|industries|trading|retail|online|payments|india|global|financi\w*|interne\w*|marketplac\w*)\b/gi;
 
 const LOCATION_OR_STORE_NOISE =
   /(?:#\d+|\bstore\s*\d+|\bbranch\s*\d+|\bblr\b|\bbengaluru\b|\bmumbai\b|\bdelhi\b|\bhyderabad\b|\bchennai\b|\bpune\b|\bkolkata\b|\bgurgaon\b|\bgurugram\b|\bnoida\b)$/i;
@@ -46,13 +46,21 @@ const GENERIC_PSP_DOMAINS = new Set([
   "ptsbi",
 ]);
 
-/** Title-cases all-uppercase raw bank strings ("RAVI MEHTA" -> "Ravi Mehta") while preserving intentional mixed case. */
+/** Title-cases raw bank strings ("RAVI MEHTA", "Nidhi chaurasiya" -> "Nidhi Chaurasiya") while preserving camelCase. */
 export function formatDisplayName(raw: string): string {
   const trimmed = raw.replace(/\s+/g, " ").trim();
   if (!trimmed) return "";
   if (trimmed.includes("@")) return trimmed;
-  if (trimmed !== trimmed.toUpperCase()) return trimmed;
-  return trimmed.toLowerCase().replace(/(^|[\s.&'-])(\p{L})/gu, (_, sep: string, c: string) => sep + c.toUpperCase());
+  return trimmed
+    .split(" ")
+    .map((word) => {
+      const hasUpper = /[A-Z]/.test(word);
+      const hasLower = /[a-z]/.test(word);
+      // Keep intentional mixed camelCase like MakeMyTrip, PhonePe, McDonald's, YouTube
+      if (hasUpper && hasLower && !/^[A-Z][a-z'’.-]*$/.test(word)) return word;
+      return word.toLowerCase().replace(/(^|[.&'-])(\p{L})/gu, (_, sep: string, c: string) => sep + c.toUpperCase());
+    })
+    .join(" ");
 }
 
 /**

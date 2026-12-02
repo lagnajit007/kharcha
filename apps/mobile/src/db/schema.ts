@@ -30,7 +30,7 @@ export const item = sqliteTable(
 );
 
 export const MERCHANT_KINDS = ["business", "individual", "unknown"] as const;
-export const ALIAS_KINDS = ["name", "upi_id", "domain", "handle"] as const;
+export const ALIAS_KINDS = ["name", "upi_id", "domain", "handle", "fingerprint"] as const;
 export const LOGO_STATUSES = ["pending", "resolved", "unavailable", "user_cleared"] as const;
 
 export const shop = sqliteTable(
@@ -98,6 +98,7 @@ export const merchantLogo = sqliteTable(
     remoteUrl: text("remote_url"),
     cacheKey: text("cache_key"),
     localPath: text("local_path"),
+    contentHash: text("content_hash"),
     mimeType: text("mime_type"),
     width: integer("width"),
     height: integer("height"),

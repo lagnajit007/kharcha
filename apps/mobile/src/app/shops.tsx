@@ -109,11 +109,11 @@ export default function Shops() {
                     {s.payments} {s.payments === 1 ? "payment" : "payments"}
                   </Text>
                 </View>
-                {(s.aliases.length > 0 || s.upiIds.length > 0 || s.verifiedDomain) && (
-                  <Text variant="caption" numberOfLines={openId === s.id ? undefined : 1}>
-                    {[s.verifiedDomain, ...s.aliases, ...s.upiIds].filter(Boolean).join(", ")}
-                  </Text>
-                )}
+                <Text variant="caption" numberOfLines={openId === s.id ? undefined : 1}>
+                  {s.logoUri || s.bundledKey
+                    ? [s.verifiedDomain, "Logo found", ...s.aliases, ...s.upiIds].filter(Boolean).join(" · ")
+                    : ["Local merchant · No logo", ...s.aliases, ...s.upiIds].filter(Boolean).join(" · ")}
+                </Text>
               </View>
             </Pressable>
 

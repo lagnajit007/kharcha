@@ -319,6 +319,16 @@ export const BUNDLED_BRANDS: BundledBrand[] = [
     aliases: ["cred", "dreamplug"],
     handles: ["cred", "cred.club"],
   },
+  {
+    key: "snapmint",
+    displayName: "Snapmint",
+    domain: "snapmint.com",
+    accentHex: "#00B386",
+    monogram: "SM",
+    category: "Shopping",
+    aliases: ["snapmint", "snapmint finance", "snapmint financial", "snapmint financi"],
+    handles: ["snapmint"],
+  },
 ];
 
 const BY_KEY = new Map<string, BundledBrand>();
@@ -349,6 +359,12 @@ export function matchBundledBrand(canonicalKey: string, vpaBrandSlug: string | n
   for (const w of words) {
     const hit = BY_ALIAS.get(w);
     if (hit) return hit;
+  }
+  // Bank-truncated prefix match (e.g. "snapmint financi" -> Snapmint) for prefixes >= 7 chars
+  if (lower.length >= 7) {
+    for (const [alias, brand] of BY_ALIAS) {
+      if (alias.startsWith(lower)) return brand;
+    }
   }
   return null;
 }

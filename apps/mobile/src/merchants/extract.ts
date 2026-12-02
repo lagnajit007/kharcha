@@ -29,7 +29,7 @@ const CATEGORY_PATTERNS: [string, RegExp][] = [
   ["Entertainment", /\b(cinema|pvr|inox|movie|bookmyshow|netflix|spotify|youtube|gaming)\b/i],
   [
     "Shopping",
-    /\b(amazon|flipkart|myntra|nykaa|ajio|meesho|lenskart|decathlon|apparel|fashion|electronics|croma|reliance digital)\b/i,
+    /\b(amazon|flipkart|myntra|nykaa|ajio|meesho|lenskart|decathlon|snapmint|apparel|fashion|electronics|croma|reliance digital)\b/i,
   ],
 ];
 
@@ -72,31 +72,36 @@ export function extractMerchantFields(input: {
   // Extract candidate merchant name without blindly assuming first word is the merchant
   let candidateName: string | null = null;
   const rawPayee = input.payee?.trim() || null;
+  const nameSource = rawPayee || source;
 
-  if (rawPayee && !UPI_REGEX.test(rawPayee)) {
+  // Handle slash-delimited bank formats in either `payee` or `narration`:
+  // e.g. "UPI/P2A/623456789/SNAPMINT", "NIDHI CHOURASIA/UPI/123456", "UPI/P2M/412345678901/SWIGGY/HDFC"
+  if (nameSource && /\//.test(nameSource) && /\b(?:UPI|IMPS|NEFT|RTGS|POS)\b/i.test(nameSource)) {
+    const segments = nameSource
+      .split("/")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const meaningful = segments.filter(
+      (seg) =>
+        !/^(?:UPI|P2M|P2A|P2P|IMPS|NEFT|RTGS|POS|ECOM|CR|DR|TRF|VPA|TO|FROM|PAYMENT|TXN)$/i.test(seg) &&
+        !/^\d{4,}$/.test(seg) &&
+        !/^[A-Z]{2,6}BNK$/i.test(seg) &&
+        !/^(?:HDFC|SBI|ICICI|AXIS|KOTAK|YES|YESBANK|PNB|BOB|IDFC|INDUS)$/i.test(seg) &&
+        !UPI_REGEX.test(seg),
+    );
+    if (meaningful.length) {
+      candidateName = cleanCandidate(meaningful[0]);
+    }
+  }
+
+  if (!candidateName && rawPayee && !UPI_REGEX.test(rawPayee)) {
     candidateName = cleanCandidate(rawPayee);
-  } else if (source) {
-    // Handle slash-delimited bank formats like "UPI/P2M/412345678901/SWIGGY/HDFC" or "UPI/SWIGGY/123456789012"
-    if (/\b(?:UPI|IMPS|NEFT|POS)\s*[/-]/i.test(source)) {
-      const segments = source
-        .split(/[/-]/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const meaningful = segments.filter(
-        (seg) =>
-          !/^(?:UPI|P2M|P2A|P2P|IMPS|NEFT|RTGS|POS|ECOM|CR|DR|TRF|TO|FROM|PAYMENT|TXN)$/i.test(seg) &&
-          !/^\d{4,}$/.test(seg) &&
-          !/^[A-Z]{2,6}BNK$/i.test(seg) &&
-          !/^(?:HDFC|SBI|ICICI|AXIS|KOTAK|YES|PNB|BOB)$/i.test(seg) &&
-          !UPI_REGEX.test(seg),
-      );
-      if (meaningful.length) {
-        candidateName = cleanCandidate(meaningful[0]);
-      }
-    }
-    if (!candidateName) {
-      candidateName = cleanCandidate(source);
-    }
+  } else if (!candidateName && source && !UPI_REGEX.test(source.replace(/^(?:VPA|UPI)\s*[:#-]*\s*/i, "").trim())) {
+    candidateName = cleanCandidate(source);
+  } else if (!candidateName && source) {
+    // Strip UPI IDs and prefixes cleanly; if nothing meaningful remains, leave candidateName null so VPA handle resolves
+    const cleaned = cleanCandidate(source);
+    if (cleaned) candidateName = cleaned;
   }
 
   const categoryInput = [candidateName, vpaLocalPart, candidateDomain].filter(Boolean).join(" ");

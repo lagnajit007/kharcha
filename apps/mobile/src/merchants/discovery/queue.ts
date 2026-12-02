@@ -1,5 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { Image as ExpoImage } from "expo-image";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { merchantLogo, shop } from "@/db/schema";
 import type { Db } from "@/db/types";
 import { invalidateMerchantCache } from "../resolver";
@@ -157,6 +159,7 @@ export class LogoDiscoveryQueue {
           continue;
         }
         const cacheKey = `merchant:${target.shopId}:${c.provider}`;
+        const contentHash = bytesToHex(sha256(res.bytes));
         const localPath = await this.cacheWriter(c.url, cacheKey);
         if (!localPath) {
           hadTransientError = true;
@@ -172,6 +175,7 @@ export class LogoDiscoveryQueue {
             remoteUrl: c.url,
             cacheKey,
             localPath,
+            contentHash,
             mimeType: valid.mimeType,
             confidence: c.confidence,
             lastCheckedAt: t,

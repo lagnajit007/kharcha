@@ -310,6 +310,13 @@ function PaymentDetail({
               {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
               {p.source === "sms" ? " · from bank SMS" : ""}
             </Text>
+            {p.merchant && (
+              <Text variant="caption" numberOfLines={1}>
+                {p.merchant.logoUri || p.merchant.bundledKey
+                  ? [p.merchant.domain, "Logo found"].filter(Boolean).join(" · ")
+                  : "Local merchant · No logo"}
+              </Text>
+            )}
             <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
           </View>
         </View>

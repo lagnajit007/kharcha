@@ -5,7 +5,12 @@ import { merchantLogo, shop } from "@/db/schema";
 import { extractMerchantFields } from "./extract";
 import { LruCache } from "./lru";
 import { canonicalizeName, extractVpaBrandSlug, isHighConfidenceFuzzyMatch, normalizeMerchant } from "./normalize";
-import { clearMerchantCacheForTests, getMerchantPresentations, resolveMerchantIdentity } from "./resolver";
+import {
+  clearMerchantCacheForTests,
+  getMerchantPresentations,
+  reconcileMerchants,
+  resolveMerchantIdentity,
+} from "./resolver";
 import { LogoDiscoveryQueue } from "./discovery/queue";
 import { isSafeDiscoveryQuery, validateImagePayload } from "./discovery/validate";
 
@@ -225,5 +230,73 @@ describe("logo discovery validation, privacy, deduplication, and caching (ยง4, ย
 
     // Offline fallback still returns payment list cleanly
     expect(listPayments(db)).toEqual([]);
+  });
+
+  it("handles Snapmint/Flipkart/Zepto/Nidhi/Sharma formats, fingerprint cache, SHA-256 hash, and reconcile upgrade", async () => {
+    const { db } = await createTestDb();
+    seedStarter(db);
+
+    const a = normalizeMerchant(extractMerchantFields({ narration: "UPI/P2A/623456789/SNAPMINT" }));
+    const b = normalizeMerchant(extractMerchantFields({ payee: "UPI-SNAPMINT FINANCE" }));
+    const c = normalizeMerchant(extractMerchantFields({ payee: "VPA: snapmint@yesbank", upiId: "snapmint@yesbank" }));
+    const d = normalizeMerchant(extractMerchantFields({ payee: "SNAPMINT FINANCI" }));
+    expect([a.displayName, b.displayName, c.displayName, d.displayName]).toEqual([
+      "Snapmint",
+      "Snapmint",
+      "Snapmint",
+      "Snapmint",
+    ]);
+    expect(a.candidateDomain).toBe("snapmint.com");
+
+    const flipkart = normalizeMerchant(extractMerchantFields({ payee: "FLIPKART INTERNET PVT LTD" }));
+    expect(flipkart.displayName).toBe("Flipkart");
+    expect(flipkart.candidateDomain).toBe("flipkart.com");
+
+    const zepto = normalizeMerchant(extractMerchantFields({ payee: "ZEPTO MARKETPLACE" }));
+    expect(zepto.displayName).toBe("Zepto");
+
+    const nidhiSlash = normalizeMerchant(extractMerchantFields({ narration: "NIDHI CHOURASIA/UPI/123456" }));
+    expect(nidhiSlash.displayName).toBe("Nidhi Chourasia");
+    expect(nidhiSlash.merchantKind).toBe("individual");
+
+    const nidhiMixed = normalizeMerchant(extractMerchantFields({ payee: "Nidhi chaurasiya" }));
+    expect(nidhiMixed.displayName).toBe("Nidhi Chaurasiya");
+
+    const sharma = normalizeMerchant(extractMerchantFields({ payee: "SHARMA GENERAL STORE" }));
+    expect(sharma.displayName).toBe("Sharma General Store");
+    expect(sharma.merchantKind).toBe("business");
+
+    // Repeated narration with differing transaction IDs resolves via fingerprint cache to one shop
+    const r1 = resolveMerchantIdentity(db, { narration: "UPI/P2A/111111111111/SNAPMINT" }, T0)!;
+    const r2 = resolveMerchantIdentity(db, { narration: "UPI/P2A/999999999999/SNAPMINT" }, T0 + 1000)!;
+    expect(r2.shopId).toBe(r1.shopId);
+
+    // Logo discovery stores contentHash in SQLCipher
+    const biz = resolveMerchantIdentity(db, { payee: "BlueTokai Coffee" }, T0)!;
+    setShopDomainAndRetry(db, biz.shopId, "bluetokaicoffee.com", T0);
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+    const queue = new LogoDiscoveryQueue({
+      now: () => T0,
+      fetcher: async () => ({ ok: true, status: 200, contentType: "image/png", bytes: png }),
+      cacheWriter: async (_url, key) => `file:///cache/${key}.png`,
+    });
+    await queue.resolveOne(db, {
+      shopId: biz.shopId,
+      displayName: "Bluetokai Coffee",
+      canonicalKey: "bluetokai coffee",
+      merchantKind: "business",
+      verifiedDomain: "bluetokaicoffee.com",
+    });
+    const logoRow = db.select().from(merchantLogo).where(eq(merchantLogo.shopId, biz.shopId)).get()!;
+    expect(logoRow.contentHash).toMatch(/^[a-f0-9]{64}$/);
+
+    // Existing unconfirmed mixed-case record upgrades via reconcileMerchants
+    const legacyShopId = db
+      .insert(shop)
+      .values({ displayName: "Aarav verma", canonicalKey: "aarav verma", merchantKind: "unknown" })
+      .returning({ id: shop.id })
+      .get().id;
+    reconcileMerchants(db, T0);
+    expect(db.select().from(shop).where(eq(shop.id, legacyShopId)).get()?.displayName).toBe("Aarav Verma");
   });
 });

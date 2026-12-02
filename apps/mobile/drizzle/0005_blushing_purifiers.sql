@@ -1,0 +1,1 @@
+ALTER TABLE `merchant_logo` ADD `content_hash` text;
