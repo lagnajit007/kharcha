@@ -29,6 +29,10 @@ export const item = sqliteTable(
   (t) => [uniqueIndex("item_name_key").on(sql`lower(${t.name})`)],
 );
 
+export const MERCHANT_KINDS = ["business", "individual", "unknown"] as const;
+export const ALIAS_KINDS = ["name", "upi_id", "domain", "handle"] as const;
+export const LOGO_STATUSES = ["pending", "resolved", "unavailable", "user_cleared"] as const;
+
 export const shop = sqliteTable(
   "shop",
   {
@@ -46,8 +50,66 @@ export const shop = sqliteTable(
     defaultCategoryId: integer("default_category_id").references(() => category.id, {
       onDelete: "set null",
     }),
+    canonicalKey: text("canonical_key"),
+    merchantKind: text("merchant_kind", { enum: MERCHANT_KINDS }).notNull().default("unknown"),
+    verifiedDomain: text("verified_domain"),
+    resolutionConfidence: real("resolution_confidence").notNull().default(0),
+    resolutionSource: text("resolution_source"),
+    userConfirmed: integer("user_confirmed", { mode: "boolean" }).notNull().default(false),
   },
-  (t) => [uniqueIndex("shop_name_key").on(sql`lower(${t.displayName})`)],
+  (t) => [
+    uniqueIndex("shop_name_key").on(sql`lower(${t.displayName})`),
+    index("shop_canonical_key_idx").on(t.canonicalKey),
+  ],
+);
+
+/** Indexed merchant aliases, UPI VPAs, handles, and verified domains for O(1) resolution. */
+export const merchantAlias = sqliteTable(
+  "merchant_alias",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    shopId: integer("shop_id")
+      .notNull()
+      .references(() => shop.id, { onDelete: "cascade" }),
+    aliasValue: text("alias_value").notNull(),
+    aliasNorm: text("alias_norm").notNull(),
+    kind: text("kind", { enum: ALIAS_KINDS }).notNull(),
+    source: text("source").notNull().default("auto"),
+    confidence: real("confidence").notNull().default(1),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("merchant_alias_norm_kind_key").on(t.aliasNorm, t.kind),
+    index("merchant_alias_shop_idx").on(t.shopId),
+  ],
+);
+
+/** Cached logo discovery metadata (files live in app cache/filesystem, never DB blobs). */
+export const merchantLogo = sqliteTable(
+  "merchant_logo",
+  {
+    shopId: integer("shop_id")
+      .primaryKey()
+      .references(() => shop.id, { onDelete: "cascade" }),
+    status: text("status", { enum: LOGO_STATUSES }).notNull().default("pending"),
+    provider: text("provider"),
+    bundledKey: text("bundled_key"),
+    domain: text("domain"),
+    remoteUrl: text("remote_url"),
+    cacheKey: text("cache_key"),
+    localPath: text("local_path"),
+    mimeType: text("mime_type"),
+    width: integer("width"),
+    height: integer("height"),
+    confidence: real("confidence").notNull().default(0),
+    attempts: integer("attempts").notNull().default(0),
+    lastCheckedAt: integer("last_checked_at"),
+    nextRetryAt: integer("next_retry_at"),
+    negativeUntil: integer("negative_until"),
+    errorReason: text("error_reason"),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [index("merchant_logo_status_retry_idx").on(t.status, t.nextRetryAt)],
 );
 
 export const DIRECTIONS = ["debit", "credit"] as const;
@@ -88,6 +150,8 @@ export const payment = sqliteTable(
     linkedPaymentId: integer("linked_payment_id"),
     /** The other half of a possible move between own accounts, until the person confirms (B7). */
     transferPeerId: integer("transfer_peer_id"),
+    rawPayee: text("raw_payee"),
+    rawUpiId: text("raw_upi_id"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },

@@ -1,0 +1,49 @@
+import { Pressable, View } from "react-native";
+import type { PaymentRow } from "@/db/repo";
+import { formatTime } from "@/lib/days";
+import { appLabel, itemEmoji } from "@/lib/starter";
+import { MerchantAvatar } from "./merchant-avatar";
+import { Money } from "@/components/ui/money";
+import { Text } from "@/components/ui/primitives";
+
+function detail(p: PaymentRow) {
+  if (p.kind === "self_transfer") return "Transfer between your accounts";
+  if (p.kind === "refund") return "Refund";
+  const names = p.lines
+    .filter((l) => l.itemName)
+    .map((l) => `${itemEmoji(l.itemName!)} ${l.itemName}${l.qty > 1 ? ` ×${l.qty}` : ""}`);
+  if (names.length)
+    return names.length <= 2 ? names.join(", ") : `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
+  return p.status === "untagged" && p.direction === "debit" ? "Tap to tag" : "No items";
+}
+
+/**
+ * Transaction row (DESIGN.md §6): the shared merchant avatar, shop name, items
+ * or "Tap to tag" + time, amount on the right. Untagged payments get a 6 dp haldi dot on the tile.
+ */
+export function TransactionRow({ payment: p, onPress }: { payment: PaymentRow; onPress: (p: PaymentRow) => void }) {
+  const credit = p.direction === "credit";
+  const untagged = p.status === "untagged" && !credit && p.kind === "spend";
+  const where = p.upiApp ? appLabel(p.upiApp) : p.accountLabel;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${p.shopName ?? "Payment"}, ${credit ? "received " : ""}${p.amountPaise / 100} rupees${untagged ? ", not tagged yet" : ""}`}
+      accessibilityHint={untagged ? "Opens What was it" : "Opens payment details"}
+      onPress={() => onPress(p)}
+      className="min-h-16 flex-row items-center gap-3 rounded-input px-2 py-2 active:bg-surface-muted"
+    >
+      <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} untagged={untagged} />
+      <View className="flex-1 gap-0.5">
+        <Text variant="body-strong" numberOfLines={1}>
+          {p.shopName ?? "Unknown payee"}
+        </Text>
+        <Text variant="caption" numberOfLines={1}>
+          {detail(p)} · {formatTime(p.occurredAt)}
+          {where ? ` · ${where}` : ""}
+        </Text>
+      </View>
+      <Money paise={p.amountPaise} credit={credit} />
+    </Pressable>
+  );
+}

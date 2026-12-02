@@ -39,18 +39,18 @@ export default function Welcome() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background px-6">
+    <SafeAreaView className="flex-1 bg-canvas px-6">
       <View className="flex-row gap-2 pt-4" accessibilityLabel={`Step ${step + 1} of ${STEPS.length}`}>
         {STEPS.map((_, i) => (
-          <View key={i} className={cn("h-1 flex-1 rounded-full", i <= step ? "bg-accent" : "bg-muted")} />
+          <View key={i} className={cn("h-1 flex-1 rounded-full", i <= step ? "bg-lime" : "bg-surface-muted")} />
         ))}
       </View>
       <View className="flex-1 justify-center gap-5">
-        <View className="h-14 w-14 items-center justify-center rounded-panel bg-accent-subtle">
-          <s.Icon size={28} className="text-accent" />
+        <View className="h-14 w-14 items-center justify-center rounded-card bg-lime-soft">
+          <s.Icon size={28} className="text-neem" />
         </View>
         <Text variant="title">{s.title}</Text>
-        <Text className="text-secondary">{s.body}</Text>
+        <Text className="text-text-muted">{s.body}</Text>
       </View>
       <View className="gap-3 pb-6">
         {last ? (
@@ -58,7 +58,7 @@ export default function Welcome() {
             <Button size="lg" onPress={() => finish(true)}>
               Set up app lock
             </Button>
-            <Button size="lg" variant="ghost" onPress={() => finish(false)}>
+            <Button size="lg" variant="tertiary" onPress={() => finish(false)}>
               Skip for now
             </Button>
           </>

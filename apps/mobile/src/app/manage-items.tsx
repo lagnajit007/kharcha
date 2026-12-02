@@ -63,7 +63,7 @@ export default function ManageItems() {
           Add
         </Button>
       </View>
-      {error && <Text className="px-4 text-danger">{error}</Text>}
+      {error && <Text className="px-4 text-sindoor">{error}</Text>}
 
       {selected ? (
         <View className="gap-4 px-4">
@@ -142,7 +142,7 @@ export default function ManageItems() {
           </Button>
 
           <Button
-            variant="ghost"
+            variant="tertiary"
             onPress={() =>
               run(() => {
                 mutate((db) => archiveItem(db, selected.id, !selected.archived));
@@ -152,7 +152,7 @@ export default function ManageItems() {
           >
             {selected.archived ? "Bring back" : "Archive (keeps its history)"}
           </Button>
-          <Button variant="ghost" onPress={() => setSelected(null)}>
+          <Button variant="tertiary" onPress={() => setSelected(null)}>
             Back to all items
           </Button>
         </View>
@@ -171,8 +171,8 @@ export default function ManageItems() {
               }}
               className="min-h-12 flex-row items-center justify-between border-b border-border py-2 active:opacity-70"
             >
-              <Text className={cn(i.archived && "text-secondary line-through")}>{i.name}</Text>
-              <Text variant="small">{i.categoryName ?? "No category"}</Text>
+              <Text className={cn(i.archived && "text-text-muted line-through")}>{i.name}</Text>
+              <Text variant="caption">{i.categoryName ?? "No category"}</Text>
             </Pressable>
           )}
         />

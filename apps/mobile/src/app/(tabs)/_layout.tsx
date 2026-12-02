@@ -15,43 +15,41 @@ const TABS = {
 
 type BottomTabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>["tabBar"]>>[0];
 
-/** Three tabs plus a floating + button (PRD v2 §7). */
+/**
+ * Bottom navigation (DESIGN_RULES §5, DESIGN.md §6): 3 equal-width primary destinations
+ * (Home, Payments, Items). Quick Add is a separate FAB positioned above the bar.
+ */
 function TabBar({ state }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const { openAdd } = usePaymentsUi();
+  const tab = (name: keyof typeof TABS) => {
+    const i = state.routes.findIndex((r) => r.name === name);
+    if (i < 0) return null;
+    const { label, Icon } = TABS[name];
+    const focused = state.index === i;
+    return (
+      <Pressable
+        key={name}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: focused }}
+        accessibilityLabel={label}
+        onPress={() => router.navigate(name === "index" ? "/" : (`/${name}` as "/payments" | "/items"))}
+        className="min-h-14 flex-1 items-center justify-center gap-1"
+      >
+        <View className={cn("h-6 w-16 items-center justify-center rounded-full", focused && "bg-lime")}>
+          <Icon size={20} strokeWidth={1.75} className={focused ? "text-on-lime" : "text-text-muted"} />
+        </View>
+        <Text variant="label" className={focused ? "text-neem" : "text-text-muted"}>
+          {label}
+        </Text>
+      </Pressable>
+    );
+  };
   return (
     <View className="border-t border-border bg-surface" style={{ paddingBottom: insets.bottom }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Add a payment"
-        onPress={() => openAdd()}
-        className="absolute -top-[72px] right-5 h-14 w-14 items-center justify-center rounded-full bg-accent shadow-lg active:opacity-80"
-      >
-        <Plus size={28} className="text-accent-foreground" />
-      </Pressable>
-      <View className="h-16 flex-row">
-        {state.routes.map((route, i) => {
-          const tab = TABS[route.name as keyof typeof TABS];
-          if (!tab) return null;
-          const focused = state.index === i;
-          return (
-            <Pressable
-              key={route.key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: focused }}
-              accessibilityLabel={tab.label}
-              onPress={() =>
-                router.navigate(route.name === "index" ? "/" : (`/${route.name}` as "/payments" | "/items"))
-              }
-              className="flex-1 items-center justify-center gap-1"
-            >
-              <tab.Icon size={22} className={focused ? "text-accent" : "text-secondary"} />
-              <Text className={cn("text-sm font-semibold", focused ? "text-accent" : "text-secondary")}>
-                {tab.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+      <View className="h-18 flex-row items-center">
+        {tab("index")}
+        {tab("payments")}
+        {tab("items")}
       </View>
     </View>
   );
@@ -59,12 +57,25 @@ function TabBar({ state }: BottomTabBarProps) {
 
 export default function TabsLayout() {
   const onboarded = useQuery((db) => getSetting(db, "onboarded", "0") === "1");
+  const insets = useSafeAreaInsets();
+  const { openAdd } = usePaymentsUi();
   if (!onboarded) return <Redirect href="/welcome" />;
   return (
-    <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}>
-      <Tabs.Screen name="index" />
-      <Tabs.Screen name="payments" />
-      <Tabs.Screen name="items" />
-    </Tabs>
+    <View className="flex-1">
+      <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}>
+        <Tabs.Screen name="index" />
+        <Tabs.Screen name="payments" />
+        <Tabs.Screen name="items" />
+      </Tabs>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Add a payment"
+        onPress={() => openAdd()}
+        style={{ bottom: insets.bottom + 84 }}
+        className="absolute right-5 h-14 w-14 items-center justify-center rounded-full bg-lime shadow-md shadow-neem/20 active:scale-[0.98] active:bg-lime-strong"
+      >
+        <Plus size={26} strokeWidth={2} className="text-on-lime" />
+      </Pressable>
+    </View>
   );
 }

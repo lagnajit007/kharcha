@@ -1,0 +1,225 @@
+import { useMemo, useState } from "react";
+import { ScrollView, View } from "react-native";
+import { BottomSheetTextInput, BottomSheetView } from "@gorhom/bottom-sheet";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as Haptics from "expo-haptics";
+import { useDb, useQuery } from "@/db/provider";
+import {
+  InputError,
+  addItem,
+  getPayment,
+  itemUsage,
+  listItems,
+  tagPayment,
+  tagSuggestions,
+  untagPayment,
+  type ItemRow,
+} from "@/db/repo";
+import { formatINR } from "@/lib/money";
+import { dayLabel, formatTime, istDayKey } from "@/lib/days";
+import { itemEmoji } from "@/lib/starter";
+import { useNow } from "@/hooks/use-now";
+import { Money } from "@/components/ui/money";
+import { Button, Chip, Text, cn, inputClass } from "@/components/ui/primitives";
+import { MerchantAvatar } from "./merchant-avatar";
+import { ReceiptEdge } from "./receipt-edge";
+
+const GROUP_SIZE = 6;
+
+/**
+ * Tag sheet, "What was it?" (DESIGN.md §6, UX-PRINCIPLES §2.1). Exactly 3 suggestions + More; one
+ * tap tags, with Undo in the snackbar. More is the organised full list: search, Recent, then items
+ * grouped by category (6 shown, "Show all"), then "+ New item".
+ */
+export function TagSheet({
+  paymentId,
+  onTagged,
+  onDetails,
+}: {
+  paymentId: number;
+  /** Called after a tag is saved, with the snackbar text and its Undo. */
+  onTagged: (message: string, undo: () => void) => void;
+  /** "Split or add details": the full edit form. */
+  onDetails: () => void;
+}) {
+  const { mutate } = useDb();
+  const now = useNow();
+  const p = useQuery((db) => getPayment(db, paymentId), [paymentId]);
+  const suggestions = useQuery((db) => tagSuggestions(db, paymentId), [paymentId]);
+  const [more, setMore] = useState(false);
+
+  const insets = useSafeAreaInsets();
+  if (!p) return null;
+
+  function tag(items: { id: number; name: string }[]) {
+    mutate((db) =>
+      tagPayment(
+        db,
+        paymentId,
+        items.map((i) => i.id),
+      ),
+    );
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    onTagged(`Tagged ${formatINR(p!.amountPaise)} as ${items.map((i) => i.name).join(", ")}`, () =>
+      mutate((db) => untagPayment(db, paymentId)),
+    );
+  }
+
+  return (
+    <BottomSheetView style={{ paddingBottom: insets.bottom + 12 }}>
+      <View className="gap-5 bg-surface px-5 pb-6 pt-2">
+        <View className="flex-row items-center gap-3">
+          <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={40} />
+          <View className="flex-1 gap-0.5">
+            <Text variant="caption" numberOfLines={1}>
+              {p.shopName ?? "Payment"} · {dayLabel(istDayKey(p.occurredAt), now)}, {formatTime(p.occurredAt)}
+            </Text>
+            <Money paise={p.amountPaise} size="hero" />
+          </View>
+        </View>
+
+        {!more ? (
+          <>
+            <Text variant="heading">What was it?</Text>
+            <View className="flex-row flex-wrap gap-2">
+              {suggestions.map((s) => (
+                <Chip
+                  key={s.itemId}
+                  label={s.name}
+                  emoji={itemEmoji(s.name, s.category)}
+                  suggested
+                  selected={s.preselect}
+                  accessibilityHint="Double-tap to tag"
+                  onPress={() => tag([{ id: s.itemId, name: s.name }])}
+                />
+              ))}
+              <Chip label="More" emoji="⋯" onPress={() => setMore(true)} accessibilityHint="Shows every item" />
+            </View>
+            <Button variant="secondary" size="md" onPress={onDetails}>
+              Split or add details
+            </Button>
+          </>
+        ) : (
+          <ScrollView className="max-h-96" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <MoreList onPick={(item) => tag([item])} onBack={() => setMore(false)} />
+          </ScrollView>
+        )}
+      </View>
+      <ReceiptEdge />
+    </BottomSheetView>
+  );
+}
+
+function MoreList({ onPick, onBack }: { onPick: (item: { id: number; name: string }) => void; onBack: () => void }) {
+  const { mutate } = useDb();
+  const items = useQuery((db) => listItems(db, { includeArchived: false }));
+  const usage = useQuery(itemUsage);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [newName, setNewName] = useState<string | null>(null);
+  const [error, setError] = useState<string>();
+
+  const byUse = (a: ItemRow, b: ItemRow) =>
+    (usage.get(b.id)?.uses ?? 0) - (usage.get(a.id)?.uses ?? 0) || a.name.localeCompare(b.name);
+  const recent = useMemo(
+    () =>
+      items
+        .filter((i) => usage.has(i.id))
+        .sort((a, b) => usage.get(b.id)!.lastAt - usage.get(a.id)!.lastAt)
+        .slice(0, 6),
+    [items, usage],
+  );
+  const groups = useMemo(() => {
+    const m = new Map<string, ItemRow[]>();
+    for (const i of items) m.set(i.categoryName ?? "Other", [...(m.get(i.categoryName ?? "Other") ?? []), i]);
+    // "Other" always goes last (UX §2.1: it's only for items that fit nowhere).
+    return [...m.entries()]
+      .map(([name, list]) => [name, list.sort(byUse)] as const)
+      .sort(([a], [b]) => (a === "Other" ? 1 : b === "Other" ? -1 : 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, usage]);
+  const q = query.trim().toLowerCase();
+  const matches = q ? items.filter((i) => i.name.toLowerCase().includes(q)).sort(byUse) : [];
+
+  const chip = (i: ItemRow) => (
+    <Chip key={i.id} label={i.name} emoji={itemEmoji(i.name, i.categoryName)} onPress={() => onPick(i)} />
+  );
+
+  function create() {
+    try {
+      const name = (newName ?? "").trim();
+      const id = mutate((db) => addItem(db, name));
+      onPick({ id, name });
+    } catch (e) {
+      setError(e instanceof InputError ? e.message : "Couldn't add that item.");
+    }
+  }
+
+  return (
+    <View className="gap-4">
+      <View className="flex-row items-center justify-between">
+        <Text variant="heading">All items</Text>
+        <Button variant="tertiary" size="md" onPress={onBack}>
+          Back
+        </Button>
+      </View>
+      <BottomSheetTextInput
+        accessibilityLabel="Search items"
+        placeholder="Search items"
+        placeholderClassName="text-text-faint"
+        value={query}
+        onChangeText={setQuery}
+        className={inputClass}
+      />
+      {q ? (
+        <View className="flex-row flex-wrap gap-2">
+          {matches.length ? matches.map(chip) : <Text className="text-text-muted">No item called “{query}” yet.</Text>}
+        </View>
+      ) : (
+        <>
+          {recent.length > 0 && (
+            <View className="gap-2">
+              <Text variant="label" className="text-text-muted">
+                Recent
+              </Text>
+              <View className="flex-row flex-wrap gap-2">{recent.map(chip)}</View>
+            </View>
+          )}
+          {groups.map(([name, list]) => (
+            <View key={name} className="gap-2">
+              <Text variant="label" className="text-text-muted">
+                {name}
+              </Text>
+              <View className="flex-row flex-wrap gap-2">
+                {(open[name] ? list : list.slice(0, GROUP_SIZE)).map(chip)}
+                {list.length > GROUP_SIZE && !open[name] && (
+                  <Chip label="Show all" onPress={() => setOpen({ ...open, [name]: true })} />
+                )}
+              </View>
+            </View>
+          ))}
+        </>
+      )}
+      {newName === null ? (
+        <Button variant="tertiary" size="md" className="self-start" onPress={() => setNewName(query.trim())}>
+          + New item
+        </Button>
+      ) : (
+        <View className="gap-2">
+          <BottomSheetTextInput
+            accessibilityLabel="New item name"
+            placeholder="Name, e.g. Cold drink"
+            placeholderClassName="text-text-faint"
+            value={newName}
+            onChangeText={setNewName}
+            className={cn(inputClass, error && "border-[1.5px] border-sindoor")}
+          />
+          {error && <Text className="text-label text-sindoor">{error}</Text>}
+          <Button variant="secondary" size="md" disabled={!newName.trim()} onPress={create}>
+            Add and tag
+          </Button>
+        </View>
+      )}
+    </View>
+  );
+}

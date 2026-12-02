@@ -7,13 +7,13 @@ import { useDb, useQuery } from "@/db/provider";
 import { InputError, listItems, listShops, savePayment, suggestItems, updatePayment, type PaymentRow } from "@/db/repo";
 import { formatINR, parseRupees } from "@/lib/money";
 import { UPI_APPS } from "@/lib/starter";
-import { Button, Chip, Text, cn } from "@/components/ui/primitives";
+import { Button, Chip, Text, cn, inputClass } from "@/components/ui/primitives";
 import { buildInput, daysAgo, evenSplit, formStatus, keyForItem, keyForNew } from "./payment-form";
 
 const MAX_SHOP_CHIPS = 6;
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
-const fieldClass = "h-12 rounded-control border border-border bg-surface px-3 text-base text-foreground";
+const fieldClass = inputClass;
 
 /**
  * Quick add (A4) and edit (A5) in one form. For a known shop: amount → tap the shop chip → Save,
@@ -151,8 +151,8 @@ export function PaymentForm({
 
         <View className="gap-2">
           <Text variant="label">Amount</Text>
-          <View className="flex-row items-center rounded-control border border-border bg-surface px-3">
-            <Text className="text-2xl font-semibold text-secondary">₹</Text>
+          <View className="flex-row items-center rounded-input border border-border bg-surface px-3">
+            <Text className="font-sans-semibold text-heading text-text-muted">₹</Text>
             <BottomSheetTextInput
               ref={amountRef as never}
               accessibilityLabel="Amount"
@@ -164,7 +164,7 @@ export function PaymentForm({
                 setSplitText(evenSplit(parseRupees(t), selected));
               }}
               placeholder="0"
-              className="h-16 flex-1 px-2 text-5xl font-semibold text-foreground"
+              className="h-16 flex-1 px-2 font-sans-semibold text-hero text-text"
             />
           </View>
         </View>
@@ -243,7 +243,7 @@ export function PaymentForm({
               </View>
             ))}
             <Text
-              className={status?.state === "ok" ? "text-sm text-success" : "text-sm text-danger"}
+              className={status?.state === "ok" ? "text-label text-credit" : "text-label text-sindoor"}
               accessibilityLiveRegion="polite"
             >
               {!status
@@ -280,7 +280,7 @@ export function PaymentForm({
       {/* Save stays in view so a known shop is amount → shop → Save, without scrolling. */}
       <View className="gap-2 border-t border-border px-5 pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
         {error && (
-          <Text className="text-danger" accessibilityRole="alert">
+          <Text className="text-sindoor" accessibilityRole="alert">
             {error}
           </Text>
         )}

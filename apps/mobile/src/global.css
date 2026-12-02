@@ -2,35 +2,51 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Theme tokens as RGB triplets, so Tailwind can add opacity. Light first, then dark. */
+/*
+ * DESIGN.md §2: theme tokens as RGB triplets so Tailwind can add opacity. Light first, then dark.
+ * Lime, lime-strong, haldi and sindoor are the same in both modes and live in tailwind.config.js.
+ */
 :root {
-  --background: 250 250 250;
+  /* Neutrals (§2.2) */
+  --canvas: 244 246 239;
   --surface: 255 255 255;
-  --muted: 241 241 243;
-  --foreground: 23 23 26;
-  --secondary: 105 105 115;
-  --border: 228 228 232;
-  --accent: 5 98 239;
-  --accent-foreground: 255 255 255;
-  --accent-subtle: 229 239 254;
-  --danger: 200 40 70;
-  --success: 22 140 100;
-  --warning: 170 110 10;
+  --surface-muted: 236 239 230;
+  --border: 231 235 234; /* neem at 10% over white, made opaque */
+  --text: 16 21 17;
+  --text-muted: 91 101 94;
+  --text-faint: 151 160 153;
+
+  /* Brand roles that change in dark mode (§2.1, §2.3) */
+  --neem: 18 51 42; /* links, brand icons, secondary-button border */
+  --neem-strong: 11 35 29;
+  --hero: 18 51 42; /* money card background */
+  --on-hero: 255 255 255;
+  --on-lime: 18 51 42; /* text and icons on lime */
+  --lime-soft: 230 250 208;
+  --haldi-soft: 253 240 210;
+  --sindoor-soft: 252 228 228;
+  --credit: 47 143 78;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: 18 18 20;
-    --surface: 28 28 31;
-    --muted: 38 38 42;
-    --foreground: 244 244 246;
-    --secondary: 165 165 175;
-    --border: 50 50 55;
-    --accent: 107 163 255;
-    --accent-foreground: 12 18 30;
-    --accent-subtle: 25 40 70;
-    --danger: 255 120 140;
-    --success: 80 210 160;
-    --warning: 240 190 90;
+    --canvas: 12 17 14;
+    --surface: 21 28 24;
+    --surface-muted: 30 39 34;
+    --border: 40 46 42; /* white at 8% over surface, made opaque */
+    --text: 238 242 236;
+    --text-muted: 163 173 166;
+    --text-faint: 108 118 111;
+
+    --neem: 182 243 106; /* dark mode: links and brand icons use lime */
+    --neem-strong: 163 229 85;
+    --hero: 27 58 47;
+    --on-hero: 238 242 236;
+    --on-lime: 12 17 14;
+    /* DESIGN.md gives light tints only; these are the same hues dimmed for a dark canvas. */
+    --lime-soft: 35 52 25;
+    --haldi-soft: 58 46 18;
+    --sindoor-soft: 62 28 29;
+    --credit: 94 190 120; /* #2F8F4E is under 4.5:1 on the dark canvas */
   }
 }

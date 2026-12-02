@@ -16,7 +16,7 @@ export function Screen({
   showSettings?: boolean;
 }) {
   return (
-    <SafeAreaView edges={["top"]} className="flex-1 bg-background">
+    <SafeAreaView edges={["top"]} className="flex-1 bg-canvas">
       <View className="h-14 flex-row items-center justify-between px-5">
         <Text variant="title">{title}</Text>
         {showSettings && (
@@ -24,9 +24,9 @@ export function Screen({
             accessibilityRole="button"
             accessibilityLabel="Settings"
             onPress={() => router.push("/settings")}
-            className="h-11 w-11 items-center justify-center rounded-full active:bg-muted"
+            className="h-11 w-11 items-center justify-center rounded-full active:bg-surface-muted"
           >
-            <Settings size={22} className="text-foreground" />
+            <Settings size={22} className="text-text" />
           </Pressable>
         )}
       </View>

@@ -27,7 +27,7 @@ export default function Unrecognised() {
         contentContainerClassName="gap-3 px-4 pb-28"
         ListHeaderComponent={
           rows.length ? (
-            <Text variant="small" className="pb-1">
+            <Text variant="caption" className="pb-1">
               These look like payments but Kharcha couldn&apos;t read them. Add them by hand, or share the format so a
               future update can read them.
             </Text>
@@ -35,14 +35,14 @@ export default function Unrecognised() {
         }
         ListEmptyComponent={
           <Empty
-            icon={<ShieldCheck size={24} className="text-secondary" />}
+            icon={<ShieldCheck size={24} className="text-text-muted" />}
             title="Nothing to check"
             body="Every bank SMS so far was read, or wasn't a payment."
           />
         }
         renderItem={({ item: r }) => (
           <Card className="gap-3">
-            <Text variant="small">
+            <Text variant="caption">
               {r.sender ?? "Unknown sender"} · {dayLabel(istDayKey(r.receivedAt), now)}, {formatTime(r.receivedAt)}
             </Text>
             <Text>{r.text}</Text>
@@ -51,7 +51,7 @@ export default function Unrecognised() {
               <Button variant="secondary" onPress={() => mutate((db) => dismissUnrecognised(db, r.id))}>
                 Not a payment
               </Button>
-              <Button variant="ghost" onPress={() => Share.share({ message: maskMessage(r.text) }).catch(() => {})}>
+              <Button variant="tertiary" onPress={() => Share.share({ message: maskMessage(r.text) }).catch(() => {})}>
                 Share format
               </Button>
             </View>

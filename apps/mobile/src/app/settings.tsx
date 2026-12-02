@@ -1,7 +1,10 @@
 import { Alert, Pressable, ScrollView, Switch, View } from "react-native";
 import { router } from "expo-router";
+import { useDb, useQuery } from "@/db/provider";
+import { getSetting, setSetting } from "@/db/repo";
 import { TIMEOUT_CHOICES, useLock } from "@/lock/lock";
 import { useCapture } from "@/capture/capture-provider";
+import { LOGO_DISCOVERY_SETTING } from "@/merchants/discovery/queue";
 import { Chip, Section, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { ChevronRight } from "@/components/ui/icons";
@@ -26,9 +29,9 @@ function Row({
     >
       <View className="flex-1">
         <Text>{label}</Text>
-        {hint && <Text variant="small">{hint}</Text>}
+        {hint && <Text variant="caption">{hint}</Text>}
       </View>
-      {right ?? (onPress && <ChevronRight size={18} className="text-secondary" />)}
+      {right ?? (onPress && <ChevronRight size={18} className="text-text-muted" />)}
     </Pressable>
   );
 }
@@ -42,8 +45,10 @@ const LATER: [string, string][] = [
 
 /** Settings (PRD §7). Phase A: app lock, categories and items; the rest says when it arrives. */
 export default function Settings() {
+  const { mutate } = useDb();
   const lock = useLock();
   const capture = useCapture();
+  const logosEnabled = useQuery((db) => getSetting(db, LOGO_DISCOVERY_SETTING, "0") === "1");
 
   const toggleLock = (on: boolean) => {
     if (on) return router.push("/lock-setup");
@@ -106,6 +111,17 @@ export default function Settings() {
             onPress={() => router.push("/shops")}
           />
           <Row
+            label="Merchant logos"
+            hint="Fetch verified brand icons when online; payment details never leave this phone"
+            right={
+              <Switch
+                accessibilityLabel="Merchant logos"
+                value={logosEnabled}
+                onValueChange={(on) => mutate((db) => setSetting(db, LOGO_DISCOVERY_SETTING, on ? "1" : "0"))}
+              />
+            }
+          />
+          <Row
             label="Categories and items"
             hint="Add, rename, merge or archive"
             onPress={() => router.push("/manage-items")}
@@ -118,7 +134,7 @@ export default function Settings() {
           ))}
         </Section>
 
-        <Text variant="small" className="text-center">
+        <Text variant="caption" className="text-center">
           Kharcha keeps everything on this phone, encrypted. Nothing is sent anywhere.
         </Text>
       </ScrollView>

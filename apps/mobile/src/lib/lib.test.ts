@@ -1,4 +1,4 @@
-import { formatINR, parseRupees } from "./money";
+import { formatINR, formatINRCompact, inrParts, parseRupees } from "./money";
 import { amountBucket, splitEvenly, splitStatus } from "./split";
 import { dayLabel, groupByDay, isFuture, istDayKey, monthName, monthRange } from "./days";
 
@@ -83,5 +83,18 @@ describe("days (IST)", () => {
       ["Today", [2, 3]],
       ["Yesterday", [1]],
     ]);
+  });
+});
+
+describe("DESIGN.md §3 rupee formats", () => {
+  it("splits rupees and paise for big amounts", () => {
+    expect(inrParts(140000_00)).toEqual({ negative: false, rupees: "1,40,000", paise: null });
+    expect(inrParts(2050)).toEqual({ negative: false, rupees: "20", paise: "50" });
+  });
+  it("compacts chart labels in Indian units", () => {
+    expect(formatINRCompact(950_00)).toBe("₹950");
+    expect(formatINRCompact(12_000_00)).toBe("₹12K");
+    expect(formatINRCompact(1_40_000_00)).toBe("₹1.4L");
+    expect(formatINRCompact(2_50_00_000_00)).toBe("₹2.5Cr");
   });
 });

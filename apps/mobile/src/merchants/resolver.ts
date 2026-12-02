@@ -1,0 +1,363 @@
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { category, merchantAlias, merchantLogo, shop } from "@/db/schema";
+import type { Db } from "@/db/types";
+import { extractMerchantFields } from "./extract";
+import { LruCache } from "./lru";
+import { canonicalizeName, isHighConfidenceFuzzyMatch, normalizeMerchant } from "./normalize";
+import type { MerchantKind, MerchantLogoStatus, MerchantPresentation, ResolutionSource } from "./types";
+
+const presentationCache = new LruCache<number, MerchantPresentation>(500);
+
+export function invalidateMerchantCache(shopId?: number): void {
+  if (shopId !== undefined) presentationCache.delete(shopId);
+  else presentationCache.clear();
+}
+
+export function clearMerchantCacheForTests(): void {
+  presentationCache.clear();
+}
+
+const jsonList = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === "string" ? JSON.parse(v) : []);
+const uniq = (xs: string[]) => [...new Map(xs.filter(Boolean).map((x) => [x.toLowerCase(), x])).values()];
+
+function upsertAlias(
+  tx: Db,
+  shopId: number,
+  aliasValue: string | null | undefined,
+  aliasNorm: string | null | undefined,
+  kind: "name" | "upi_id" | "domain" | "handle",
+  source: "user" | "sms" | "auto",
+  confidence: number,
+  now: number,
+): void {
+  const val = aliasValue?.trim();
+  const norm = aliasNorm?.trim().toLowerCase();
+  if (!val || !norm) return;
+  tx.insert(merchantAlias)
+    .values({ shopId, aliasValue: val, aliasNorm: norm, kind, source, confidence, createdAt: now })
+    .onConflictDoNothing({ target: [merchantAlias.aliasNorm, merchantAlias.kind] })
+    .run();
+}
+
+function findByAlias(tx: Db, norm: string, kind: "name" | "upi_id" | "domain" | "handle") {
+  return tx
+    .select({
+      shopId: merchantAlias.shopId,
+      source: merchantAlias.source,
+      userConfirmed: shop.userConfirmed,
+    })
+    .from(merchantAlias)
+    .innerJoin(shop, eq(shop.id, merchantAlias.shopId))
+    .where(and(eq(merchantAlias.aliasNorm, norm.toLowerCase()), eq(merchantAlias.kind, kind)))
+    .get();
+}
+
+/**
+ * Resolves a transaction's payee/UPI ID/narration into a canonical `shop` ID following §3 priority:
+ * 1. User-confirmed mapping -> 2. Exact indexed alias/VPA/domain -> 3. Bundled brand / handle ->
+ * 4. Canonical key match -> 5. High-confidence fuzzy match -> 6/7. Create canonical merchant + queue logo.
+ */
+export function resolveMerchantIdentity(
+  tx: Db,
+  input: { payee?: string | null; upiId?: string | null; narration?: string | null; userConfirmed?: boolean },
+  now = Date.now(),
+): { shopId: number; source: ResolutionSource; merchantKind: MerchantKind } | null {
+  if (!input.payee?.trim() && !input.upiId?.trim() && !input.narration?.trim()) return null;
+
+  const extracted = extractMerchantFields(input);
+  const normalized = normalizeMerchant(extracted);
+  const rawName = extracted.candidateName?.trim() ?? null;
+  const upiId = extracted.upiId?.trim() ?? null;
+
+  let matchedShopId: number | null = null;
+  let source: ResolutionSource = "fallback";
+
+  // 1 & 2: Exact indexed lookup by UPI ID -> domain -> handle -> exact raw name -> canonical key
+  if (upiId) {
+    const hit = findByAlias(tx, upiId, "upi_id");
+    if (hit) {
+      matchedShopId = hit.shopId;
+      source = hit.userConfirmed || hit.source === "user" ? "user_confirmed" : "exact";
+    }
+  }
+  if (!matchedShopId && normalized.candidateDomain) {
+    const hit = findByAlias(tx, normalized.candidateDomain, "domain");
+    if (hit) {
+      matchedShopId = hit.shopId;
+      source = hit.userConfirmed || hit.source === "user" ? "user_confirmed" : "alias";
+    }
+  }
+  if (!matchedShopId && normalized.vpaBrandSlug) {
+    const hit = findByAlias(tx, normalized.vpaBrandSlug, "handle");
+    if (hit) {
+      matchedShopId = hit.shopId;
+      source = hit.userConfirmed || hit.source === "user" ? "user_confirmed" : "vpa_handle";
+    }
+  }
+  if (!matchedShopId && rawName) {
+    const hit = findByAlias(tx, rawName, "name");
+    if (hit) {
+      matchedShopId = hit.shopId;
+      source = hit.userConfirmed || hit.source === "user" ? "user_confirmed" : "alias";
+    }
+  }
+
+  // Fallback to legacy `shop` columns (displayName, aliases JSON, upiIds JSON, canonicalKey)
+  if (!matchedShopId && upiId) {
+    const legacyUpi = tx
+      .select({ id: shop.id, userConfirmed: shop.userConfirmed })
+      .from(shop)
+      .where(sql`exists (select 1 from json_each(${shop.upiIds}) where lower(value) = lower(${upiId}))`)
+      .get();
+    if (legacyUpi) {
+      matchedShopId = legacyUpi.id;
+      source = legacyUpi.userConfirmed ? "user_confirmed" : "exact";
+    }
+  }
+
+  if (!matchedShopId) {
+    const byCanonical = tx
+      .select({ id: shop.id, userConfirmed: shop.userConfirmed })
+      .from(shop)
+      .where(
+        sql`${shop.canonicalKey} = ${normalized.canonicalKey}
+            or lower(${shop.displayName}) = lower(${normalized.displayName})
+            ${rawName ? sql`or lower(${shop.displayName}) = lower(${rawName}) or exists (select 1 from json_each(${shop.aliases}) where lower(value) = lower(${rawName}))` : sql``}`,
+      )
+      .orderBy(sql`${shop.userConfirmed} desc, lower(${shop.displayName}) = lower(${normalized.displayName}) desc`)
+      .get();
+    if (byCanonical) {
+      matchedShopId = byCanonical.id;
+      source = byCanonical.userConfirmed ? "user_confirmed" : normalized.bundledKey ? "bundled" : "exact";
+    }
+  }
+
+  // 5: High-confidence fuzzy matching (strictly bounded, never merges individuals)
+  if (!matchedShopId && normalized.merchantKind !== "individual" && normalized.tokens.length >= 1) {
+    const candidates = tx
+      .select({
+        id: shop.id,
+        displayName: shop.displayName,
+        canonicalKey: shop.canonicalKey,
+        merchantKind: shop.merchantKind,
+      })
+      .from(shop)
+      .all();
+    for (const c of candidates) {
+      const cKey = c.canonicalKey ?? canonicalizeName(c.displayName).key;
+      const cTokens = cKey ? cKey.split(" ").filter(Boolean) : [];
+      if (
+        isHighConfidenceFuzzyMatch(
+          { canonicalKey: normalized.canonicalKey, tokens: normalized.tokens, merchantKind: normalized.merchantKind },
+          { canonicalKey: cKey, tokens: cTokens, merchantKind: c.merchantKind },
+        )
+      ) {
+        matchedShopId = c.id;
+        source = "fuzzy";
+        break;
+      }
+    }
+  }
+
+  if (matchedShopId) {
+    const existing = tx.select().from(shop).where(eq(shop.id, matchedShopId)).get()!;
+    const aliases =
+      rawName && rawName !== existing.displayName
+        ? uniq([...jsonList(existing.aliases), rawName])
+        : jsonList(existing.aliases);
+    const upiIds = upiId ? uniq([...jsonList(existing.upiIds), upiId]) : jsonList(existing.upiIds);
+    const nextKind = existing.merchantKind === "unknown" ? normalized.merchantKind : existing.merchantKind;
+
+    tx.update(shop)
+      .set({
+        aliases,
+        upiIds,
+        canonicalKey: existing.canonicalKey ?? normalized.canonicalKey,
+        merchantKind: nextKind,
+        verifiedDomain: existing.verifiedDomain ?? normalized.candidateDomain,
+        resolutionConfidence: Math.max(existing.resolutionConfidence, normalized.confidence),
+        resolutionSource: existing.resolutionSource ?? source,
+        userConfirmed: existing.userConfirmed || !!input.userConfirmed,
+      })
+      .where(eq(shop.id, matchedShopId))
+      .run();
+
+    const aliasSrc = input.userConfirmed ? "user" : "sms";
+    upsertAlias(tx, matchedShopId, rawName, rawName, "name", aliasSrc, normalized.confidence, now);
+    upsertAlias(tx, matchedShopId, upiId, upiId, "upi_id", aliasSrc, 1, now);
+    upsertAlias(tx, matchedShopId, normalized.vpaBrandSlug, normalized.vpaBrandSlug, "handle", "auto", 0.9, now);
+    upsertAlias(tx, matchedShopId, normalized.candidateDomain, normalized.candidateDomain, "domain", "auto", 0.95, now);
+
+    ensureLogoRow(tx, matchedShopId, normalized.bundledKey, normalized.candidateDomain, nextKind, now);
+    invalidateMerchantCache(matchedShopId);
+    return { shopId: matchedShopId, source, merchantKind: nextKind };
+  }
+
+  // Create new canonical shop
+  source = normalized.bundledKey ? "bundled" : normalized.vpaBrandSlug ? "vpa_handle" : "fallback";
+  const defaultCategoryId = normalized.inferredCategory
+    ? (tx
+        .select({ id: category.id })
+        .from(category)
+        .where(sql`lower(${category.name}) = lower(${normalized.inferredCategory})`)
+        .get()?.id ?? null)
+    : null;
+
+  const aliases = rawName && rawName !== normalized.displayName ? [rawName] : [];
+  const upiIds = upiId ? [upiId] : [];
+  const newId = tx
+    .insert(shop)
+    .values({
+      displayName: normalized.displayName,
+      aliases,
+      upiIds,
+      defaultCategoryId,
+      canonicalKey: normalized.canonicalKey,
+      merchantKind: normalized.merchantKind,
+      verifiedDomain: normalized.candidateDomain,
+      resolutionConfidence: normalized.confidence,
+      resolutionSource: source,
+      userConfirmed: !!input.userConfirmed,
+    })
+    .returning({ id: shop.id })
+    .get().id;
+
+  const aliasSrc = input.userConfirmed ? "user" : "auto";
+  upsertAlias(tx, newId, normalized.displayName, normalized.displayName, "name", aliasSrc, 1, now);
+  upsertAlias(tx, newId, rawName, rawName, "name", aliasSrc, normalized.confidence, now);
+  upsertAlias(tx, newId, upiId, upiId, "upi_id", aliasSrc, 1, now);
+  upsertAlias(tx, newId, normalized.vpaBrandSlug, normalized.vpaBrandSlug, "handle", "auto", 0.9, now);
+  upsertAlias(tx, newId, normalized.candidateDomain, normalized.candidateDomain, "domain", "auto", 0.95, now);
+
+  ensureLogoRow(tx, newId, normalized.bundledKey, normalized.candidateDomain, normalized.merchantKind, now);
+  invalidateMerchantCache(newId);
+  return { shopId: newId, source, merchantKind: normalized.merchantKind };
+}
+
+function ensureLogoRow(
+  tx: Db,
+  shopId: number,
+  bundledKey: string | null,
+  domain: string | null,
+  merchantKind: MerchantKind,
+  now: number,
+): void {
+  const existing = tx.select().from(merchantLogo).where(eq(merchantLogo.shopId, shopId)).get();
+  if (existing) {
+    if (existing.status === "user_cleared") return;
+    if (!existing.bundledKey && bundledKey) {
+      tx.update(merchantLogo)
+        .set({
+          bundledKey,
+          domain: existing.domain ?? domain,
+          provider: existing.localPath ? existing.provider : "bundled",
+          status: existing.localPath ? existing.status : "resolved",
+          confidence: Math.max(existing.confidence, 0.95),
+          updatedAt: now,
+        })
+        .where(eq(merchantLogo.shopId, shopId))
+        .run();
+    } else if (!existing.domain && domain) {
+      tx.update(merchantLogo).set({ domain, updatedAt: now }).where(eq(merchantLogo.shopId, shopId)).run();
+    }
+    return;
+  }
+
+  if (bundledKey) {
+    tx.insert(merchantLogo)
+      .values({
+        shopId,
+        status: "resolved",
+        provider: "bundled",
+        bundledKey,
+        domain,
+        confidence: 0.95,
+        updatedAt: now,
+      })
+      .run();
+    return;
+  }
+
+  // Only businesses are queued for external discovery; individuals stay offline with initial avatars.
+  tx.insert(merchantLogo)
+    .values({
+      shopId,
+      status: merchantKind === "business" ? "pending" : "unavailable",
+      domain,
+      confidence: 0,
+      updatedAt: now,
+    })
+    .run();
+}
+
+/** Ensures `merchant_alias` and `merchant_logo` stay consistent after manual renames or merges. */
+export function syncShopAliasesAfterEdit(tx: Db, shopId: number, now = Date.now()): void {
+  const row = tx.select().from(shop).where(eq(shop.id, shopId)).get();
+  if (!row) return;
+  const { key } = canonicalizeName(row.displayName);
+  tx.update(shop)
+    .set({ canonicalKey: key || row.displayName.toLowerCase(), userConfirmed: true })
+    .where(eq(shop.id, shopId))
+    .run();
+  upsertAlias(tx, shopId, row.displayName, row.displayName, "name", "user", 1, now);
+  for (const a of jsonList(row.aliases)) upsertAlias(tx, shopId, a, a, "name", "user", 0.95, now);
+  for (const u of jsonList(row.upiIds)) upsertAlias(tx, shopId, u, u, "upi_id", "user", 1, now);
+  invalidateMerchantCache(shopId);
+}
+
+/** Batch-loads merchant presentations using the in-memory LRU cache before hitting SQLite. */
+export function getMerchantPresentations(db: Db, shopIds: number[]): Map<number, MerchantPresentation> {
+  const out = new Map<number, MerchantPresentation>();
+  const missing: number[] = [];
+
+  for (const id of shopIds) {
+    if (out.has(id)) continue;
+    const cached = presentationCache.get(id);
+    if (cached) out.set(id, cached);
+    else missing.push(id);
+  }
+
+  if (missing.length) {
+    const rows = db
+      .select({
+        shopId: shop.id,
+        displayName: shop.displayName,
+        merchantKind: shop.merchantKind,
+        verifiedDomain: shop.verifiedDomain,
+        userConfirmed: shop.userConfirmed,
+        logoStatus: merchantLogo.status,
+        bundledKey: merchantLogo.bundledKey,
+        localPath: merchantLogo.localPath,
+        remoteUrl: merchantLogo.remoteUrl,
+        cacheKey: merchantLogo.cacheKey,
+        domain: merchantLogo.domain,
+      })
+      .from(shop)
+      .leftJoin(merchantLogo, eq(merchantLogo.shopId, shop.id))
+      .where(inArray(shop.id, [...new Set(missing)]))
+      .all();
+
+    for (const r of rows) {
+      const pres: MerchantPresentation = {
+        shopId: r.shopId,
+        displayName: r.displayName,
+        merchantKind: r.merchantKind,
+        logoUri: r.logoStatus === "resolved" ? (r.localPath ?? r.remoteUrl ?? null) : null,
+        bundledKey: r.logoStatus === "user_cleared" ? null : (r.bundledKey ?? null),
+        cacheKey: r.cacheKey ?? null,
+        domain: r.domain ?? r.verifiedDomain ?? null,
+        logoStatus: (r.logoStatus as MerchantLogoStatus | null) ?? null,
+        userConfirmed: r.userConfirmed,
+      };
+      presentationCache.set(r.shopId, pres);
+      out.set(r.shopId, pres);
+    }
+  }
+
+  return out;
+}
+
+export function getMerchantPresentation(db: Db, shopId: number | null): MerchantPresentation | null {
+  if (!shopId) return null;
+  return getMerchantPresentations(db, [shopId]).get(shopId) ?? null;
+}

@@ -4,12 +4,20 @@ import { View } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
+import {
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+  Inter_800ExtraBold,
+  useFonts,
+} from "@expo-google-fonts/inter";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { DatabaseProvider } from "@/db/provider";
 import { LockProvider } from "@/lock/lock";
 import { PaymentsUiProvider } from "@/components/payments/payments-ui";
 import { CaptureProvider } from "@/capture/capture-provider";
+import { MerchantLogoProvider } from "@/merchants/discovery/provider";
 import { Text } from "@/components/ui/primitives";
 import { ShieldCheck } from "@/components/ui/icons";
 
@@ -39,13 +47,13 @@ const ERRORS = {
 
 function ErrorScreen({ reason }: { reason: keyof typeof ERRORS }) {
   return (
-    <View className="flex-1 items-center justify-center gap-3 bg-background px-8">
+    <View className="flex-1 items-center justify-center gap-3 bg-canvas px-8">
       <HideSplash />
-      <ShieldCheck size={32} className="text-danger" />
+      <ShieldCheck size={32} className="text-sindoor" />
       <Text variant="title" className="text-center">
         {ERRORS[reason].title}
       </Text>
-      <Text variant="small" className="text-center">
+      <Text variant="caption" className="text-center">
         {ERRORS[reason].body}
       </Text>
     </View>
@@ -53,6 +61,9 @@ function ErrorScreen({ reason }: { reason: keyof typeof ERRORS }) {
 }
 
 export default function RootLayout() {
+  // DESIGN.md §3: Inter 500–800, bundled with the app (no network). The splash stays until they load.
+  const [fontsLoaded, fontError] = useFonts({ Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold });
+  if (!fontsLoaded && !fontError) return null;
   return (
     <GestureHandlerRootView className="flex-1">
       <StatusBar style="auto" />
@@ -60,11 +71,13 @@ export default function RootLayout() {
         <HideSplash />
         <LockProvider>
           <CaptureProvider>
-            <BottomSheetModalProvider>
-              <PaymentsUiProvider>
-                <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }} />
-              </PaymentsUiProvider>
-            </BottomSheetModalProvider>
+            <MerchantLogoProvider>
+              <BottomSheetModalProvider>
+                <PaymentsUiProvider>
+                  <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }} />
+                </PaymentsUiProvider>
+              </BottomSheetModalProvider>
+            </MerchantLogoProvider>
           </CaptureProvider>
         </LockProvider>
       </DatabaseProvider>

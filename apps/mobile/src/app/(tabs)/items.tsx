@@ -16,7 +16,7 @@ export default function Items() {
   return (
     <Screen title="Items">
       <Empty
-        icon={<ChartColumn size={24} className="text-secondary" />}
+        icon={<ChartColumn size={24} className="text-text-muted" />}
         title="Your habits, item by item"
         body={
           left
@@ -25,7 +25,7 @@ export default function Items() {
         }
       />
       <View className="px-8">
-        <Text variant="small" className="text-center">
+        <Text variant="caption" className="text-center">
           {tagged} tagged so far
         </Text>
       </View>

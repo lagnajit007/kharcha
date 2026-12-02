@@ -4,7 +4,10 @@
  */
 import { cssInterop } from "nativewind";
 import {
+  Calendar,
   ChartColumn,
+  Check,
+  ChevronDown,
   ChevronRight,
   CircleCheck,
   Delete,
@@ -14,10 +17,13 @@ import {
   Pencil,
   Plus,
   ReceiptText,
+  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
+  Store,
   Trash2,
   Wallet,
   X,
@@ -25,7 +31,10 @@ import {
 } from "lucide-react-native";
 
 const icons = {
+  Calendar,
   ChartColumn,
+  Check,
+  ChevronDown,
   ChevronRight,
   CircleCheck,
   Delete,
@@ -35,10 +44,13 @@ const icons = {
   Pencil,
   Plus,
   ReceiptText,
+  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
+  Store,
   Trash2,
   Wallet,
   X,
@@ -49,7 +61,10 @@ for (const icon of Object.values(icons) as LucideIcon[]) {
 }
 
 export {
+  Calendar,
   ChartColumn,
+  Check,
+  ChevronDown,
   ChevronRight,
   CircleCheck,
   Delete,
@@ -59,10 +74,13 @@ export {
   Pencil,
   Plus,
   ReceiptText,
+  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
+  Store,
   Trash2,
   Wallet,
   X,

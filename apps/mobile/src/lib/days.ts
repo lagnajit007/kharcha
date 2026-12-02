@@ -17,6 +17,27 @@ export function monthRange(now: number, offset = 0) {
   };
 }
 
+export type DatePreset = "all" | "this_month" | "last_month" | "last_7d" | "last_30d";
+
+export const DATE_PRESETS: { id: DatePreset; label: string }[] = [
+  { id: "all", label: "All time" },
+  { id: "this_month", label: "This month" },
+  { id: "last_month", label: "Last month" },
+  { id: "last_7d", label: "Last 7 days" },
+  { id: "last_30d", label: "Last 30 days" },
+];
+
+/** Inclusive `from` and exclusive `to` bounds in Unix ms for a date preset in IST. */
+export function datePresetRange(preset: DatePreset, now: number): { from?: number; to?: number } {
+  if (preset === "all") return {};
+  if (preset === "this_month") return monthRange(now, 0);
+  if (preset === "last_month") return monthRange(now, -1);
+  const [y, m, d] = istDayKey(now).split("-").map(Number);
+  const todayStart = Date.UTC(y, m - 1, d) - IST_OFFSET_MS;
+  const days = preset === "last_7d" ? 6 : 29;
+  return { from: todayStart - days * DAY_MS, to: todayStart + DAY_MS };
+}
+
 const dayFormat = new Intl.DateTimeFormat("en-IN", {
   weekday: "short",
   day: "numeric",

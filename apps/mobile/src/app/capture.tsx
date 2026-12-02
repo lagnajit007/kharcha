@@ -96,27 +96,27 @@ export default function Capture() {
             </Text>
 
             <Section title="What gets read">
-              <Text variant="small">A bank SMS like this one:</Text>
-              <Card className="bg-muted">
-                <Text variant="small">{SAMPLE}</Text>
+              <Text variant="caption">A bank SMS like this one:</Text>
+              <Card className="bg-surface-muted">
+                <Text variant="caption">{SAMPLE}</Text>
               </Card>
               {READ.map(([label, value]) => (
                 <View key={label} className="flex-row justify-between">
-                  <Text variant="small">{label}</Text>
-                  <Text className="font-semibold">{value}</Text>
+                  <Text variant="caption">{label}</Text>
+                  <Text className="font-sans-semibold">{value}</Text>
                 </View>
               ))}
             </Section>
 
             <Section title="What stays on this phone">
               <View className="flex-row gap-3">
-                <ShieldCheck size={20} className="text-success" />
+                <ShieldCheck size={20} className="text-credit" />
                 <Text className="flex-1">
                   Only messages from banks and payment apps are read. Messages from people are never opened.
                 </Text>
               </View>
               <View className="flex-row gap-3">
-                <Smartphone size={20} className="text-success" />
+                <Smartphone size={20} className="text-credit" />
                 <Text className="flex-1">Everything is stored encrypted on this phone. Nothing is sent anywhere.</Text>
               </View>
             </Section>
@@ -129,7 +129,7 @@ export default function Capture() {
             </View>
 
             {denied && (
-              <Text className="text-danger" accessibilityRole="alert">
+              <Text className="text-sindoor" accessibilityRole="alert">
                 Kharcha can&apos;t read SMS without permission. You can still add payments by hand, or allow SMS in
                 Android settings later.
               </Text>
@@ -153,19 +153,19 @@ export default function Capture() {
               }
             >
               {!hasSmsPermission() && (
-                <Text className="text-danger">SMS permission was removed. Allow it again to keep capturing.</Text>
+                <Text className="text-sindoor">SMS permission was removed. Allow it again to keep capturing.</Text>
               )}
               {capture.running ? (
                 <Text>Reading messages… {capture.progress} so far</Text>
               ) : (
-                <Text variant="small">
+                <Text variant="caption">
                   {lastProcessed
                     ? `Up to date with SMS from ${dayLabel(istDayKey(lastProcessed), now)}, ${formatTime(lastProcessed)}`
                     : "Waiting for the first import"}
                 </Text>
               )}
               {capture.last && !capture.running && (
-                <Text variant="small">
+                <Text variant="caption">
                   Last check: {capture.last.created} new {capture.last.created === 1 ? "payment" : "payments"}
                   {capture.last.merged ? `, ${capture.last.merged} matched to ones you added` : ""}
                 </Text>
@@ -177,7 +177,7 @@ export default function Capture() {
 
             {restricted && (
               <Section title="Let Kharcha run in the background">
-                <Text variant="small">
+                <Text variant="caption">
                   Android may stop Kharcha from checking SMS while it&apos;s closed. Allowing it keeps payments up to
                   date; anything missed is still caught when you open the app.
                 </Text>
@@ -191,7 +191,7 @@ export default function Capture() {
               <Button variant="secondary" onPress={() => router.push("/unrecognised")}>
                 {unrecognised ? `Unrecognised messages (${unrecognised})` : "Unrecognised messages"}
               </Button>
-              <Button variant="ghost" onPress={purge}>
+              <Button variant="tertiary" onPress={purge}>
                 Delete stored messages
               </Button>
             </Section>

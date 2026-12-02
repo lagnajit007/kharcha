@@ -2,10 +2,12 @@ import { createTestDb, migrationFiles } from "./test-db";
 import type { Db } from "./types";
 import {
   archiveItem,
+  countPayments,
   deletePayment,
   getPayment,
   getSetting,
   listItems,
+  listPayments,
   mergeItems,
   monthSummary,
   renameItem,
@@ -14,6 +16,11 @@ import {
   seedStarter,
   setSetting,
   suggestItems,
+  tagPayment,
+  tagSuggestions,
+  untagPayment,
+  listToTag,
+  countToTag,
   updatePayment,
 } from "./repo";
 import { STARTER_ITEMS } from "../lib/starter";
@@ -413,5 +420,130 @@ describe("settings", () => {
     setSetting(db, "onboarded", "yes");
     setSetting(db, "onboarded", "yes");
     expect(getSetting(db, "onboarded", "no")).toBe("yes");
+  });
+});
+
+describe("tagging (Tag sheet, UX-PRINCIPLES 2.1)", () => {
+  async function untagged(db: Db, amountPaise: number, shopName: string) {
+    return savePayment(db, { amountPaise, shopName, upiApp: "gpay", lines: [] }, NOW);
+  }
+
+  it("suggests at most 3, shop memory first, starter defaults for new shops", async () => {
+    const { db } = await fresh();
+    const id = await untagged(db, 2000, "New tea stall");
+    const s = tagSuggestions(db, id);
+    expect(s.map((x) => x.name)).toEqual(["Chai", "Cigarettes", "Snacks"]);
+    const chai = itemId(db, "Chai");
+    savePayment(
+      db,
+      {
+        amountPaise: 2000,
+        shopName: "Tapri",
+        upiApp: "gpay",
+        lines: [{ itemId: itemId(db, "Paan"), amountPaise: 2000 }],
+      },
+      NOW,
+    );
+    const at = await untagged(db, 2000, "Tapri");
+    const t = tagSuggestions(db, at);
+    expect(t).toHaveLength(3);
+    expect(t[0].name).toBe("Paan");
+    expect(new Set(t.map((x) => x.itemId)).size).toBe(3);
+    expect(t.some((x) => x.itemId === chai)).toBe(true);
+  });
+
+  it("one tap tags and teaches shop memory; Undo puts it back", async () => {
+    const { db } = await fresh();
+    const id = await untagged(db, 3000, "Tapri");
+    const cig = itemId(db, "Cigarettes");
+    tagPayment(db, id, [cig], NOW);
+    expect(getPayment(db, id)).toMatchObject({ status: "tagged", lines: [{ itemId: cig, amountPaise: 3000 }] });
+    expect(countToTag(db)).toBe(0);
+    const shopId = getPayment(db, id)!.shopId!;
+    expect(suggestItems(db, shopId, 3000)[0]).toMatchObject({ itemId: cig, timesChosen: 1 });
+    untagPayment(db, id, NOW);
+    expect(getPayment(db, id)).toMatchObject({ status: "untagged", lines: [] });
+    expect(suggestItems(db, shopId, 3000)[0]?.timesChosen ?? 0).toBe(0);
+    expect(listToTag(db).map((p) => p.id)).toEqual([id]);
+  });
+
+  it("splits the total evenly across several items", async () => {
+    const { db } = await fresh();
+    const id = await untagged(db, 1001, "Kirana");
+    tagPayment(db, id, [itemId(db, "Milk"), itemId(db, "Bread & eggs")], NOW);
+    expect(
+      getPayment(db, id)!
+        .lines.map((l) => l.amountPaise)
+        .sort(),
+    ).toEqual([500, 501]);
+  });
+});
+
+describe("SQLite payment filters and counts (DESIGN_RULES §7)", () => {
+  it("filters by date range, status, categories multi-select, and min/max amount in SQL", async () => {
+    const { db } = await fresh();
+    const a = savePayment(
+      db,
+      {
+        amountPaise: 2000,
+        shopName: "Chai Point",
+        upiApp: "gpay",
+        occurredAt: at("2026-11-27T10:00:00+05:30"),
+        lines: [{ itemId: itemId(db, "Chai"), amountPaise: 2000 }],
+      },
+      NOW,
+    );
+    const b = savePayment(
+      db,
+      {
+        amountPaise: 15000,
+        shopName: "Metro Station",
+        upiApp: "phonepe",
+        occurredAt: at("2026-11-15T10:00:00+05:30"),
+        lines: [{ itemId: itemId(db, "Metro"), amountPaise: 15000 }],
+      },
+      NOW,
+    );
+    const c = savePayment(
+      db,
+      {
+        amountPaise: 5000,
+        shopName: "Local Kirana",
+        upiApp: "gpay",
+        occurredAt: at("2026-10-20T10:00:00+05:30"),
+        lines: [],
+      },
+      NOW,
+    );
+
+    expect(countPayments(db, { status: "untagged" })).toBe(1);
+    expect(listPayments(db, { status: "tagged" }).map((p) => p.id)).toEqual([a, b]);
+    expect(
+      listPayments(db, { from: at("2026-11-01T00:00:00+05:30"), to: at("2026-12-01T00:00:00+05:30") }).map((p) => p.id),
+    ).toEqual([a, b]);
+    expect(listPayments(db, { minPaise: 4000, maxPaise: 10000 }).map((p) => p.id)).toEqual([c]);
+    const foodCat = listPayments(db, { categoryIds: [1, 3] });
+    expect(foodCat.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("payment filters (DESIGN_RULES 7)", () => {
+  it("filters by status, date range and amount in SQL", async () => {
+    const { db } = await fresh();
+    const a = savePayment(
+      db,
+      { amountPaise: 2000, shopName: "A", upiApp: "gpay", lines: [] },
+      at("2026-11-02T10:00:00+05:30"),
+    );
+    const b = savePayment(
+      db,
+      { amountPaise: 50000, shopName: "B", upiApp: "gpay", lines: [{ itemName: "Milk", amountPaise: 50000 }] },
+      at("2026-11-20T10:00:00+05:30"),
+    );
+    expect(listPayments(db, { status: "untagged" }).map((p) => p.id)).toEqual([a]);
+    expect(listPayments(db, { status: "tagged" }).map((p) => p.id)).toEqual([b]);
+    expect(listPayments(db, { from: at("2026-11-10T00:00:00+05:30") }).map((p) => p.id)).toEqual([b]);
+    expect(listPayments(db, { maxPaise: 10000 }).map((p) => p.id)).toEqual([a]);
+    expect(listPayments(db, { minPaise: 10000, to: at("2026-11-10T00:00:00+05:30") })).toEqual([]);
   });
 });

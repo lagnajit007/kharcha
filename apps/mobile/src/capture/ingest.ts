@@ -5,9 +5,10 @@
 import { and, eq, gte, isNull, lte, ne, sql } from "drizzle-orm";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
-import { account, payment, shop, sourceEvent } from "@/db/schema";
+import { account, payment, sourceEvent } from "@/db/schema";
 import type { Db } from "@/db/types";
 import { getSetting, refreshSearch, setSetting, transferPairKey } from "@/db/repo";
+import { resolveMerchantIdentity } from "@/merchants/resolver";
 import { PARSER_VERSION, parseSms, type ParsedTxn, type SmsInput } from "./parse";
 
 /** Same payment seen twice (SMS + manual entry, SMS + notification) when within this window (edge 1). */
@@ -35,12 +36,6 @@ export const isTransactionalSender = (sender: string) => {
 
 const hashOf = (m: SmsInput) => bytesToHex(sha256(utf8ToBytes(`${m.sender}\u0000${m.receivedAt}\u0000${m.body}`)));
 
-/** "RAVI MEHTA" → "Ravi Mehta"; mixed-case names and UPI IDs stay as written. */
-function displayName(raw: string) {
-  if (raw.includes("@") || raw !== raw.toUpperCase()) return raw;
-  return raw.toLowerCase().replace(/(^|[\s.&-])(\p{L})/gu, (_, sep: string, c: string) => sep + c.toUpperCase());
-}
-
 function upsertAccount(tx: Db, bank: string | null, last4: string | null) {
   if (!last4) return null;
   const b = bank ?? "Bank";
@@ -52,43 +47,9 @@ function upsertAccount(tx: Db, bank: string | null, last4: string | null) {
   return found?.id ?? tx.insert(account).values({ bank: b, last4 }).returning({ id: account.id }).get().id;
 }
 
-/** B8: one shop per real payee, matched by UPI ID, then by name or alias; new UPI IDs and names are remembered. */
-function shopFor(tx: Db, payee: string | null, upiId: string | null) {
-  if (!payee && !upiId) return null;
-  const byUpi = upiId
-    ? tx
-        .select({ id: shop.id })
-        .from(shop)
-        .where(sql`exists (select 1 from json_each(${shop.upiIds}) where lower(value) = lower(${upiId}))`)
-        .get()
-    : undefined;
-  const name = payee && !payee.includes("@") ? payee : null;
-  const byName =
-    !byUpi && name
-      ? tx
-          .select({ id: shop.id })
-          .from(shop)
-          .where(
-            sql`lower(${shop.displayName}) = lower(${name})
-                or exists (select 1 from json_each(${shop.aliases}) where lower(value) = lower(${name}))`,
-          )
-          .get()
-      : undefined;
-  const id = byUpi?.id ?? byName?.id;
-  if (id) {
-    if (upiId && !byUpi) tx.run(sql`update shop set upi_ids = json_insert(upi_ids, '$[#]', ${upiId}) where id = ${id}`);
-    return id;
-  }
-  const shown = displayName(name ?? upiId!);
-  return tx
-    .insert(shop)
-    .values({
-      displayName: shown,
-      aliases: name && name !== shown ? [name] : [],
-      upiIds: upiId ? [upiId] : [],
-    })
-    .returning({ id: shop.id })
-    .get().id;
+/** B8: resolves payee/UPI ID/narration into a canonical merchant identity via indexed lookup & normalization. */
+function shopFor(tx: Db, payee: string | null, upiId: string | null, now: number) {
+  return resolveMerchantIdentity(tx, { payee, upiId }, now)?.shopId ?? null;
 }
 
 /** B5: the payment this message describes, if it's already known (edges 1 and 2). */
@@ -177,7 +138,7 @@ function applyTxn(tx: Db, r: ParsedTxn, type: "sms" | "notification", now: numbe
     return { paymentId: existing, merged: true };
   }
 
-  const shopId = shopFor(tx, r.payee, r.upiId);
+  const shopId = shopFor(tx, r.payee, r.upiId, now);
   let kind: "spend" | "self_transfer" | "refund" = "spend";
   let linkedPaymentId: number | null = null;
   if (r.hint === "card_bill") kind = "self_transfer"; // paying a card bill moves money, it isn't spend (edge 6)
@@ -195,6 +156,8 @@ function applyTxn(tx: Db, r: ParsedTxn, type: "sms" | "notification", now: numbe
       shopId,
       accountId,
       upiRef: r.upiRef,
+      rawPayee: r.payee,
+      rawUpiId: r.upiId,
       status: "untagged",
       kind,
       source: type,

@@ -1,9 +1,28 @@
-import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
-import { amountBucket } from "../lib/split";
+import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { amountBucket, splitEvenly } from "../lib/split";
 import { isFuture, monthRange } from "../lib/days";
-import { FALLBACK_CATEGORY, STARTER_CATEGORIES, STARTER_ITEMS } from "../lib/starter";
-import { account, category, item, itemLine, payment, setting, shop, shopItemStat, sourceEvent } from "./schema";
+import { FALLBACK_CATEGORY, STARTER_CATEGORIES, STARTER_ITEMS, starterByAmount } from "../lib/starter";
+import {
+  account,
+  category,
+  item,
+  itemLine,
+  merchantAlias,
+  merchantLogo,
+  payment,
+  setting,
+  shop,
+  shopItemStat,
+  sourceEvent,
+} from "./schema";
 import type { Db } from "./types";
+import {
+  getMerchantPresentations,
+  invalidateMerchantCache,
+  resolveMerchantIdentity,
+  syncShopAliasesAfterEdit,
+} from "../merchants/resolver";
+import type { MerchantKind, MerchantLogoStatus, MerchantPresentation } from "../merchants/types";
 
 /** Thrown for problems the person can fix; the message is shown to them as written. */
 export class InputError extends Error {}
@@ -62,17 +81,7 @@ function categoryId(db: Db, name: string) {
 }
 
 export function resolveShop(db: Db, name: string) {
-  const found = db
-    .select({ id: shop.id })
-    .from(shop)
-    .where(
-      sql`lower(${shop.displayName}) = lower(${name})
-          or exists (select 1 from json_each(${shop.aliases}) where lower(value) = lower(${name}))`,
-    )
-    .orderBy(sql`lower(${shop.displayName}) = lower(${name}) desc`)
-    .get();
-  if (found) return found.id;
-  return db.insert(shop).values({ displayName: name }).returning({ id: shop.id }).get().id;
+  return resolveMerchantIdentity(db, { payee: name, userConfirmed: true })!.shopId;
 }
 
 function resolveItem(db: Db, line: LineInput) {
@@ -162,6 +171,7 @@ export function savePayment(db: Db, input: PaymentInput, now = Date.now()): numb
         occurredAt: v.occurredAt,
         shopId,
         upiApp: input.upiApp,
+        rawPayee: v.shopName,
         status: input.lines.length ? "tagged" : "untagged",
         kind: "spend",
         note: v.note,
@@ -215,6 +225,7 @@ export function updatePayment(db: Db, id: number, input: PaymentInput, now = Dat
       .set({
         amountPaise: v.amount,
         shopId: resolveShop(tx, v.shopName),
+        rawPayee: v.shopName,
         upiApp: input.upiApp,
         occurredAt: input.occurredAt ?? existing.occurredAt,
         note: v.note,
@@ -396,6 +407,9 @@ export type PaymentRow = {
   occurredAt: number;
   shopId: number | null;
   shopName: string | null;
+  rawPayee: string | null;
+  rawUpiId: string | null;
+  merchant: MerchantPresentation | null;
   upiApp: string | null;
   status: "untagged" | "tagged" | "ignored";
   kind: "spend" | "self_transfer" | "refund" | "paid_for_other";
@@ -415,6 +429,8 @@ const paymentColumns = {
   occurredAt: payment.occurredAt,
   shopId: payment.shopId,
   shopName: shop.displayName,
+  rawPayee: payment.rawPayee,
+  rawUpiId: payment.rawUpiId,
   upiApp: payment.upiApp,
   status: payment.status,
   kind: payment.kind,
@@ -428,7 +444,7 @@ const paymentColumns = {
   transferPeerId: payment.transferPeerId,
 };
 
-function attachLines(db: Db, rows: Omit<PaymentRow, "lines">[]): PaymentRow[] {
+function attachLines(db: Db, rows: Omit<PaymentRow, "lines" | "merchant">[]): PaymentRow[] {
   if (!rows.length) return [];
   const lines = db
     .select({
@@ -451,7 +467,13 @@ function attachLines(db: Db, rows: Omit<PaymentRow, "lines">[]): PaymentRow[] {
     .all();
   const byPayment = new Map<number, LineRow[]>();
   for (const { paymentId, ...l } of lines) byPayment.set(paymentId, [...(byPayment.get(paymentId) ?? []), l]);
-  return rows.map((r) => ({ ...r, lines: byPayment.get(r.id) ?? [] }));
+  const shopIds = rows.map((r) => r.shopId).filter((id): id is number => id !== null);
+  const presentations = getMerchantPresentations(db, shopIds);
+  return rows.map((r) => ({
+    ...r,
+    merchant: r.shopId ? (presentations.get(r.shopId) ?? null) : null,
+    lines: byPayment.get(r.id) ?? [],
+  }));
 }
 
 export function getPayment(db: Db, id: number): PaymentRow | undefined {
@@ -469,27 +491,66 @@ export type PaymentFilters = {
   upiApp?: string;
   shopId?: number;
   categoryId?: number;
+  categoryIds?: number[];
   itemId?: number;
   untagged?: boolean;
+  /** "tagged" = has items (or isn't a spend that needs them). */
+  status?: "untagged" | "tagged";
+  direction?: "debit" | "credit";
+  /** occurred_at range: from inclusive, to exclusive (Unix ms). */
+  from?: number;
+  to?: number;
+  minPaise?: number;
+  maxPaise?: number;
 };
 
-/** The Payments list (A5): newest first, filtered and searched in SQL. */
-export function listPayments(db: Db, f: PaymentFilters = {}, limit = 500): PaymentRow[] {
+function paymentFilterWhere(db: Db, f: PaymentFilters) {
   const where = [];
   if (f.query?.trim()) {
     const ids = searchPaymentIds(db, f.query);
-    if (!ids.length) return [];
+    if (!ids.length) return null;
     where.push(inArray(payment.id, ids));
   }
   if (f.upiApp) where.push(eq(payment.upiApp, f.upiApp));
-  if (f.untagged) where.push(eq(payment.status, "untagged"));
+  if (f.untagged || f.status === "untagged") where.push(eq(payment.status, "untagged"));
+  else if (f.status === "tagged") where.push(sql`${payment.status} <> 'untagged'`);
+  if (f.direction) where.push(eq(payment.direction, f.direction));
+  if (f.from !== undefined) where.push(gte(payment.occurredAt, f.from));
+  if (f.to !== undefined) where.push(lt(payment.occurredAt, f.to));
+  if (f.minPaise !== undefined) where.push(gte(payment.amountPaise, f.minPaise));
+  if (f.maxPaise !== undefined) where.push(lte(payment.amountPaise, f.maxPaise));
   if (f.shopId) where.push(eq(payment.shopId, f.shopId));
   if (f.itemId)
     where.push(sql`exists (select 1 from item_line l where l.payment_id = ${payment.id} and l.item_id = ${f.itemId})`);
-  if (f.categoryId)
+  const catIds = f.categoryIds?.length ? f.categoryIds : f.categoryId ? [f.categoryId] : [];
+  if (catIds.length) {
     where.push(
-      sql`exists (select 1 from item_line l join item i on i.id = l.item_id where l.payment_id = ${payment.id} and i.category_id = ${f.categoryId})`,
+      sql`exists (select 1 from item_line l join item i on i.id = l.item_id where l.payment_id = ${payment.id} and i.category_id in (${sql.join(
+        catIds.map((id) => sql`${id}`),
+        sql`, `,
+      )}))`,
     );
+  }
+  return where;
+}
+
+/** Count of matching payments in SQLite for live filter sheet summaries. */
+export function countPayments(db: Db, f: PaymentFilters = {}): number {
+  const where = paymentFilterWhere(db, f);
+  if (where === null) return 0;
+  return Number(
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(payment)
+      .where(where.length ? and(...where) : undefined)
+      .get()?.n ?? 0,
+  );
+}
+
+/** The Payments list (A5): newest first, filtered and searched in SQL. */
+export function listPayments(db: Db, f: PaymentFilters = {}, limit = 500): PaymentRow[] {
+  const where = paymentFilterWhere(db, f);
+  if (where === null) return [];
   const rows = db
     .select(paymentColumns)
     .from(payment)
@@ -525,6 +586,7 @@ export function monthSummary(db: Db, now = Date.now()) {
       totalPaise: sql<number>`sum(${itemLine.amountPaise})`,
       count: sql<number>`count(*)`,
       qty: sql<number>`sum(${itemLine.qty})`,
+      categoryName: sql<string | null>`(select c.name from category c where c.id = ${item.categoryId})`,
     })
     .from(itemLine)
     .innerJoin(payment, eq(payment.id, itemLine.paymentId))
@@ -591,17 +653,60 @@ export function setSetting(db: Db, key: string, value: string) {
 const jsonList = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === "string" ? JSON.parse(v) : []);
 const uniq = (xs: string[]) => [...new Map(xs.filter(Boolean).map((x) => [x.toLowerCase(), x])).values()];
 
-export type ShopRow = { id: number; displayName: string; aliases: string[]; upiIds: string[]; payments: number };
+export type ShopRow = {
+  id: number;
+  displayName: string;
+  aliases: string[];
+  upiIds: string[];
+  payments: number;
+  merchantKind: MerchantKind;
+  verifiedDomain: string | null;
+  userConfirmed: boolean;
+  logoUri: string | null;
+  bundledKey: string | null;
+  cacheKey: string | null;
+  logoStatus: MerchantLogoStatus | null;
+};
 
-/** Shops with their payee names and UPI IDs, most payments first. */
+/** Shops with their payee names, UPI IDs, and cached merchant logo presentation, most payments first. */
 export function listShopDetails(db: Db): ShopRow[] {
-  return db
-    .all<{ id: number; displayName: string; aliases: string; upiIds: string; payments: number }>(
-      sql`select s.id, s.display_name as displayName, s.aliases, s.upi_ids as upiIds, count(p.id) as payments
+  const rows = db.all<{
+    id: number;
+    displayName: string;
+    aliases: string;
+    upiIds: string;
+    payments: number;
+    merchantKind: MerchantKind;
+    verifiedDomain: string | null;
+    userConfirmed: number;
+  }>(
+    sql`select s.id, s.display_name as displayName, s.aliases, s.upi_ids as upiIds,
+                 s.merchant_kind as merchantKind, s.verified_domain as verifiedDomain,
+                 s.user_confirmed as userConfirmed, count(p.id) as payments
           from shop s left join payment p on p.shop_id = s.id
           group by s.id order by count(p.id) desc, lower(s.display_name)`,
-    )
-    .map((r) => ({ ...r, aliases: jsonList(r.aliases), upiIds: jsonList(r.upiIds), payments: Number(r.payments) }));
+  );
+  const pres = getMerchantPresentations(
+    db,
+    rows.map((r) => r.id),
+  );
+  return rows.map((r) => {
+    const m = pres.get(r.id);
+    return {
+      id: r.id,
+      displayName: r.displayName,
+      aliases: jsonList(r.aliases),
+      upiIds: jsonList(r.upiIds),
+      payments: Number(r.payments),
+      merchantKind: r.merchantKind ?? "unknown",
+      verifiedDomain: m?.domain ?? r.verifiedDomain ?? null,
+      userConfirmed: Boolean(r.userConfirmed),
+      logoUri: m?.logoUri ?? null,
+      bundledKey: m?.bundledKey ?? null,
+      cacheKey: m?.cacheKey ?? null,
+      logoStatus: m?.logoStatus ?? null,
+    };
+  });
 }
 
 const shopPaymentIds = (db: Db, shopId: number) =>
@@ -623,16 +728,49 @@ function mergeShopsTx(tx: Db, fromId: number, intoId: number) {
     on conflict (shop_id, item_id, amount_bucket) do update set
       times_chosen = times_chosen + excluded.times_chosen,
       last_chosen_at = max(last_chosen_at, excluded.last_chosen_at)`);
+  // Move non-colliding indexed aliases before deleting `from`
+  tx.run(sql`
+    insert or ignore into merchant_alias (shop_id, alias_value, alias_norm, kind, source, confidence, created_at)
+    select ${intoId}, alias_value, alias_norm, kind, source, confidence, created_at
+    from merchant_alias where shop_id = ${fromId}`);
+  const fromLogo = tx.select().from(merchantLogo).where(eq(merchantLogo.shopId, fromId)).get();
+  const intoLogo = tx.select().from(merchantLogo).where(eq(merchantLogo.shopId, intoId)).get();
+  if (fromLogo?.status === "resolved" && (!intoLogo || intoLogo.status !== "resolved")) {
+    tx.insert(merchantLogo)
+      .values({ ...fromLogo, shopId: intoId, updatedAt: Date.now() })
+      .onConflictDoUpdate({
+        target: merchantLogo.shopId,
+        set: {
+          status: fromLogo.status,
+          provider: fromLogo.provider,
+          bundledKey: fromLogo.bundledKey,
+          domain: fromLogo.domain,
+          remoteUrl: fromLogo.remoteUrl,
+          cacheKey: fromLogo.cacheKey,
+          localPath: fromLogo.localPath,
+          mimeType: fromLogo.mimeType,
+          confidence: fromLogo.confidence,
+          updatedAt: Date.now(),
+        },
+      })
+      .run();
+  }
   tx.update(shop)
     .set({
       aliases: uniq([...jsonList(into.aliases), ...jsonList(from.aliases), from.displayName]).filter(
         (a) => a.toLowerCase() !== into.displayName.toLowerCase(),
       ),
       upiIds: uniq([...jsonList(into.upiIds), ...jsonList(from.upiIds)]),
+      verifiedDomain: into.verifiedDomain ?? from.verifiedDomain,
+      merchantKind: into.merchantKind === "unknown" ? from.merchantKind : into.merchantKind,
+      userConfirmed: true,
     })
     .where(eq(shop.id, intoId))
     .run();
   tx.delete(shop).where(eq(shop.id, fromId)).run();
+  syncShopAliasesAfterEdit(tx, intoId);
+  invalidateMerchantCache(fromId);
+  invalidateMerchantCache(intoId);
   refreshSearch(tx, shopPaymentIds(tx, intoId));
 }
 
@@ -658,9 +796,89 @@ export function renameShop(db: Db, id: number, newName: string) {
     const aliases = uniq([...jsonList(current.aliases), current.displayName]).filter(
       (a) => a.toLowerCase() !== name.toLowerCase(),
     );
-    tx.update(shop).set({ displayName: name, aliases }).where(eq(shop.id, id)).run();
+    tx.update(shop).set({ displayName: name, aliases, userConfirmed: true }).where(eq(shop.id, id)).run();
+    syncShopAliasesAfterEdit(tx, id);
     refreshSearch(tx, shopPaymentIds(tx, id));
   });
+}
+
+/** Lets a user confirm/set a merchant website domain for logo discovery, or clear an incorrect logo. */
+export function setShopDomainAndRetry(db: Db, shopId: number, rawDomain: string, now = Date.now()) {
+  const domain = rawDomain
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "");
+  if (!domain || !/^[a-z0-9][a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) {
+    throw new InputError("Enter a valid domain, e.g. swiggy.com");
+  }
+  db.transaction((tx) => {
+    tx.update(shop)
+      .set({ verifiedDomain: domain, merchantKind: "business", userConfirmed: true })
+      .where(eq(shop.id, shopId))
+      .run();
+    tx.insert(merchantAlias)
+      .values({
+        shopId,
+        aliasValue: domain,
+        aliasNorm: domain,
+        kind: "domain",
+        source: "user",
+        confidence: 1,
+        createdAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [merchantAlias.aliasNorm, merchantAlias.kind],
+        set: { shopId, source: "user", confidence: 1 },
+      })
+      .run();
+    tx.insert(merchantLogo)
+      .values({
+        shopId,
+        status: "pending",
+        domain,
+        attempts: 0,
+        nextRetryAt: null,
+        negativeUntil: null,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: merchantLogo.shopId,
+        set: {
+          status: "pending",
+          domain,
+          bundledKey: null,
+          localPath: null,
+          remoteUrl: null,
+          cacheKey: null,
+          attempts: 0,
+          nextRetryAt: null,
+          negativeUntil: null,
+          errorReason: null,
+          updatedAt: now,
+        },
+      })
+      .run();
+  });
+  invalidateMerchantCache(shopId);
+}
+
+export function clearShopLogo(db: Db, shopId: number, now = Date.now()) {
+  db.insert(merchantLogo)
+    .values({ shopId, status: "user_cleared", updatedAt: now })
+    .onConflictDoUpdate({
+      target: merchantLogo.shopId,
+      set: {
+        status: "user_cleared",
+        localPath: null,
+        remoteUrl: null,
+        bundledKey: null,
+        cacheKey: null,
+        updatedAt: now,
+      },
+    })
+    .run();
+  invalidateMerchantCache(shopId);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -734,4 +952,143 @@ export function confirmTransferPair(db: Db, paymentId: number, isTransfer: boole
 
 export function listAccounts(db: Db) {
   return db.select().from(account).orderBy(account.bank, account.last4).all();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tagging (Tag sheet, UX-PRINCIPLES §2.1): 3 suggestions + More; one tap tags; Undo untags
+// ---------------------------------------------------------------------------------------------
+
+export type TagSuggestion = { itemId: number; name: string; category: string | null; preselect: boolean };
+
+/**
+ * Exactly up to 3 item suggestions for a payment: shop memory (by amount, then overall), then the
+ * person's recent items, then starter defaults for the amount band. Never the same item twice.
+ */
+export function tagSuggestions(db: Db, paymentId: number, limit = 3): TagSuggestion[] {
+  const p = db.select().from(payment).where(eq(payment.id, paymentId)).get();
+  if (!p) return [];
+  const out: TagSuggestion[] = [];
+  const seen = new Set<number>();
+  const catOf = (itemId: number) =>
+    db
+      .select({ name: category.name })
+      .from(item)
+      .leftJoin(category, eq(category.id, item.categoryId))
+      .where(eq(item.id, itemId))
+      .get()?.name ?? null;
+  const push = (itemId: number, name: string, preselect = false) => {
+    if (seen.has(itemId) || out.length >= limit) return;
+    seen.add(itemId);
+    out.push({ itemId, name, category: catOf(itemId), preselect });
+  };
+  if (p.shopId) for (const s of suggestItems(db, p.shopId, p.amountPaise)) push(s.itemId, s.name, s.preselect);
+  const recent = db.all<{ itemId: number; name: string }>(sql`
+    select l.item_id as itemId, i.name as name from item_line l
+    join item i on i.id = l.item_id join payment q on q.id = l.payment_id
+    where i.archived = 0 group by l.item_id order by max(q.occurred_at) desc limit 6`);
+  for (const r of recent) push(r.itemId, r.name);
+  for (const name of starterByAmount(p.amountPaise)) {
+    const found = db
+      .select({ id: item.id, name: item.name })
+      .from(item)
+      .where(and(sql`lower(${item.name}) = lower(${name})`, eq(item.archived, false)))
+      .get();
+    if (found) push(found.id, found.name);
+  }
+  return out;
+}
+
+function countShopMemory(
+  tx: Db,
+  shopId: number | null,
+  amountPaise: number,
+  itemIds: number[],
+  delta: 1 | -1,
+  now: number,
+) {
+  if (!shopId) return;
+  const bucket = amountBucket(amountPaise);
+  for (const itemId of itemIds) {
+    if (delta > 0) {
+      tx.insert(shopItemStat)
+        .values({ shopId, itemId, amountBucket: bucket, timesChosen: 1, lastChosenAt: now })
+        .onConflictDoUpdate({
+          target: [shopItemStat.shopId, shopItemStat.itemId, shopItemStat.amountBucket],
+          set: { timesChosen: sql`${shopItemStat.timesChosen} + 1`, lastChosenAt: now },
+        })
+        .run();
+    } else {
+      tx.run(sql`update shop_item_stat set times_chosen = max(times_chosen - 1, 0)
+                 where shop_id = ${shopId} and item_id = ${itemId} and amount_bucket = ${bucket}`);
+    }
+  }
+}
+
+/** One-tap tag: the items share the payment total evenly; shop memory learns (RV-4 / C2). */
+export function tagPayment(db: Db, paymentId: number, itemIds: number[], now = Date.now()) {
+  const ids = [...new Set(itemIds)];
+  if (!ids.length) throw new InputError("Pick what it was");
+  db.transaction((tx) => {
+    const p = tx.select().from(payment).where(eq(payment.id, paymentId)).get();
+    if (!p) throw new InputError("That payment no longer exists");
+    const parts = splitEvenly(p.amountPaise, ids.length);
+    tx.delete(itemLine).where(eq(itemLine.paymentId, paymentId)).run();
+    writeLines(
+      tx,
+      paymentId,
+      ids.map((itemId, i) => ({ itemId, amountPaise: parts[i] })),
+    );
+    tx.update(payment).set({ status: "tagged", updatedAt: now }).where(eq(payment.id, paymentId)).run();
+    countShopMemory(tx, p.shopId, p.amountPaise, ids, 1, now);
+    refreshSearch(tx, [paymentId]);
+  });
+}
+
+/** Undo for a one-tap tag: back to untagged, and shop memory forgets that pick. */
+export function untagPayment(db: Db, paymentId: number, now = Date.now()) {
+  db.transaction((tx) => {
+    const p = tx.select().from(payment).where(eq(payment.id, paymentId)).get();
+    if (!p) return;
+    const ids = tx
+      .select({ itemId: itemLine.itemId })
+      .from(itemLine)
+      .where(eq(itemLine.paymentId, paymentId))
+      .all()
+      .flatMap((l) => (l.itemId ? [l.itemId] : []));
+    tx.delete(itemLine).where(eq(itemLine.paymentId, paymentId)).run();
+    tx.update(payment).set({ status: "untagged", updatedAt: now }).where(eq(payment.id, paymentId)).run();
+    countShopMemory(tx, p.shopId, p.amountPaise, ids, -1, now);
+    refreshSearch(tx, [paymentId]);
+  });
+}
+
+/** Payments still waiting to be tagged (Home's To-tag card), newest first. Transfers and refunds don't count. */
+export function listToTag(db: Db, limit = 3) {
+  const rows = db
+    .select(paymentColumns)
+    .from(payment)
+    .leftJoin(shop, eq(shop.id, payment.shopId))
+    .where(and(eq(payment.status, "untagged"), eq(payment.direction, "debit"), eq(payment.kind, "spend")))
+    .orderBy(desc(payment.occurredAt))
+    .limit(limit)
+    .all();
+  return attachLines(db, rows);
+}
+
+export const countToTag = (db: Db) =>
+  Number(
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(payment)
+      .where(and(eq(payment.status, "untagged"), eq(payment.direction, "debit"), eq(payment.kind, "spend")))
+      .get()?.n ?? 0,
+  );
+
+/** How often and how recently each item was picked, for the More sheet's Recent row and ordering. */
+export function itemUsage(db: Db) {
+  const rows = db.all<{ itemId: number; uses: number; lastAt: number }>(sql`
+    select l.item_id as itemId, count(*) as uses, max(p.occurred_at) as lastAt
+    from item_line l join payment p on p.id = l.payment_id
+    where l.item_id is not null group by l.item_id`);
+  return new Map(rows.map((r) => [r.itemId, { uses: Number(r.uses), lastAt: Number(r.lastAt) }]));
 }

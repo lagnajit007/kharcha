@@ -22,6 +22,13 @@
       "when": 1796197722127,
       "tag": "0002_nasty_lady_bullseye",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796214633539,
+      "tag": "0003_brainy_argent",
+      "breakpoints": true
     }
   ]
 }

@@ -42,7 +42,7 @@ export default function LockSetup() {
   return (
     <Screen title="App lock" showSettings={false}>
       <View className="gap-4 px-5">
-        <Text variant="small">
+        <Text variant="caption">
           Kharcha will ask for this PIN when you open it. There’s no way to reset it without losing the data, so pick
           one you won’t forget.
         </Text>
@@ -68,11 +68,11 @@ export default function LockSetup() {
             <Switch accessibilityLabel="Unlock with fingerprint or face" value={bio} onValueChange={setBio} />
           </View>
         )}
-        {error && <Text className="text-danger">{error}</Text>}
+        {error && <Text className="text-sindoor">{error}</Text>}
         <Button size="lg" onPress={save} loading={saving}>
           Turn on app lock
         </Button>
-        <Button variant="ghost" onPress={() => router.back()}>
+        <Button variant="tertiary" onPress={() => router.back()}>
           Not now
         </Button>
       </View>

@@ -1,12 +1,22 @@
 import { useState } from "react";
 import { Alert, FlatList, Pressable, TextInput, View } from "react-native";
 import { useDb, useQuery } from "@/db/provider";
-import { InputError, listShopDetails, mergeShops, renameShop, type ShopRow } from "@/db/repo";
-import { Button, Chip, Empty, Text, cn } from "@/components/ui/primitives";
+import {
+  InputError,
+  clearShopLogo,
+  listShopDetails,
+  mergeShops,
+  renameShop,
+  setShopDomainAndRetry,
+  type ShopRow,
+} from "@/db/repo";
+import { MerchantAvatar } from "@/components/kharcha/merchant-avatar";
+import { Button, Chip, Empty, Text, cn, inputClass } from "@/components/ui/primitives";
+import { useThemeColors } from "@/components/ui/theme";
 import { Screen } from "@/components/ui/screen";
 import { Wallet } from "@/components/ui/icons";
 
-const fieldClass = "h-12 flex-1 rounded-control border border-border bg-surface px-3 text-base text-foreground";
+const fieldClass = cn(inputClass, "flex-1");
 
 /**
  * Shop names (PRD B8): bank SMS name the same shop in different ways ("UMBIKA S", umbika@okaxis).
@@ -14,15 +24,18 @@ const fieldClass = "h-12 flex-1 rounded-control border border-border bg-surface 
  */
 export default function Shops() {
   const { mutate } = useDb();
+  const colors = useThemeColors();
   const shops = useQuery(listShopDetails);
   const [openId, setOpenId] = useState<number | null>(null);
   const [name, setName] = useState("");
+  const [domainDraft, setDomainDraft] = useState("");
   const [error, setError] = useState<string>();
   const open = shops.find((s) => s.id === openId);
 
   const select = (s: ShopRow) => {
     setOpenId(openId === s.id ? null : s.id);
     setName(s.displayName);
+    setDomainDraft(s.verifiedDomain ?? "");
     setError(undefined);
   };
 
@@ -62,25 +75,46 @@ export default function Shops() {
         contentContainerClassName="px-4 pb-28"
         ListEmptyComponent={
           <Empty
-            icon={<Wallet size={24} className="text-secondary" />}
+            icon={<Wallet size={24} className="text-text-muted" />}
             title="No shops yet"
             body="Shops appear here as you add payments or Kharcha reads them from bank SMS."
           />
         }
         renderItem={({ item: s }) => (
           <View className={cn("border-b border-border py-3", openId === s.id && "gap-3")}>
-            <Pressable accessibilityRole="button" onPress={() => select(s)} className="gap-1 active:opacity-70">
-              <View className="flex-row justify-between">
-                <Text className="font-semibold">{s.displayName}</Text>
-                <Text variant="small">
-                  {s.payments} {s.payments === 1 ? "payment" : "payments"}
-                </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => select(s)}
+              className="flex-row items-center gap-3 active:opacity-70"
+            >
+              <MerchantAvatar
+                merchant={{
+                  shopId: s.id,
+                  displayName: s.displayName,
+                  merchantKind: s.merchantKind,
+                  logoUri: s.logoUri,
+                  bundledKey: s.bundledKey,
+                  cacheKey: s.cacheKey,
+                  domain: s.verifiedDomain,
+                  logoStatus: s.logoStatus,
+                  userConfirmed: s.userConfirmed,
+                }}
+              />
+              <View className="flex-1 gap-0.5">
+                <View className="flex-row justify-between gap-2">
+                  <Text className="flex-1 font-sans-semibold" numberOfLines={1}>
+                    {s.displayName}
+                  </Text>
+                  <Text variant="caption">
+                    {s.payments} {s.payments === 1 ? "payment" : "payments"}
+                  </Text>
+                </View>
+                {(s.aliases.length > 0 || s.upiIds.length > 0 || s.verifiedDomain) && (
+                  <Text variant="caption" numberOfLines={openId === s.id ? undefined : 1}>
+                    {[s.verifiedDomain, ...s.aliases, ...s.upiIds].filter(Boolean).join(", ")}
+                  </Text>
+                )}
               </View>
-              {(s.aliases.length > 0 || s.upiIds.length > 0) && (
-                <Text variant="small" numberOfLines={openId === s.id ? undefined : 1}>
-                  Also: {[...s.aliases, ...s.upiIds].join(", ")}
-                </Text>
-              )}
             </Pressable>
 
             {openId === s.id && (
@@ -97,7 +131,44 @@ export default function Shops() {
                     Save
                   </Button>
                 </View>
-                {error && <Text className="text-danger">{error}</Text>}
+                <View className="flex-row gap-2">
+                  <TextInput
+                    accessibilityLabel="Website domain"
+                    placeholder="Website domain (e.g. swiggy.com)"
+                    placeholderTextColor={colors.textFaint}
+                    value={domainDraft}
+                    onChangeText={setDomainDraft}
+                    autoCapitalize="none"
+                    className={fieldClass}
+                    maxLength={120}
+                  />
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    disabled={!domainDraft.trim()}
+                    onPress={() => {
+                      setError(undefined);
+                      try {
+                        mutate((db) => setShopDomainAndRetry(db, s.id, domainDraft));
+                      } catch (e) {
+                        setError(e instanceof InputError ? e.message : "Couldn't save domain.");
+                      }
+                    }}
+                  >
+                    Verify
+                  </Button>
+                </View>
+                {(s.logoUri || s.bundledKey) && (
+                  <Button
+                    variant="tertiary"
+                    size="md"
+                    className="self-start"
+                    onPress={() => mutate((db) => clearShopLogo(db, s.id))}
+                  >
+                    Remove logo
+                  </Button>
+                )}
+                {error && <Text className="text-sindoor">{error}</Text>}
                 {shops.length > 1 && (
                   <>
                     <Text variant="label">Same shop as…</Text>

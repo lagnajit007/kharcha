@@ -119,7 +119,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
         {children}
       </View>
       {settings.enabled && locked && <LockScreen biometric={settings.biometric} onUnlock={() => setLocked(false)} />}
-      {settings.enabled && covered && !locked && <View className="absolute inset-0 bg-background" style={ON_TOP} />}
+      {settings.enabled && covered && !locked && <View className="absolute inset-0 bg-canvas" style={ON_TOP} />}
     </LockContext.Provider>
   );
 }
@@ -183,46 +183,57 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
   }
 
   return (
-    <View className="absolute inset-0 items-center justify-center gap-8 bg-background px-8" style={ON_TOP}>
+    <View className="absolute inset-0 items-center justify-center gap-8 bg-canvas px-8" style={ON_TOP}>
       <View className="items-center gap-3">
-        <Lock size={32} className="text-foreground" />
-        <Text variant="title">Kharcha is locked</Text>
+        <View className="h-14 w-14 items-center justify-center rounded-tile bg-hero">
+          <Lock size={26} strokeWidth={1.75} className="text-lime" />
+        </View>
+        <Text variant="heading">Unlock Kharcha</Text>
         <View className="flex-row gap-3" accessibilityLabel={`${pin.length} digits entered`}>
           {Array.from({ length: 6 }, (_, i) => (
-            <View key={i} className={cn("h-3 w-3 rounded-full", i < pin.length ? "bg-accent" : "bg-muted")} />
+            <View key={i} className={cn("h-3 w-3 rounded-full", i < pin.length ? "bg-lime" : "bg-surface-muted")} />
           ))}
         </View>
         {/* Space is kept for the message so the keypad doesn't jump. */}
-        <Text className="min-h-6 text-danger">{error ?? ""}</Text>
+        <Text className="min-h-6 text-sindoor">{error ?? ""}</Text>
       </View>
       <View className="w-72 flex-row flex-wrap justify-between gap-y-4">
         {KEYS.map((k) => (
           <Pressable
             key={k}
             accessibilityRole="button"
-            accessibilityLabel={k === "bio" ? "Use fingerprint" : k === "del" ? "Delete digit" : k}
-            disabled={k === "bio" && !biometric}
+            accessibilityLabel={k === "del" ? "Delete digit" : k}
+            accessibilityElementsHidden={k === "bio"}
+            disabled={k === "bio"}
             onPress={() => press(k)}
             className={cn(
-              "h-16 w-20 items-center justify-center rounded-panel active:bg-muted",
-              k === "bio" && !biometric && "opacity-0",
+              "h-16 w-20 items-center justify-center rounded-card active:bg-surface-muted",
+              k === "bio" && "opacity-0",
             )}
           >
-            {k === "bio" ? (
-              <Fingerprint size={28} className="text-foreground" />
-            ) : k === "del" ? (
-              <Delete size={26} className="text-foreground" />
+            {k === "bio" ? null : k === "del" ? (
+              <Delete size={26} className="text-text" />
             ) : (
-              <Text className="text-2xl">{k}</Text>
+              <Text variant="title">{k}</Text>
             )}
           </Pressable>
         ))}
       </View>
-      <Button variant="ghost" onPress={() => setShowHelp((s) => !s)}>
+      {biometric && (
+        <Button
+          variant="secondary"
+          className="w-72"
+          onPress={() => press("bio")}
+          icon={<Fingerprint size={22} strokeWidth={1.75} className="text-neem" />}
+        >
+          Use fingerprint
+        </Button>
+      )}
+      <Button variant="tertiary" size="md" onPress={() => setShowHelp((s) => !s)}>
         Forgot PIN?
       </Button>
       {showHelp && (
-        <Text variant="small" className="text-center">
+        <Text variant="caption" className="text-center">
           {biometric ? "Use your fingerprint to unlock. " : ""}Your data is encrypted with no way around the lock.
           Without the PIN
           {biometric ? " or fingerprint" : ""}, the only option is restoring a backup (coming in a later update) after
