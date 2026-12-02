@@ -1,4 +1,4 @@
-import { buildInput, evenSplit, formStatus, keyForItem, keyForNew } from "./payment-form";
+import { buildInput, evenSplit, formStatus, hydrateEditingLines, keyForItem, keyForNew } from "./payment-form";
 
 describe("payment form helpers (A4)", () => {
   const base = { amountText: "100", shopName: "Kirana", upiApp: "gpay", note: "", splitText: {} };
@@ -51,6 +51,62 @@ describe("payment form helpers (A4)", () => {
           { itemName: "Bread", amountPaise: 4000, qty: 1 },
         ],
       }),
+    });
+  });
+
+  it("hydrates discounted receipts and unlinked/duplicate lines without discarding amounts", () => {
+    const hydrated = hydrateEditingLines(
+      [
+        { id: 1, itemId: 10, itemName: "Milk", qty: 1, amountPaise: 5400 },
+        { id: 2, itemId: 10, itemName: "Milk", qty: 1, amountPaise: 5000 },
+        { id: 3, itemId: null, itemName: null, qty: 1, amountPaise: 2000 },
+      ],
+      1500,
+    );
+    expect(hydrated.selected).toEqual(["id:10", "new:Other"]);
+    expect(hydrated.splitText).toEqual({ "id:10": "104", "new:Other": "20" });
+    expect(hydrated.qtyByKey).toEqual({ "id:10": 2, "new:Other": 1 });
+    expect(hydrated.newItems).toEqual(["Other"]);
+
+    // Rebuilding with preserved discount reconciles 104 + 20 - 15 = 109
+    const built = buildInput({
+      amountText: "109",
+      shopName: "Zepto",
+      upiApp: "other",
+      note: "",
+      discountPaise: 1500,
+      selected: hydrated.selected,
+      splitText: hydrated.splitText,
+      qtyByKey: hydrated.qtyByKey,
+    });
+    expect(built).toEqual({
+      ok: true,
+      input: expect.objectContaining({
+        amountPaise: 10900,
+        discountPaise: 1500,
+        lines: [
+          { itemId: 10, amountPaise: 10400, qty: 2 },
+          { itemName: "Other", amountPaise: 2000, qty: 1 },
+        ],
+      }),
+    });
+
+    // Single line with discount still requires explicit pre-discount item amount
+    const oneDiscount = hydrateEditingLines([{ id: 4, itemId: 7, itemName: "Combo", qty: 1, amountPaise: 12000 }], 2000);
+    expect(oneDiscount.splitText).toEqual({ "id:7": "120" });
+    expect(
+      buildInput({
+        amountText: "100",
+        shopName: "Zepto",
+        upiApp: "other",
+        note: "",
+        discountPaise: 2000,
+        selected: oneDiscount.selected,
+        splitText: oneDiscount.splitText,
+      }),
+    ).toMatchObject({
+      ok: true,
+      input: expect.objectContaining({ amountPaise: 10000, discountPaise: 2000 }),
     });
   });
 });

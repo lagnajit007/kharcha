@@ -26,7 +26,7 @@ import { Search, X } from "./icons";
 const twMerge = extendTailwindMerge({
   extend: {
     classGroups: {
-      "font-size": [{ text: ["hero", "title", "heading", "body", "label", "caption"] }],
+      "font-size": [{ text: ["hero", "title", "heading", "card-title", "body", "label", "caption"] }],
       "font-family": [{ font: ["sans", "sans-semibold", "sans-bold", "sans-heavy"] }],
     },
   },
@@ -35,7 +35,7 @@ const twMerge = extendTailwindMerge({
 export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
 
 // ---------------------------------------------------------------------------------------------
-// Text (§3): hero 44/800 · title 28/800 · heading 20/700 · body-strong 16/600 · body 16/500 ·
+// Text (§3): hero 44/800 · title 28/800 · heading 20/700 · card-title 17/600 · body 16/500 ·
 // label 14/600 · caption 12/500. Amounts use <Money> for tabular numbers.
 // ---------------------------------------------------------------------------------------------
 
@@ -45,6 +45,7 @@ const textVariants = cva("font-sans text-body text-text", {
       hero: "font-sans-heavy text-hero",
       title: "font-sans-heavy text-title",
       heading: "font-sans-bold text-heading",
+      "card-title": "font-sans-semibold text-card-title",
       "body-strong": "font-sans-semibold text-body",
       body: "font-sans text-body",
       label: "font-sans-semibold text-label",
@@ -64,13 +65,13 @@ export function Text({ className, variant, ...props }: TextProps & VariantProps<
 // Buttons (§6): pill, 52 dp primary. One primary per screen.
 // ---------------------------------------------------------------------------------------------
 
-const buttonVariants = cva("flex-row items-center justify-center gap-2 rounded-full px-5", {
+const buttonVariants = cva("flex-row items-center justify-center gap-2 rounded-control px-5", {
   variants: {
     variant: {
       primary: "bg-lime active:scale-[0.98] active:bg-lime-strong",
       secondary: "border-[1.5px] border-neem active:bg-surface-muted",
-      tertiary: "px-2",
-      destructive: "px-2",
+      tertiary: "px-2 active:opacity-70",
+      destructive: "px-2 active:opacity-70",
       "destructive-filled": "bg-sindoor active:opacity-90",
     },
     size: { md: "min-h-12", lg: "min-h-[52px]" },
@@ -110,6 +111,15 @@ export function Button({
   }) {
   const off = disabled || loading;
   const [pressed, setPressed] = useState(false);
+  const colors = useThemeColors();
+  const spinnerColor =
+    variant === "destructive"
+      ? colors.sindoor
+      : variant === "destructive-filled"
+        ? "#FFFFFF"
+        : variant === "secondary" || variant === "tertiary"
+          ? colors.neem
+          : colors.onLime;
   return (
     <Pressable
       accessibilityRole="button"
@@ -124,7 +134,7 @@ export function Button({
       className={cn(buttonVariants({ variant, size }), off && "opacity-50", className)}
       {...props}
     >
-      {loading ? <ActivityIndicator /> : icon}
+      {loading ? <ActivityIndicator size="small" color={spinnerColor} /> : icon}
       {typeof children === "string" ? (
         <RNText className={cn(buttonText({ variant }), pressed && variant === "tertiary" && "underline")}>
           {children}
@@ -260,12 +270,13 @@ export function Chip({
       accessibilityState={{ selected: !!selected }}
       accessibilityLabel={`${label}${suggested && !selected ? ", suggested" : ""}`}
       accessibilityHint={accessibilityHint}
+      hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
       onPress={() => {
         Haptics.selectionAsync().catch(() => {});
         onPress?.();
       }}
       className={cn(
-        "min-h-10 flex-row items-center justify-center gap-2 rounded-full px-4",
+        "min-h-10 flex-row items-center justify-center gap-2 rounded-full px-4 active:opacity-85",
         selected ? "bg-lime" : suggested ? "bg-lime-soft" : "bg-surface-muted",
         className,
       )}
@@ -285,6 +296,14 @@ export const ItemChip = Chip;
 
 export function Card({ className, ...props }: ViewProps) {
   return <View className={cn("rounded-card border border-border bg-surface p-4", className)} {...props} />;
+}
+
+export function Divider({ className }: { className?: string }) {
+  return <View className={cn("h-px bg-border", className)} />;
+}
+
+export function ListGroup({ className, ...props }: ViewProps) {
+  return <View className={cn("overflow-hidden rounded-card border border-border bg-surface", className)} {...props} />;
 }
 
 export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {

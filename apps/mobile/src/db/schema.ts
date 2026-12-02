@@ -116,7 +116,7 @@ export const merchantLogo = sqliteTable(
 export const DIRECTIONS = ["debit", "credit"] as const;
 export const STATUSES = ["untagged", "tagged", "ignored"] as const;
 export const KINDS = ["spend", "self_transfer", "refund", "paid_for_other", "reimbursable"] as const;
-export const SOURCES = ["manual", "sms", "notification"] as const;
+export const SOURCES = ["manual", "sms", "notification", "share"] as const;
 
 /** Bank accounts and cards seen in SMS (PRD B3, B7): used to show where money moved and to spot self-transfers. */
 export const account = sqliteTable(
@@ -154,6 +154,7 @@ export const payment = sqliteTable(
     autoRuleId: integer("auto_rule_id"),
     rawPayee: text("raw_payee"),
     rawUpiId: text("raw_upi_id"),
+    discountPaise: integer("discount_paise").notNull().default(0),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
@@ -162,6 +163,7 @@ export const payment = sqliteTable(
     index("payment_occurred_at_idx").on(t.occurredAt),
     index("payment_shop_idx").on(t.shopId),
     index("payment_upi_ref_idx").on(t.upiRef),
+    index("payment_status_dir_kind_idx").on(t.status, t.direction, t.kind, t.occurredAt),
   ],
 );
 

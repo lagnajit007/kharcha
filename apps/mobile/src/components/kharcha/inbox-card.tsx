@@ -2,7 +2,7 @@ import { View } from "react-native";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import type { PaymentRow } from "@/db/repo";
 import { itemEmoji } from "@/lib/starter";
-import { Text } from "@/components/ui/primitives";
+import { Button, Text } from "@/components/ui/primitives";
 import { TransactionRow } from "./transaction-row";
 
 export type QuickTag = { itemId: number; name: string; category: string | null } | null;
@@ -18,6 +18,7 @@ export function InboxCard({
   onOpen,
   onAccept,
   onSkip,
+  onReviewAll,
 }: {
   total: number;
   rows: PaymentRow[];
@@ -25,13 +26,21 @@ export function InboxCard({
   onOpen: (p: PaymentRow) => void;
   onAccept: (p: PaymentRow, tag: NonNullable<QuickTag>) => void;
   onSkip?: (p: PaymentRow) => void;
+  onReviewAll?: () => void;
 }) {
   if (!total) return null;
   return (
-    <View className="gap-2 rounded-card bg-haldi-soft p-4">
-      <Text variant="heading">
-        {total} {total === 1 ? "payment" : "payments"} to tag
-      </Text>
+    <View className="gap-2.5 rounded-card bg-haldi-soft p-4">
+      <View className="flex-row items-center justify-between gap-2">
+        <Text variant="card-title" className="flex-1">
+          {total} {total === 1 ? "payment" : "payments"} to tag
+        </Text>
+        {onReviewAll && (
+          <Button variant="tertiary" size="md" onPress={onReviewAll}>
+            Review all
+          </Button>
+        )}
+      </View>
       <Text variant="caption">
         {onSkip
           ? "Swipe right to tag, left to skip, or tap to choose."
@@ -55,7 +64,7 @@ export function InboxCard({
             renderLeftActions={
               top
                 ? () => (
-                    <View className="my-1 justify-center rounded-input bg-lime px-4">
+                    <View className="my-0.5 justify-center rounded-tile bg-lime px-4">
                       <Text variant="label" className="text-on-lime">
                         {`${itemEmoji(top.name, top.category)} ${top.name}`}
                       </Text>
@@ -66,7 +75,7 @@ export function InboxCard({
             renderRightActions={
               onSkip
                 ? () => (
-                    <View className="my-1 justify-center rounded-input bg-surface-muted px-4">
+                    <View className="my-0.5 justify-center rounded-tile bg-surface-muted px-4">
                       <Text variant="label" className="text-text-muted">
                         Skip
                       </Text>
@@ -75,7 +84,7 @@ export function InboxCard({
                 : undefined
             }
           >
-            <View className="rounded-input bg-surface">
+            <View className="rounded-tile border border-border/50 bg-surface">
               <TransactionRow payment={p} onPress={onOpen} />
             </View>
           </ReanimatedSwipeable>

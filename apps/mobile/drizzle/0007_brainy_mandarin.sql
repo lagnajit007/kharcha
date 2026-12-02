@@ -1,0 +1,1 @@
+CREATE INDEX `payment_status_dir_kind_idx` ON `payment` (`status`,`direction`,`kind`,`occurred_at`);

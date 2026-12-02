@@ -40,7 +40,7 @@ export default function Welcome() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-canvas px-6">
+    <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-canvas px-5">
       <View className="flex-row gap-2 pt-4" accessibilityLabel={`Step ${step + 1} of ${STEPS.length}`}>
         {STEPS.map((_, i) => (
           <View key={i} className={cn("h-1 flex-1 rounded-full", i <= step ? "bg-lime" : "bg-surface-muted")} />

@@ -1,0 +1,1 @@
+ALTER TABLE `payment` ADD `discount_paise` integer DEFAULT 0 NOT NULL;

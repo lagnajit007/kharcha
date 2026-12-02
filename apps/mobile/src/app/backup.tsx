@@ -93,7 +93,7 @@ export default function BackupScreen() {
 
   return (
     <Screen title="Backup & restore" showSettings={false}>
-      <ScrollView contentContainerClassName="gap-3 px-4 pb-10">
+      <ScrollView contentContainerClassName="gap-3 px-5 pb-10">
         {!available && (
           <Section title="Android build needed">
             <Text variant="caption">

@@ -37,7 +37,7 @@ module.exports = {
           other: "#9A9A6A",
         },
       },
-      borderRadius: { card: "20px", sheet: "28px", input: "14px", tile: "12px" },
+      borderRadius: { card: "20px", sheet: "28px", control: "16px", input: "14px", tile: "12px" },
       fontFamily: {
         // Inter files per weight (Android can't synthesise weights from one file).
         sans: ["Inter_500Medium"],
@@ -50,6 +50,7 @@ module.exports = {
         hero: ["44px", { lineHeight: "46px", letterSpacing: "-1.5px" }],
         title: ["28px", { lineHeight: "32px", letterSpacing: "-0.8px" }],
         heading: ["20px", { lineHeight: "26px" }],
+        "card-title": ["17px", { lineHeight: "23px" }],
         body: ["16px", { lineHeight: "22px" }],
         label: ["14px", { lineHeight: "18px" }],
         caption: ["12px", { lineHeight: "16px" }],

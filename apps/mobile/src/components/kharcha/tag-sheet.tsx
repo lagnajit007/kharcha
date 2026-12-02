@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
-import { BottomSheetTextInput, BottomSheetView } from "@gorhom/bottom-sheet";
+import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { useDb, useQuery } from "@/db/provider";
@@ -30,7 +30,6 @@ import { Money } from "@/components/ui/money";
 import { Button, Chip, Text, cn, inputClass } from "@/components/ui/primitives";
 import { MerchantAvatar } from "./merchant-avatar";
 import { OwedForm } from "./owed-form";
-import { ReceiptEdge } from "./receipt-edge";
 
 const GROUP_SIZE = 6;
 
@@ -96,70 +95,71 @@ export function TagSheet({
   }
 
   return (
-    <BottomSheetView style={{ paddingBottom: insets.bottom + 12 }}>
-      <View className="gap-5 bg-surface px-5 pb-6 pt-2">
-        <View className="flex-row items-center gap-3">
-          <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={40} />
-          <View className="flex-1 gap-0.5">
-            <Text variant="caption" numberOfLines={1}>
-              {p.shopName ?? "Payment"} · {dayLabel(istDayKey(p.occurredAt), now)}, {formatTime(p.occurredAt)}
-            </Text>
-            <Money paise={p.amountPaise} size="hero" />
-          </View>
+    <BottomSheetScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 12 }}
+      contentContainerClassName="gap-5 bg-surface px-5 pb-6 pt-2"
+    >
+      <View className="flex-row items-center gap-3">
+        <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={40} />
+        <View className="flex-1 gap-0.5">
+          <Text variant="caption" numberOfLines={1}>
+            {p.shopName ?? "Payment"} · {dayLabel(istDayKey(p.occurredAt), now)}, {formatTime(p.occurredAt)}
+          </Text>
+          <Money paise={p.amountPaise} size="hero" />
         </View>
-
-        {mode === "main" && (
-          <>
-            <Text variant="heading">What was it?</Text>
-            <View className="flex-row flex-wrap gap-2">
-              {suggestions.map((s) => (
-                <Chip
-                  key={s.itemId}
-                  label={s.name}
-                  emoji={itemEmoji(s.name, s.category)}
-                  suggested
-                  selected={s.preselect}
-                  accessibilityHint="Double-tap to tag"
-                  onPress={() => tag([{ id: s.itemId, name: s.name }])}
-                />
-              ))}
-              <Chip label="More" emoji="⋯" onPress={() => setMode("more")} accessibilityHint="Shows every item" />
-            </View>
-            <Button variant="secondary" size="md" onPress={onDetails}>
-              Split or add details
-            </Button>
-            <View className="flex-row items-center justify-between gap-2">
-              <Button variant="tertiary" size="md" onPress={() => setMode("owed")}>
-                Paid for someone else
-              </Button>
-              <Button variant="tertiary" size="md" onPress={skip}>
-                Skip
-              </Button>
-            </View>
-          </>
-        )}
-
-        {mode === "more" && (
-          <ScrollView className="max-h-96" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <MoreList onPick={(item) => tag([item])} onBack={() => setMode("main")} />
-          </ScrollView>
-        )}
-
-        {mode === "owed" && (
-          <OwedForm
-            amountPaise={p.amountPaise}
-            onCancel={() => setMode("main")}
-            onSave={(opts) => {
-              mutate((db) => markPaidForOther(db, paymentId, opts));
-              dismissTagPrompt(paymentId);
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              onTagged(opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you");
-            }}
-          />
-        )}
       </View>
-      <ReceiptEdge />
-    </BottomSheetView>
+
+      {mode === "main" && (
+        <>
+          <Text variant="heading">What was this payment for?</Text>
+          <View className="flex-row flex-wrap gap-2">
+            {suggestions.map((s) => (
+              <Chip
+                key={s.itemId}
+                label={s.name}
+                emoji={itemEmoji(s.name, s.category)}
+                suggested
+                selected={s.preselect}
+                accessibilityHint="Double-tap to tag"
+                onPress={() => tag([{ id: s.itemId, name: s.name }])}
+              />
+            ))}
+            <Chip label="More" emoji="⋯" onPress={() => setMode("more")} accessibilityHint="Shows every item" />
+          </View>
+          <Button variant="secondary" size="md" onPress={onDetails}>
+            Split or add details
+          </Button>
+          <View className="flex-row items-center justify-between gap-2">
+            <Button variant="tertiary" size="md" onPress={() => setMode("owed")}>
+              Paid for someone else
+            </Button>
+            <Button variant="tertiary" size="md" onPress={skip}>
+              Skip
+            </Button>
+          </View>
+        </>
+      )}
+
+      {mode === "more" && (
+        <ScrollView className="max-h-96" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <MoreList onPick={(item) => tag([item])} onBack={() => setMode("main")} />
+        </ScrollView>
+      )}
+
+      {mode === "owed" && (
+        <OwedForm
+          amountPaise={p.amountPaise}
+          onCancel={() => setMode("main")}
+          onSave={(opts) => {
+            mutate((db) => markPaidForOther(db, paymentId, opts));
+            dismissTagPrompt(paymentId);
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+            onTagged(opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you");
+          }}
+        />
+      )}
+    </BottomSheetScrollView>
   );
 }
 

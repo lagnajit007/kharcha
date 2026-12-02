@@ -23,45 +23,63 @@ export function upiAppFromPackage(packageName: string): UpiApp | null {
   return UPI_PACKAGE_MAP[packageName.trim()] ?? null;
 }
 
-const NOTIF_IGNORE: ["failed" | "pending" | "otp" | "mandate" | "request" | "promo", RegExp][] = [
-  ["failed", /\b(failed|declined|unsuccessful|could not|rejected|timed out)\b/i],
-  ["pending", /\b(pending|processing|awaiting|initiated)\b/i],
-  ["otp", /\b(otp|one[- ]time password|verification code|pin)\b/i],
-  ["mandate", /\b(mandate|autopay set|autopay created|autopay paused)\b/i],
-  ["request", /\b(requested money|has requested|collect request|pay request|requesting ₹|approve payment)\b/i],
+const HARD_IGNORE: ["failed" | "pending" | "otp" | "mandate" | "request", RegExp][] = [
+  ["failed", /\b(failed|declined|unsuccessful|could not|couldn't|rejected|timed out|cancelled|canceled)\b/i],
+  ["pending", /\b(pending|processing|awaiting|in progress)\b|\bpayment initiated\b/i],
   [
-    "promo",
-    /\b(scratch card|you won|won ₹|cashback offer|earn upto|up to ₹|credit score|loan|offer|reward|win ₹|unlock now|flat ₹\d+ off)\b/i,
+    "otp",
+    /\b(otp|one[- ]time password|verification code)\b|\b(?:enter|set|reset|wrong|incorrect|change)\b.{0,20}\bupi pin\b/i,
+  ],
+  ["mandate", /\b(autopay set|autopay created|autopay paused|mandate created|mandate registered|mandate revoked)\b/i],
+  [
+    "request",
+    /\b(requested money|has requested|collect request|pay request|requesting (?:₹|rs\.?|re\.?|inr)|approve payment|wants you to pay|approve to pay)\b/i,
   ],
 ];
 
-const DEBIT_RE = /\b(paid|sent|debited|payment of|you paid|spent|transferred|bill payment)\b/i;
+const COMPLETED_TXN_PHRASE =
+  /\b(you paid|paid\s+(?:₹|rs\.?|re\.?|inr|to\b)|(?:₹|rs\.?|re\.?|inr)\s*[\d,.]+\s+(?:paid|sent|debited|credited|received)|sent\s+(?:₹|rs\.?|re\.?|inr)|debited|credited\s+to|received\s+(?:₹|rs\.?|re\.?|inr)|got paid|bill payment)\b/i;
+
+const PROMO_RE =
+  /\b(scratch card|you won|won ₹|cashback offer|earn up ?to|up to ₹|credit score|loan|offer|reward|win ₹|unlock now|flat ₹\d+ off|cashback)\b/i;
+
+const DEBIT_RE = /\b(paid|sent|debited|payment of|you paid|spent|transferred|bill payment|payment to|paid to)\b/i;
 const CREDIT_RE = /\b(received|credited|got paid|refund|refunded|cashback received)\b/i;
+
+const GENERIC_TITLE_RE =
+  /\b(gpay|google pay|phonepe|paytm|navi|bhim|amazon pay|amazon|cred|payment|upi|transaction)\b/i;
 
 function extractPayee(title: string, text: string): string | null {
   for (const part of [title, text, `${title} ${text}`]) {
     const line = part.replace(/\s+/g, " ").trim();
     if (!line) continue;
+
     const toMatch = line.match(
-      /\b(?:paid|sent|transferred|payment of)\s+(?:₹|Rs\.?|INR)?\s*[\d,.]+\s+(?:to|at|towards)\s+(.+?)(?:\s+(?:via|using|from|successful|completed|credited|debited|on|ref|utr|upi)\b|[.!|]|$)/i,
+      /\b(?:paid|sent|transferred|payment of|payment|you paid)\s+(?:(?:₹|Rs\.?|Re\.?|INR)\s*[\d,.]+\s+)?(?:to|at|towards)\s+(.+?)(?:\s+(?:of|via|using|from|successful|completed|credited|debited|on|ref|utr|rrn|upi)\b|[.!|•]|$)/i,
     );
     if (toMatch?.[1]) return clean(toMatch[1]);
 
+    const amtToMatch = line.match(
+      /(?:₹|Rs\.?|Re\.?|INR)\s*[\d,.]+\s+(?:paid|sent|transferred)\s+(?:to|at|towards)\s+(.+?)(?:\s+(?:via|using|from|successful|completed|on|ref|utr|rrn|upi)\b|[.!|•]|$)/i,
+    );
+    if (amtToMatch?.[1]) return clean(amtToMatch[1]);
+
+    const youPaidDirect = line.match(
+      /\byou paid\s+([A-Za-z][A-Za-z0-9 &'.-]{1,40}?)\s+(?:₹|Rs\.?|Re\.?|INR)\s*[\d,.]+/i,
+    );
+    if (youPaidDirect?.[1]) return clean(youPaidDirect[1]);
+
     const fromMatch = line.match(
-      /\b(?:received|credited|got paid)\s+(?:₹|Rs\.?|INR)?\s*[\d,.]+\s+(?:from|by)\s+(.+?)(?:\s+(?:via|using|into|in|credited|debited|on|ref|utr|upi)\b|[.!|]|$)/i,
+      /\b(?:received|credited|got paid)\s+(?:(?:₹|Rs\.?|Re\.?|INR)\s*[\d,.]+\s+)?(?:from|by)\s+(.+?)(?:\s+(?:via|using|into|in|credited|debited|on|ref|utr|rrn|upi)\b|[.!|•]|$)/i,
     );
     if (fromMatch?.[1]) return clean(fromMatch[1]);
   }
 
-  const leadTo = text.match(/^(?:to|from)\s+(.+?)(?:\s+(?:via|on|ref)\b|[.!|]|$)/i);
+  const leadTo = text.match(/^(?:to|from)\s+(.+?)(?:\s+(?:via|on|ref|utr)\b|[.!|•]|$)/i);
   if (leadTo?.[1]) return clean(leadTo[1]);
 
-  // GPay often uses notification title = payee name, text = "Paid ₹20" or "You paid ₹20"
-  if (
-    title.trim() &&
-    findAmount(title) === null &&
-    !/\b(gpay|google pay|phonepe|paytm|navi|bhim|amazon|cred|payment|upi)\b/i.test(title)
-  ) {
+  // GPay frequently sets notification title = payee/merchant name and text = "Paid ₹20" / "You paid ₹1"
+  if (title.trim() && findAmount(title) === null && !GENERIC_TITLE_RE.test(title)) {
     return clean(title);
   }
   const combined = `${title} ${text}`.replace(/\s+/g, " ").trim();
@@ -70,8 +88,10 @@ function extractPayee(title: string, text: string): string | null {
 }
 
 /**
- * Pure parser for UPI app notifications (PRD B4). Supports GPay, PhonePe, Paytm, Navi, BHIM,
- * Amazon Pay, and CRED; ignores promos, requests, pending, and failed alerts.
+ * Pure parser for UPI app notifications (PRD B4).
+ * Supports GPay, PhonePe, Paytm, Navi, BHIM, Amazon Pay, and CRED.
+ * Rejects failed/pending/request/OTP/mandate alerts cleanly, evaluates completed payment signals
+ * before promotional tail words ("Check reward"), and parses ₹1 / Re 1 formats accurately.
  */
 export function parseNotification(input: NotificationInput): ParseResult {
   const upiApp = upiAppFromPackage(input.packageName);
@@ -82,11 +102,16 @@ export function parseNotification(input: NotificationInput): ParseResult {
   const combined = [title, text].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
   if (!combined) return { type: "ignore", reason: "info" };
 
-  for (const [reason, re] of NOTIF_IGNORE) {
+  for (const [reason, re] of HARD_IGNORE) {
     if (re.test(combined)) return { type: "ignore", reason };
   }
 
   const amountPaise = findAmount(combined);
+  const hasPromoLure = PROMO_RE.test(combined);
+  if (hasPromoLure && (!COMPLETED_TXN_PHRASE.test(combined) || amountPaise === null)) {
+    return { type: "ignore", reason: "promo" };
+  }
+
   const isDebit = DEBIT_RE.test(combined);
   const isCredit = CREDIT_RE.test(combined);
 

@@ -13,9 +13,9 @@ export function toPaise(text: string | undefined): number | null {
   return paise > 0 ? paise : null;
 }
 
-/** First amount with a currency marker: Rs.250, Rs 250.00, INR 1,250, ₹99, रु.50. */
+/** First amount with a currency marker: Rs.250, Re 1, Rs 250.00, INR 1,250, ₹99, रु.50, रुपये 50. */
 export function findAmount(body: string): number | null {
-  const m = body.match(/(?:Rs\.?|INR|₹|रु\.?)\s?([\d,]+(?:\.\d{1,2})?)/i);
+  const m = body.match(/(?:(?:\b(?:Rs\.?|Re\.?|INR))|₹|रु\.?|रुपये)\s*([\d,]+(?:\.\d{1,2})?)/i);
   return toPaise(m?.[1]);
 }
 

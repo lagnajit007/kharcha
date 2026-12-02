@@ -7,9 +7,9 @@
 import type { UpiApp } from "@/lib/starter";
 import { UPI_ID, bankFromSender, clean, findAmount, findStatedDate, last4, occurredAt, toPaise } from "./util";
 
-export const PARSER_VERSION = 2;
+export const PARSER_VERSION = 3;
 
-export type SmsInput = { sender: string; body: string; receivedAt: number };
+export type SmsInput = { id?: number; sender: string; body: string; receivedAt: number };
 
 export type ParsedTxn = {
   type: "txn";
@@ -367,7 +367,7 @@ const looksFinancial = (b: string) =>
  * payments the bank SMS already reports, so they never become payments or "unrecognised".
  */
 export const isMoneySender = (sender: string) =>
-  /(SBI|HDFC|ICICI|AXIS|KOTAK|BNK|BANK|UPI|IDFC|INDUS|YES|CANB|PNB|BOB|UNION|FED|RBL|AUBANK|IOB|UCO|BOI|IDBI|CITI|AMEX|SCB|HSBC|DBS|PAYTM|PHONPE|GPAY|CRED|NAVI|AMZPAY|JUPITER|FIBANK|SLICE)/i.test(
+  /(SBI|HDFC|ICICI|AXIS|KOTAK|BNK|BANK|UPI|IDFC|INDUS|YES|CANB|PNB|BOB|UNION|FED|RBL|AUBANK|IOB|UCO|BOI|IDBI|CITI|AMEX|SCB|HSBC|DBS|PAYTM|PHONPE|GPAY|CRED|NAVI|AMZPAY|JUPITER|FIBANK|SLICE|MAHABK|CENTBK|UJJIVN|EQUITS|SURYOD|KARURV|TMB|JSFB|IPPB|AIRBNK|JIOPAY|FAMPAY|FINO|BANDHAN)/i.test(
     sender,
   );
 

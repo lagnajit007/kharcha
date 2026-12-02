@@ -110,7 +110,12 @@ export function restoreBackupSnapshot(
       for (const a of t.merchantAliases) tx.insert(merchantAlias).values(a).onConflictDoNothing().run();
       for (const ac of t.accounts) tx.insert(account).values(ac).onConflictDoNothing().run();
       for (const p of t.payments) {
-        tx.insert(payment).values(p).run();
+        tx.insert(payment)
+          .values({
+            ...p,
+            discountPaise: p.discountPaise ?? 0,
+          })
+          .run();
         insertedPayments++;
       }
       for (const l of t.itemLines) tx.insert(itemLine).values(l).run();
@@ -278,6 +283,7 @@ export function restoreBackupSnapshot(
           autoRuleId: null,
           rawPayee: p.rawPayee,
           rawUpiId: p.rawUpiId,
+          discountPaise: p.discountPaise ?? 0,
           createdAt: p.createdAt,
           updatedAt: p.updatedAt,
         })

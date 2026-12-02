@@ -1,15 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Pressable, View } from "react-native";
-import { router } from "expo-router";
+import { Alert, Dimensions, Pressable, View } from "react-native";
+import { router, useSegments } from "expo-router";
 import {
   BottomSheetBackdrop,
   BottomSheetModal,
-  BottomSheetView,
+  BottomSheetScrollView,
   type BottomSheetBackgroundProps,
 } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
 import { Pencil } from "@/components/ui/icons";
+import { MOTION, useMotionDuration } from "@/components/ui/motion";
 import { useDb, useQuery } from "@/db/provider";
 import {
   confirmTransferPair,
@@ -29,17 +30,17 @@ import { Money } from "@/components/ui/money";
 import { Button, Card, Text } from "@/components/ui/primitives";
 import { MerchantAvatar } from "@/components/kharcha/merchant-avatar";
 import { OwedForm } from "@/components/kharcha/owed-form";
-import { ReceiptEdge } from "@/components/kharcha/receipt-edge";
 import { TagSheet, type TagActionOffer } from "@/components/kharcha/tag-sheet";
 import { PaymentForm } from "./payment-sheet";
 import { useNow } from "@/hooks/use-now";
 
 type Ctx = {
   openAdd: (prefill?: { amountPaise?: number | null }) => void;
-  /** Untagged spends open "What was it?"; everything else opens the detail sheet. */
+  /** Untagged spends open "What was this payment for?"; everything else opens the detail sheet. */
   openDetail: (p: PaymentRow) => void;
   openTag: (p: PaymentRow) => void;
   openTagById: (id: number) => void;
+  sheetOpen: boolean;
   /** Snackbar with optional Undo (UX-PRINCIPLES §6) and optional quick action (e.g. Auto-tag). */
   notify: (message: string, undo?: () => void, action?: TagActionOffer) => void;
 };
@@ -48,6 +49,7 @@ const PaymentsUiContext = createContext<Ctx>({
   openDetail: () => {},
   openTag: () => {},
   openTagById: () => {},
+  sheetOpen: false,
   notify: () => {},
 });
 
@@ -60,19 +62,17 @@ const backdrop = (props: React.ComponentProps<typeof BottomSheetBackdrop>) => (
   <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} />
 );
 
-/** Sheets follow DESIGN.md §4: surface, 28 px top corners, soft shadow only on sheets. */
+/** Sheets follow DESIGN.md §4 & Redesign §10: clean white surface, 28 dp top corners, Android drag handle. */
 const surfaceBackground = ({ style }: BottomSheetBackgroundProps) => (
   <View style={style} className="rounded-t-sheet bg-surface" />
 );
-/** Receipt sheets draw their own surface so the torn edge can show the backdrop between its teeth. */
-const clearBackground = ({ style }: BottomSheetBackgroundProps) => <View style={style} />;
 const handle = () => (
   <View className="items-center rounded-t-sheet bg-surface py-3">
     <View className="h-1 w-10 rounded-full bg-border" />
   </View>
 );
-const formChrome = { backdropComponent: backdrop, backgroundComponent: surfaceBackground, handleComponent: handle };
-const receiptChrome = { backdropComponent: backdrop, backgroundComponent: clearBackground, handleComponent: handle };
+const sheetChrome = { backdropComponent: backdrop, backgroundComponent: surfaceBackground, handleComponent: handle };
+const MAX_SHEET_HEIGHT = Math.round(Dimensions.get("window").height * 0.88);
 
 const isUntaggedSpend = (p: PaymentRow) => p.status === "untagged" && p.direction === "debit" && p.kind === "spend";
 
@@ -80,6 +80,10 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
   const formRef = useRef<BottomSheetModal>(null);
   const detailRef = useRef<BottomSheetModal>(null);
   const tagRef = useRef<BottomSheetModal>(null);
+  const insets = useSafeAreaInsets();
+  const segments = useSegments();
+  const toastMs = useMotionDuration(MOTION.dismissMs);
+  const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<PaymentRow | null>(null);
   const [prefill, setPrefill] = useState<number | null>(null);
   const [formKey, setFormKey] = useState(0);
@@ -91,6 +95,9 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
     action?: TagActionOffer;
     key: number;
   } | null>(null);
+  const sheetOpen = formOpen || detailId !== null || tagId !== null;
+  const inTabs = segments[0] === "(tabs)";
+  const toastBottom = inTabs ? Math.max(insets.bottom, 6) + 80 : Math.max(insets.bottom, 12) + 12;
 
   useEffect(() => {
     if (!toast) return;
@@ -136,14 +143,15 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <PaymentsUiContext.Provider value={{ openAdd, openDetail, openTag, openTagById, notify }}>
+    <PaymentsUiContext.Provider value={{ openAdd, openDetail, openTag, openTagById, sheetOpen, notify }}>
       {children}
 
       <BottomSheetModal
         ref={formRef}
         snapPoints={["92%"]}
         enableDynamicSizing={false}
-        {...formChrome}
+        {...sheetChrome}
+        onChange={(idx) => setFormOpen(idx >= 0)}
         keyboardBehavior="interactive"
         android_keyboardInputMode="adjustResize"
       >
@@ -164,7 +172,9 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
 
       <BottomSheetModal
         ref={tagRef}
-        {...receiptChrome}
+        enableDynamicSizing
+        maxDynamicContentSize={MAX_SHEET_HEIGHT}
+        {...sheetChrome}
         keyboardBehavior="interactive"
         android_keyboardInputMode="adjustResize"
         onDismiss={() => setTagId(null)}
@@ -179,32 +189,37 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
         />
       </BottomSheetModal>
 
-      <BottomSheetModal ref={detailRef} {...receiptChrome} onDismiss={() => setDetailId(null)}>
-        <BottomSheetView>
-          {detailId !== null && (
-            <PaymentDetail
-              id={detailId}
-              onEdit={startEdit}
-              onNotify={(message, undo) => {
-                detailRef.current?.dismiss();
-                notify(message, undo);
-              }}
-              onDeleted={(message) => {
-                detailRef.current?.dismiss();
-                notify(message);
-              }}
-            />
-          )}
-        </BottomSheetView>
+      <BottomSheetModal
+        ref={detailRef}
+        enableDynamicSizing
+        maxDynamicContentSize={MAX_SHEET_HEIGHT}
+        {...sheetChrome}
+        onDismiss={() => setDetailId(null)}
+      >
+        {detailId !== null && (
+          <PaymentDetail
+            id={detailId}
+            onEdit={startEdit}
+            onNotify={(message, undo) => {
+              detailRef.current?.dismiss();
+              notify(message, undo);
+            }}
+            onDeleted={(message) => {
+              detailRef.current?.dismiss();
+              notify(message);
+            }}
+          />
+        )}
       </BottomSheetModal>
 
       {toast && (
         <Animated.View
           key={toast.key}
-          entering={FadeInDown}
-          exiting={FadeOutDown}
+          entering={toastMs > 0 ? FadeInDown.duration(toastMs) : undefined}
+          exiting={toastMs > 0 ? FadeOutDown.duration(toastMs) : undefined}
           accessibilityLiveRegion="polite"
-          className="absolute bottom-48 left-5 right-5 min-h-12 flex-row items-center gap-3 rounded-input bg-hero px-4 py-3"
+          style={{ bottom: toastBottom }}
+          className="absolute left-5 right-5 min-h-12 flex-row items-center gap-3 rounded-input bg-hero px-4 py-3"
         >
           <Text className="flex-1 text-on-hero">{toast.message}</Text>
           {toast.action && (
@@ -300,26 +315,35 @@ function PaymentDetail({
     );
 
   return (
-    <View style={{ paddingBottom: insets.bottom + 12 }}>
-      <View className="gap-5 bg-surface px-5 pb-6">
-        <View className="flex-row items-center gap-3">
-          <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={44} />
-          <View className="flex-1 gap-0.5">
-            <Text variant="caption" numberOfLines={2}>
-              {p.shopName ?? "Payment"} · {dayLabel(istDayKey(p.occurredAt), now)}, {formatTime(p.occurredAt)} ·{" "}
-              {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
-              {p.source === "sms" ? " · from bank SMS" : ""}
+    <BottomSheetScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 12 }}
+      contentContainerClassName="gap-5 bg-surface px-5 pb-6"
+    >
+      <View className="flex-row items-center gap-3">
+        <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={44} />
+        <View className="flex-1 gap-0.5">
+          <Text variant="caption" numberOfLines={2}>
+            {p.shopName ?? "Payment"} · {dayLabel(istDayKey(p.occurredAt), now)}, {formatTime(p.occurredAt)} ·{" "}
+            {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
+            {p.source === "sms"
+              ? " · from bank SMS"
+              : p.source === "notification"
+                ? " · from UPI alert"
+                : p.source === "share"
+                  ? " · from receipt"
+                  : ""}
+          </Text>
+          {p.merchant && (
+            <Text variant="caption" numberOfLines={1}>
+              {p.merchant.logoUri || p.merchant.bundledKey
+                ? [p.merchant.domain, "Logo found"].filter(Boolean).join(" · ")
+                : "Local merchant · No logo"}
             </Text>
-            {p.merchant && (
-              <Text variant="caption" numberOfLines={1}>
-                {p.merchant.logoUri || p.merchant.bundledKey
-                  ? [p.merchant.domain, "Logo found"].filter(Boolean).join(" · ")
-                  : "Local merchant · No logo"}
-              </Text>
-            )}
-            <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
-          </View>
+          )}
+          <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
         </View>
+      </View>
 
         {p.transferPeerId && p.kind === "spend" && (
           <Card className="gap-3">
@@ -487,8 +511,6 @@ function PaymentDetail({
             </View>
           </>
         )}
-      </View>
-      <ReceiptEdge />
-    </View>
+    </BottomSheetScrollView>
   );
 }

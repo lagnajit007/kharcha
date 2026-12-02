@@ -1,10 +1,10 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { FlashList } from "@shopify/flash-list";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { useQuery } from "@/db/provider";
-import { listCategories, listItems, listPayments, listShops, type PaymentRow as Row } from "@/db/repo";
+import { countPayments, listCategories, listItems, listPayments, listShops, type PaymentRow as Row } from "@/db/repo";
 import { formatINR } from "@/lib/money";
 import { DATE_PRESETS, groupByDay } from "@/lib/days";
 import { UPI_APPS } from "@/lib/starter";
@@ -20,7 +20,7 @@ import { useNow } from "@/hooks/use-now";
 import { TransactionRow } from "@/components/kharcha/transaction-row";
 import { Button, Chip, Empty, SearchField, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
-import { Calendar, ReceiptText, Search, SlidersHorizontal } from "@/components/ui/icons";
+import { Calendar, ChevronDown, ReceiptText, Search, SlidersHorizontal } from "@/components/ui/icons";
 
 type ListEntry =
   { type: "day"; key: string; label: string; total: number } | { type: "payment"; key: string; payment: Row };
@@ -37,21 +37,34 @@ const STATUS_TABS = [
  */
 export default function Payments() {
   const { openAdd, openDetail } = usePaymentsUi();
-  const params = useLocalSearchParams<{ categoryId?: string; shopId?: string; upiApp?: string; itemId?: string }>();
+  const params = useLocalSearchParams<{
+    categoryId?: string;
+    shopId?: string;
+    upiApp?: string;
+    itemId?: string;
+    status?: string;
+  }>();
   const filterSheetRef = useRef<BottomSheetModal>(null);
+  const listRef = useRef<ComponentRef<typeof FlashList<ListEntry>>>(null);
   const [query, setQuery] = useState("");
   const [staged, setStaged] = useState<StagedFilters>(EMPTY_STAGED_FILTERS);
   const deferredQuery = useDeferredValue(query);
+  const filterSig = useMemo(() => JSON.stringify({ q: deferredQuery, s: staged }), [deferredQuery, staged]);
+  const [paging, setPaging] = useState({ sig: filterSig, limit: 150 });
+  const limit = paging.sig === filterSig ? paging.limit : 150;
   const now = useNow();
+  const filterNow = staged.datePreset === "all" ? 0 : now;
 
   useEffect(() => {
-    if (!params.categoryId && !params.shopId && !params.upiApp && !params.itemId) return;
+    if (!params.categoryId && !params.shopId && !params.upiApp && !params.itemId && !params.status) return;
     const catId = params.categoryId ? Number(params.categoryId) : undefined;
     const sId = params.shopId ? Number(params.shopId) : undefined;
     const iId = params.itemId ? Number(params.itemId) : undefined;
+    const nextStatus = params.status === "untagged" || params.status === "tagged" ? params.status : undefined;
     const t = setTimeout(() => {
       setStaged({
         ...EMPTY_STAGED_FILTERS,
+        status: nextStatus,
         categoryIds: catId && Number.isInteger(catId) ? [catId] : [],
         shopId: sId && Number.isInteger(sId) ? sId : undefined,
         itemId: iId && Number.isInteger(iId) ? iId : undefined,
@@ -59,10 +72,11 @@ export default function Payments() {
       });
     }, 0);
     return () => clearTimeout(t);
-  }, [params.categoryId, params.shopId, params.upiApp, params.itemId]);
+  }, [params.categoryId, params.shopId, params.upiApp, params.itemId, params.status]);
 
-  const sqlFilters = useMemo(() => toPaymentFilters(staged, deferredQuery, now), [staged, deferredQuery, now]);
-  const rows = useQuery((db) => listPayments(db, sqlFilters), [sqlFilters]);
+  const sqlFilters = useMemo(() => toPaymentFilters(staged, deferredQuery, filterNow), [staged, deferredQuery, filterNow]);
+  const totalCount = useQuery((db) => countPayments(db, sqlFilters), [sqlFilters]);
+  const rows = useQuery((db) => listPayments(db, sqlFilters, limit), [sqlFilters, limit]);
   const anyPayments = useQuery((db) => listPayments(db, {}, 1).length > 0);
   const shops = useQuery(listShops);
   const categories = useQuery(listCategories);
@@ -80,7 +94,9 @@ export default function Payments() {
     return out;
   }, [rows, now]);
 
-  const dayHeaders = useMemo(() => entries.flatMap((e, i) => (e.type === "day" ? [i] : [])), [entries]);
+  useEffect(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [filterSig]);
 
   const advCount = activeAdvancedCount(staged);
   const hasAnyFilter = advCount > 0 || staged.status !== undefined || query.trim().length > 0;
@@ -164,7 +180,7 @@ export default function Payments() {
 
   if (!anyPayments) {
     return (
-      <Screen title="Payments">
+      <Screen title="Payments" bottomInset={false}>
         <Empty
           icon={<ReceiptText size={24} className="text-text-muted" />}
           title="No payments yet"
@@ -183,7 +199,7 @@ export default function Payments() {
   }
 
   return (
-    <Screen title="Payments">
+    <Screen title="Payments" bottomInset={false}>
       <View className="gap-3 px-5 pb-2">
         <SearchField value={query} onChangeText={setQuery} placeholder="Search merchant, item or note" />
 
@@ -196,9 +212,12 @@ export default function Payments() {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
                 onPress={() => setStaged((s) => ({ ...s, status: t.id }))}
-                className={cn("min-h-10 flex-1 items-center justify-center rounded-full px-3", active && "bg-lime")}
+                className={cn(
+                  "min-h-10 flex-1 items-center justify-center rounded-full px-3",
+                  active && "border border-border/60 bg-surface",
+                )}
               >
-                <Text variant="label" className={active ? "text-on-lime" : "text-text-muted"} numberOfLines={1}>
+                <Text variant="label" className={active ? "text-neem" : "text-text-muted"} numberOfLines={1}>
                   {t.label}
                 </Text>
               </Pressable>
@@ -216,10 +235,11 @@ export default function Payments() {
               staged.datePreset !== "all" ? "bg-lime-soft" : "bg-surface-muted",
             )}
           >
-            <Calendar size={15} className="text-text" />
-            <Text variant="label" numberOfLines={1}>
+            <Calendar size={15} className={staged.datePreset !== "all" ? "text-neem" : "text-text-muted"} />
+            <Text variant="label" className={staged.datePreset !== "all" ? "text-neem" : "text-text"} numberOfLines={1}>
               {periodLabel}
             </Text>
+            <ChevronDown size={14} className={staged.datePreset !== "all" ? "text-neem" : "text-text-muted"} />
           </Pressable>
 
           <Pressable
@@ -228,11 +248,11 @@ export default function Payments() {
             onPress={() => filterSheetRef.current?.present()}
             className={cn(
               "min-h-11 flex-row items-center gap-1.5 rounded-full px-3.5",
-              advCount > 0 ? "bg-lime" : "bg-surface-muted",
+              advCount > 0 ? "bg-neem" : "bg-surface-muted",
             )}
           >
-            <SlidersHorizontal size={15} className={advCount > 0 ? "text-on-lime" : "text-text"} />
-            <Text variant="label" className={advCount > 0 ? "text-on-lime" : "text-text"}>
+            <SlidersHorizontal size={15} className={advCount > 0 ? "text-on-hero" : "text-text-muted"} />
+            <Text variant="label" className={advCount > 0 ? "text-on-hero" : "text-text"}>
               {advCount > 0 ? `Filters · ${advCount}` : "Filters"}
             </Text>
           </Pressable>
@@ -248,30 +268,42 @@ export default function Payments() {
         )}
 
         <Text variant="caption" testID="results-summary">
-          {rows.length} {rows.length === 1 ? "payment" : "payments"}
+          {rows.length < totalCount
+            ? `Showing ${rows.length} of ${totalCount} payments`
+            : `${totalCount} ${totalCount === 1 ? "payment" : "payments"}`}
         </Text>
       </View>
 
       {entries.length ? (
         <FlashList
+          ref={listRef}
           data={entries}
           keyExtractor={(e) => e.key}
           getItemType={(e) => e.type}
-          stickyHeaderIndices={dayHeaders}
           contentContainerClassName="pb-28"
-          renderItem={({ item: e }) =>
+          onEndReachedThreshold={0.4}
+          onEndReached={() => {
+            if (rows.length < totalCount) {
+              setPaging({ sig: filterSig, limit: limit + 150 });
+            }
+          }}
+          renderItem={({ item: e, index }) =>
             e.type === "day" ? (
               <View className="flex-row justify-between bg-canvas px-7 pb-1 pt-4">
                 <Text variant="label" className="text-text-muted">
                   {e.label}
                 </Text>
-                <Text variant="label" className="text-text-muted">
+                <Text variant="label" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
                   {formatINR(e.total)}
                 </Text>
               </View>
             ) : (
               <View className="px-5">
-                <TransactionRow payment={e.payment} onPress={openDetail} />
+                <TransactionRow
+                  payment={e.payment}
+                  onPress={openDetail}
+                  showDivider={entries[index + 1]?.type === "payment"}
+                />
               </View>
             )
           }

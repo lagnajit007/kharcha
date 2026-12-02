@@ -16,6 +16,7 @@ import { parseNotification, upiAppFromPackage, type NotificationInput } from "./
 export const MATCH_WINDOW_MS = 10 * 60_000;
 const REFUND_LOOKBACK_MS = 60 * 86_400_000;
 export const LAST_PROCESSED_KEY = "sms.lastProcessedAt";
+export const LAST_PROCESSED_ID_KEY = "sms.lastProcessedId";
 
 export type IngestStats = {
   seen: number;
@@ -32,7 +33,11 @@ export type IngestStats = {
  */
 export const isTransactionalSender = (sender: string) => {
   const s = sender.trim();
-  return !/^\+?[\d\s-]{5,}$/.test(s) && /^([A-Z]{2}-)?[A-Z0-9]{3,9}(-[A-Z])?$/i.test(s) && /[A-Z]/i.test(s);
+  return (
+    !/^\+?[\d\s-]{5,}$/.test(s) &&
+    /^([A-Z]{2}-)?[A-Z0-9-]{3,14}(-[A-Z])?$/i.test(s) &&
+    (s.match(/[A-Z]/gi)?.length ?? 0) >= 2
+  );
 };
 
 const hashOf = (m: SmsInput) => bytesToHex(sha256(utf8ToBytes(`${m.sender}\u0000${m.receivedAt}\u0000${m.body}`)));
@@ -128,16 +133,20 @@ function applyTxn(tx: Db, r: ParsedTxn, type: "sms" | "notification", now: numbe
   const accountId = upsertAccount(tx, r.bank, r.last4);
   const existing = findExisting(tx, r, type);
   if (existing) {
+    const enrichShopId = shopFor(tx, r.payee, r.upiId, now);
     tx.update(payment)
       .set({
         upiRef: sql`coalesce(${payment.upiRef}, ${r.upiRef})`,
         upiApp: sql`coalesce(${payment.upiApp}, ${r.upiApp ?? null})`,
         accountId: sql`coalesce(${payment.accountId}, ${accountId})`,
+        shopId: sql`coalesce(${payment.shopId}, ${enrichShopId})`,
+        rawPayee: sql`coalesce(${payment.rawPayee}, ${r.payee})`,
         rawUpiId: sql`coalesce(${payment.rawUpiId}, ${r.upiId})`,
         updatedAt: now,
       })
       .where(eq(payment.id, existing))
       .run();
+    refreshSearch(tx, [existing]);
     return { paymentId: existing, merged: true };
   }
 
@@ -207,9 +216,15 @@ export function ingestMessages(
   const stats: IngestStats = { seen: 0, duplicates: 0, created: 0, merged: 0, ignored: 0, unrecognised: 0 };
   db.transaction((tx) => {
     let latest = Number(getSetting(tx, LAST_PROCESSED_KEY, "0"));
+    let latestId = Number(getSetting(tx, LAST_PROCESSED_ID_KEY, "-1"));
     for (const m of messages) {
       stats.seen++;
-      latest = Math.max(latest, m.receivedAt);
+      if (m.receivedAt > latest) {
+        latest = m.receivedAt;
+        latestId = m.id ?? -1;
+      } else if (m.receivedAt === latest && (m.id ?? -1) > latestId) {
+        latestId = m.id!;
+      }
       if (type === "sms" && !isTransactionalSender(m.sender)) {
         stats.ignored++;
         continue;
@@ -250,7 +265,10 @@ export function ingestMessages(
         stats.ignored++;
       }
     }
-    if (type === "sms") setSetting(tx, LAST_PROCESSED_KEY, String(latest));
+    if (type === "sms") {
+      setSetting(tx, LAST_PROCESSED_KEY, String(latest));
+      if (latestId >= 0) setSetting(tx, LAST_PROCESSED_ID_KEY, String(latestId));
+    }
   });
   return stats;
 }

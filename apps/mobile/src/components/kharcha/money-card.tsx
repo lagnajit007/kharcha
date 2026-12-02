@@ -30,9 +30,9 @@ export function MoneyCard({
     <View
       accessible
       accessibilityLabel={`Spent in ${monthLabel}: ${formatINR(thisMonthPaise)}. ${vs}`}
-      className="gap-3 rounded-card bg-hero p-5"
+      className="gap-3.5 rounded-card bg-hero p-5"
     >
-      <Text variant="label" className="text-on-hero/70">
+      <Text variant="label" className="text-on-hero/75">
         Spent in {monthLabel}
       </Text>
       <Money paise={thisMonthPaise} size="hero" colorClass="text-on-hero" />
@@ -41,7 +41,7 @@ export function MoneyCard({
           {vs}
         </Text>
       </View>
-      <View className="h-1 overflow-hidden rounded-full bg-on-hero/15">
+      <View className="h-1.5 overflow-hidden rounded-full bg-on-hero/15">
         <View className="h-full rounded-full bg-lime" style={{ width: `${Math.round(progress * 100)}%` }} />
       </View>
     </View>

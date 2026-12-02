@@ -18,14 +18,42 @@ import {
 } from "@/capture/sms";
 import {
   notificationCaptureAvailable,
+  openAppInfoSettings,
   openNotificationSettings,
+  requestNotificationRebind,
   setNotificationsEnabled,
 } from "@/capture/notifications";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { useNow } from "@/hooks/use-now";
-import { Button, Card, Chip, Section, Text } from "@/components/ui/primitives";
+import { Button, Card, Chip, Divider, Section, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { ShieldCheck, Smartphone } from "@/components/ui/icons";
+
+function StatusPill({ label, tone }: { label: string; tone: "good" | "warn" | "bad" | "muted" }) {
+  const pillClass =
+    tone === "good"
+      ? "bg-lime-soft"
+      : tone === "warn"
+        ? "bg-haldi-soft"
+        : tone === "bad"
+          ? "bg-sindoor-soft"
+          : "bg-surface-muted";
+  const textClass =
+    tone === "good"
+      ? "text-neem"
+      : tone === "warn"
+        ? "text-haldi"
+        : tone === "bad"
+          ? "text-sindoor"
+          : "text-text-muted";
+  return (
+    <View className={cn("rounded-full px-2.5 py-1", pillClass)}>
+      <Text variant="label" className={textClass}>
+        {label}
+      </Text>
+    </View>
+  );
+}
 
 const SAMPLE = "Dear UPI user A/C X1234 debited by 20.00 on date 25Nov25 trf to TEA STALL Refno 512345678901 -SBI";
 const READ = [
@@ -83,16 +111,68 @@ export default function Capture() {
   if (!smsAvailable()) {
     return (
       <Screen title="Automatic capture" showSettings={false}>
-        <View className="px-4">
+        <View className="px-5">
           <Text>Automatic capture needs the Android app. You can keep adding payments by hand.</Text>
         </View>
       </Screen>
     );
   }
 
+  const smsGranted = hasSmsPermission();
+  const smsStatus: { label: string; tone: "good" | "warn" | "bad" | "muted" } = !capture.enabled
+    ? { label: "Off", tone: "muted" }
+    : !smsGranted
+      ? { label: "Permission missing", tone: "bad" }
+      : { label: "Active", tone: "good" };
+
+  const notifHealth = capture.notificationHealth;
+  const upiStatus: { label: string; tone: "good" | "warn" | "bad" | "muted" } = !capture.notificationsEnabled
+    ? { label: "Off", tone: "muted" }
+    : !capture.notificationAccess
+      ? { label: "Permission missing", tone: "bad" }
+      : notifHealth && !notifHealth.listenerConnected
+        ? { label: "Reconnecting", tone: "warn" }
+        : notifHealth && notifHealth.sdkInt >= 35 && notifHealth.sensitiveNotificationsState !== "allowed"
+          ? { label: "Android 15/16 limited", tone: "warn" }
+          : { label: "Active", tone: "good" };
+
   return (
     <Screen title="Automatic capture" showSettings={false}>
-      <ScrollView contentContainerClassName="gap-4 px-4 pb-10">
+      <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
+        {(capture.enabled || capture.notificationsEnabled) && (
+          <Section title="Capture status">
+            <View className="flex-row items-center justify-between gap-3">
+              <Text variant="body-strong">Bank SMS</Text>
+              <StatusPill label={smsStatus.label} tone={smsStatus.tone} />
+            </View>
+            {notificationCaptureAvailable() && (
+              <>
+                <Divider />
+                <View className="flex-row items-center justify-between gap-3">
+                  <Text variant="body-strong">UPI app alerts</Text>
+                  <StatusPill label={upiStatus.label} tone={upiStatus.tone} />
+                </View>
+              </>
+            )}
+            {capture.running ? (
+              <Text variant="caption">Checking messages… {capture.progress} read so far</Text>
+            ) : capture.last ? (
+              <Text variant="caption">
+                Last check: {capture.last.smsCreated} from SMS, {capture.last.notifCreated} from UPI alerts
+                {capture.last.merged ? `, ${capture.last.merged} matched to existing payments` : ""}
+              </Text>
+            ) : null}
+            {capture.lastError && !capture.running && (
+              <Text className="text-sindoor" accessibilityRole="alert">
+                {capture.lastError}
+              </Text>
+            )}
+            <Button variant="secondary" onPress={() => capture.runNow()} loading={capture.running}>
+              Check now
+            </Button>
+          </Section>
+        )}
+
         {!capture.enabled ? (
           <>
             <Text>
@@ -157,27 +237,14 @@ export default function Capture() {
                 />
               }
             >
-              {!hasSmsPermission() && (
+              {!smsGranted && (
                 <Text className="text-sindoor">SMS permission was removed. Allow it again to keep capturing.</Text>
               )}
-              {capture.running ? (
-                <Text>Reading messages… {capture.progress} so far</Text>
-              ) : (
-                <Text variant="caption">
-                  {lastProcessed
-                    ? `Up to date with SMS from ${dayLabel(istDayKey(lastProcessed), now)}, ${formatTime(lastProcessed)}`
-                    : "Waiting for the first import"}
-                </Text>
-              )}
-              {capture.last && !capture.running && (
-                <Text variant="caption">
-                  Last check: {capture.last.created} new {capture.last.created === 1 ? "payment" : "payments"}
-                  {capture.last.merged ? `, ${capture.last.merged} matched to ones you added` : ""}
-                </Text>
-              )}
-              <Button variant="secondary" onPress={() => capture.runNow()} loading={capture.running}>
-                Check now
-              </Button>
+              <Text variant="caption">
+                {lastProcessed
+                  ? `Up to date with SMS from ${dayLabel(istDayKey(lastProcessed), now)}, ${formatTime(lastProcessed)}`
+                  : "Waiting for the first SMS import"}
+              </Text>
             </Section>
 
             {restricted && (
@@ -218,8 +285,8 @@ export default function Capture() {
             }
           >
             <Text variant="caption">
-              Reads payment alerts from GPay, PhonePe, Paytm, Navi, BHIM, Amazon Pay and CRED to tag which UPI app you
-              used. Personal chats and OTPs are never opened.
+              Reads payment alerts from GPay, PhonePe, Paytm, Navi, BHIM, Amazon Pay and CRED to capture alerts without
+              SMS and tag which UPI app you used. Unrelated messages and OTPs are ignored; nothing leaves this phone.
             </Text>
             {capture.notificationsEnabled && !capture.notificationAccess && (
               <>
@@ -232,7 +299,56 @@ export default function Capture() {
               </>
             )}
             {capture.notificationsEnabled && capture.notificationAccess && (
-              <Text variant="caption">Active: merging UPI app alerts with your payments.</Text>
+              <View className="gap-2.5">
+                <Text variant="caption">
+                  Notification access: Enabled · Listener:{" "}
+                  {notifHealth?.listenerConnected ? "Connected" : "Waiting to bind"} · Restricted settings:{" "}
+                  {notifHealth?.restrictedSettingsState ?? "unknown"}
+                </Text>
+
+                {notifHealth && !notifHealth.listenerConnected && (
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onPress={() => {
+                      requestNotificationRebind();
+                      capture.refreshHealth();
+                    }}
+                  >
+                    Reconnect alert listener
+                  </Button>
+                )}
+
+                {notifHealth &&
+                  notifHealth.sdkInt >= 35 &&
+                  notifHealth.sensitiveNotificationsState !== "allowed" && (
+                    <Card className="gap-2 bg-haldi-soft">
+                      <Text variant="body-strong">Android 15/16 sensitive-notification limit</Text>
+                      <Text variant="caption">
+                        Android restricts sensitive notification content ({notifHealth.sensitiveNotificationsState}) for
+                        sideloaded builds even when Notification Access or Restricted Settings is enabled. Some UPI
+                        payment alerts may arrive with their details hidden by Android.
+                      </Text>
+                      <Text variant="caption">
+                        Keep Bank SMS reading on, or share a screenshot / enter by hand if a payment alert isn&apos;t
+                        delivered cleanly.
+                      </Text>
+                      <Button variant="secondary" size="md" onPress={openAppInfoSettings}>
+                        Open Android App Info
+                      </Button>
+                    </Card>
+                  )}
+
+                {notifHealth && (
+                  <Text variant="caption">
+                    {notifHealth.lastPostedAt > 0
+                      ? `Last UPI alert seen: ${dayLabel(istDayKey(notifHealth.lastPostedAt), now)}, ${formatTime(notifHealth.lastPostedAt)}`
+                      : "No UPI app alert received yet while active."}
+                    {notifHealth.redactedCount > 0 ? ` · ${notifHealth.redactedCount} hidden by Android` : ""}
+                    {notifHealth.observedFields ? ` · Fields: ${notifHealth.observedFields}` : ""}
+                  </Text>
+                )}
+              </View>
             )}
           </Section>
         )}

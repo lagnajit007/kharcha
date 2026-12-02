@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/expo-sqlite";
 import { migrate } from "drizzle-orm/expo-sqlite/migrator";
 import migrations from "../../drizzle/migrations";
 import * as schema from "./schema";
-import { getSetting, seedStarter, setSetting } from "./repo";
+import { getSetting, refreshSearch, seedStarter, setSetting } from "./repo";
 import { reconcileMerchants } from "../merchants/resolver";
 import type { Db } from "./types";
 
@@ -58,6 +58,15 @@ export async function openDatabase(opts: { existingOnly?: boolean } = {}): Promi
   if (getSetting(db, "merchants.engine.v2", "0") !== "1") {
     reconcileMerchants(db);
     setSetting(db, "merchants.engine.v2", "1");
+  }
+  if (getSetting(db, "search.fts.v2", "0") !== "1") {
+    const ids = db
+      .select({ id: schema.payment.id })
+      .from(schema.payment)
+      .all()
+      .map((r) => r.id);
+    if (ids.length) refreshSearch(db, ids);
+    setSetting(db, "search.fts.v2", "1");
   }
   return { db, sqlite };
 }

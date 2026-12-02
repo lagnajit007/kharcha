@@ -23,6 +23,7 @@ import {
   seedStarter,
 } from "@/db/repo";
 import {
+  LAST_PROCESSED_ID_KEY,
   LAST_PROCESSED_KEY,
   ingestMessages,
   ingestNotifications,
@@ -349,5 +350,72 @@ describe("Phase C capture integration (auto-tag rule & owed credit match)", () =
     ingestMessages(db, [sbiCredit("500.00", "RAHUL SHARMA", "512345670072", T0 + 1000)]);
     const incoming = payments(db).find((p) => p.direction === "credit")!;
     expect(matchingOwedForCredit(db, incoming.id).map((o) => o.id)).toEqual([billId]);
+  });
+});
+
+describe("Phase B hardening (GPay ₹1, status transitions, bidirectional dedupe, extra banks)", () => {
+  it("merges notification-first then delayed SMS cleanly without duplicates and keeps pending/failed out of spend", async () => {
+    const db = await fresh();
+    // Processing -> Failed/Pending never creates a spend record
+    const pre = ingestNotifications(db, [
+      {
+        packageName: "com.google.android.apps.nbu.paisa.user",
+        title: "Processing",
+        text: "Processing ₹1 payment to Rahul",
+        receivedAt: T0,
+      },
+      {
+        packageName: "com.google.android.apps.nbu.paisa.user",
+        title: "Payment failed",
+        text: "₹1 payment failed",
+        receivedAt: T0 + 1000,
+      },
+    ]);
+    expect(pre).toMatchObject({ created: 0, ignored: 2 });
+    expect(payments(db)).toHaveLength(0);
+    expect(monthSummary(db, T0).thisMonthPaise).toBe(0);
+
+    // Completed ₹1 GPay notification arrives first (with no account or upiRef)
+    const first = ingestNotifications(db, [
+      {
+        packageName: "com.google.android.apps.nbu.paisa.user",
+        title: "Rahul",
+        text: "Paid ₹1\nTap for reward",
+        receivedAt: T0 + 5000,
+      },
+    ]);
+    expect(first).toMatchObject({ created: 1 });
+    expect(payments(db)).toHaveLength(1);
+    expect(payments(db)[0]).toMatchObject({ source: "notification", upiApp: "gpay", amountPaise: 100 });
+
+    // Delayed bank SMS arrives 2 minutes later and enriches the same row rather than duplicating it
+    const mergedSms = ingestMessages(db, [
+      { id: 42, ...sbiDebit("1.00", "RAHUL", "512345678920", T0 + 2 * MIN) },
+    ]);
+    expect(mergedSms).toMatchObject({ created: 0, merged: 1 });
+    expect(payments(db)).toHaveLength(1);
+    expect(payments(db)[0]).toMatchObject({
+      amountPaise: 100,
+      upiApp: "gpay",
+      upiRef: "512345678920",
+    });
+    expect(payments(db)[0].accountId).not.toBeNull();
+    expect(getSetting(db, LAST_PROCESSED_ID_KEY, "-1")).toBe("42");
+  });
+
+  it("recognizes additional Indian bank headers and singular Re 1 amounts", async () => {
+    const db = await fresh();
+    expect(isTransactionalSender("JM-MAHABK-S")).toBe(true);
+    expect(isTransactionalSender("AX-SBI-UPI")).toBe(true);
+    const res = ingestMessages(db, [
+      {
+        id: 77,
+        sender: "JM-MAHABK-S",
+        receivedAt: T0,
+        body: "Your A/c XX4321 is debited by Re 1 on 02-12-26 via UPI Ref 512345678921",
+      },
+    ]);
+    expect(res).toMatchObject({ created: 1, ignored: 0, unrecognised: 0 });
+    expect(payments(db)[0]).toMatchObject({ amountPaise: 100, upiRef: "512345678921" });
   });
 });

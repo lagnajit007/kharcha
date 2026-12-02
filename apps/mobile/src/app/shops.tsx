@@ -72,7 +72,7 @@ export default function Shops() {
       <FlatList
         data={shops}
         keyExtractor={(s) => String(s.id)}
-        contentContainerClassName="px-4 pb-28"
+        contentContainerClassName="px-5 pb-28"
         ListEmptyComponent={
           <Empty
             icon={<Wallet size={24} className="text-text-muted" />}

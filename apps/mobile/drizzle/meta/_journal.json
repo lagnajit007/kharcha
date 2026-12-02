@@ -43,6 +43,20 @@
       "when": 1796220737562,
       "tag": "0005_blushing_purifiers",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796225161835,
+      "tag": "0006_fearless_argent",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796228505285,
+      "tag": "0007_brainy_mandarin",
+      "breakpoints": true
     }
   ]
 }

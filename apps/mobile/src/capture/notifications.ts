@@ -10,8 +10,28 @@ import { ingestNotifications, type IngestStats } from "./ingest";
 import { dispatchTagPrompts } from "./tag-prompts";
 import type { NotificationInput } from "./parse/notification";
 
+export type AppOpState = "allowed" | "denied" | "default" | "unknown";
+
+export type NotificationHealth = {
+  sdkInt: number;
+  listenerEnabled: boolean;
+  listenerConnected: boolean;
+  restrictedSettingsState: AppOpState;
+  sensitiveNotificationsState: AppOpState;
+  queuedCount: number;
+  lastPostedAt: number;
+  redactedCount: number;
+  lastRedactedAt: number;
+  observedFields: string;
+};
+
 type NativeNotifications = {
   hasNotificationAccess?: () => boolean;
+  getNotificationHealth?: () => NotificationHealth;
+  requestNotificationRebind?: () => void;
+  setNotificationCaptureEnabled?: (enabled: boolean) => void;
+  clearNotificationQueue?: () => void;
+  openAppInfoSettings?: () => void;
   openNotificationSettings?: () => void;
   drainNotifications?: () => Promise<NotificationInput[]>;
   addListener(event: "onNotification", listener: () => void): { remove(): void };
@@ -27,12 +47,19 @@ export const notificationCaptureAvailable = () =>
 export const hasNotificationAccess = () =>
   typeof native?.hasNotificationAccess === "function" ? native.hasNotificationAccess() : false;
 
+export const getNotificationHealth = (): NotificationHealth | null =>
+  typeof native?.getNotificationHealth === "function" ? native.getNotificationHealth() : null;
+
+export const requestNotificationRebind = () => native?.requestNotificationRebind?.();
 export const openNotificationSettings = () => native?.openNotificationSettings?.();
+export const openAppInfoSettings = () => native?.openAppInfoSettings?.();
+export const clearNotificationQueue = () => native?.clearNotificationQueue?.();
 
 export const isNotificationsEnabled = (db: Db) => getSetting(db, NOTIFICATIONS_ENABLED_KEY, "0") === "1";
 
 export function setNotificationsEnabled(db: Db, on: boolean) {
   setSetting(db, NOTIFICATIONS_ENABLED_KEY, on ? "1" : "0");
+  native?.setNotificationCaptureEnabled?.(on);
 }
 
 export const onNewNotification = (listener: () => void) =>

@@ -16,7 +16,7 @@ import { monthName } from "@/lib/days";
 import { appLabel, categoryColour, itemEmoji } from "@/lib/starter";
 import { useNow } from "@/hooks/use-now";
 import { ChartColumn, ChevronRight } from "@/components/ui/icons";
-import { Button, Chip, Empty, Section, Text, cn, inputClass } from "@/components/ui/primitives";
+import { Button, Chip, Divider, Section, Text, cn, inputClass } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
 import { Screen } from "@/components/ui/screen";
 import { GoalCard } from "@/components/kharcha/goal-card";
@@ -24,11 +24,11 @@ import { GoalCard } from "@/components/kharcha/goal-card";
 const TAGGED_NEEDED = 5;
 
 type Tab = "item" | "category" | "shop" | "app";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "item", label: "Items" },
-  { id: "category", label: "Categories" },
-  { id: "shop", label: "Shops" },
-  { id: "app", label: "Apps" },
+const TABS: { id: Tab; label: string; hint: string }[] = [
+  { id: "item", label: "Items", hint: "Specific goods & services you bought" },
+  { id: "category", label: "Categories", hint: "Broader groups across items" },
+  { id: "shop", label: "Shops", hint: "Payees and merchants you paid" },
+  { id: "app", label: "Apps", hint: "UPI apps and payment rails" },
 ];
 
 type BarRow = {
@@ -60,28 +60,6 @@ export default function Items() {
   const allCategories = useQuery(listCategories);
 
   const left = Math.max(TAGGED_NEEDED - tagged, 0);
-
-  if (left > 0 && goals.length === 0) {
-    return (
-      <Screen title="Items">
-        <Empty
-          icon={<ChartColumn size={24} className="text-text-muted" />}
-          title="Your habits, item by item"
-          body={`Tag ${left} more ${left === 1 ? "payment" : "payments"} with what you bought. Then this shows how much you spend on each item, how often, and how prices change.`}
-          action={
-            <View className="w-full gap-2">
-              <Button onPress={() => router.navigate("/payments")}>Tag payments</Button>
-            </View>
-          }
-        />
-        <View className="px-8 pb-24">
-          <Text variant="caption" className="text-center">
-            {tagged} of {TAGGED_NEEDED} tagged so far
-          </Text>
-        </View>
-      </Screen>
-    );
-  }
 
   const rows: BarRow[] =
     tab === "item"
@@ -139,8 +117,10 @@ export default function Items() {
     setLimitRupees("");
   }
 
+  const activeTab = TABS.find((t) => t.id === tab) ?? TABS[0]!;
+
   return (
-    <Screen title="Items">
+    <Screen title="Items" bottomInset={false}>
       <ScrollView contentContainerClassName="gap-3 px-5 pb-28">
         <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row gap-2">
@@ -152,27 +132,62 @@ export default function Items() {
           </Button>
         </View>
 
-        <View className="flex-row rounded-full bg-surface-muted p-1">
-          {TABS.map((t) => {
-            const active = tab === t.id;
-            return (
-              <Pressable
-                key={t.id}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                onPress={() => setTab(t.id)}
-                className={cn("min-h-10 flex-1 items-center justify-center rounded-full px-2", active && "bg-lime")}
-              >
-                <Text variant="label" className={active ? "text-on-lime" : "text-text-muted"} numberOfLines={1}>
-                  {t.label}
+        {left > 0 && (
+          <View className="gap-2 rounded-card border border-border bg-surface p-4">
+            <View className="flex-row items-center gap-2.5">
+              <View className="h-9 w-9 items-center justify-center rounded-tile bg-lime-soft">
+                <ChartColumn size={18} className="text-neem" />
+              </View>
+              <View className="flex-1 gap-0.5">
+                <Text variant="body-strong">
+                  {tagged} of {TAGGED_NEEDED} payments tagged
                 </Text>
-              </Pressable>
-            );
-          })}
+                <Text variant="caption">
+                  Tag {left} more to build clearer item price & habit trends.
+                </Text>
+              </View>
+            </View>
+            <Button variant="secondary" size="md" onPress={() => router.navigate({ pathname: "/payments", params: { status: "untagged" } })}>
+              Tag payments
+            </Button>
+          </View>
+        )}
+
+        <View className="gap-1.5">
+          <View className="flex-row rounded-full bg-surface-muted p-1">
+            {TABS.map((t) => {
+              const active = tab === t.id;
+              return (
+                <Pressable
+                  key={t.id}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setTab(t.id)}
+                  className={cn(
+                    "min-h-10 items-center justify-center rounded-full px-2",
+                    t.id === "category" ? "flex-[1.35]" : "flex-1",
+                    active && "border border-border/60 bg-surface",
+                  )}
+                >
+                  <Text
+                    variant="label"
+                    maxFontSizeMultiplier={1.15}
+                    className={active ? "text-neem" : "text-text-muted"}
+                    numberOfLines={1}
+                  >
+                    {t.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text variant="caption" className="px-1">
+            {activeTab.hint}
+          </Text>
         </View>
 
         <Section
-          title={`${monthName(now, monthOffset)} · ${TABS.find((t) => t.id === tab)?.label ?? ""}`}
+          title={`${monthName(now, monthOffset)} · ${activeTab.label}`}
           action={
             <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
               {formatINRCompact(data.totalSpendPaise)} total
@@ -182,32 +197,34 @@ export default function Items() {
           {rows.length === 0 ? (
             <Text variant="caption">Nothing tagged for this month yet.</Text>
           ) : (
-            rows.map((r) => (
-              <Pressable
-                key={r.key}
-                accessibilityRole="button"
-                onPress={r.onPress}
-                className="gap-1.5 rounded-input py-1.5 active:bg-surface-muted"
-              >
-                <View className="flex-row items-center justify-between gap-2">
-                  <Text variant="body-strong" className="flex-1" numberOfLines={1}>
-                    {r.label}
-                  </Text>
-                  <Text variant="caption">{r.meta}</Text>
-                  <ChevronRight size={16} className="text-text-muted" />
-                </View>
-                <View className="flex-row items-center gap-3">
-                  <View className="h-2 flex-1 overflow-hidden rounded-full bg-surface-muted">
-                    <View
-                      className={cn("h-full rounded-full", r.fill)}
-                      style={{ width: `${Math.max((r.totalPaise / max) * 100, 3)}%` }}
-                    />
+            rows.map((r, i) => (
+              <View key={r.key}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={r.onPress}
+                  className="min-h-12 gap-1.5 rounded-tile px-1 py-2 active:bg-surface-muted"
+                >
+                  <View className="flex-row items-center justify-between gap-2">
+                    <Text variant="body-strong" className="flex-1" numberOfLines={1}>
+                      {r.label}
+                    </Text>
+                    <Text variant="caption">{r.meta}</Text>
+                    <ChevronRight size={16} className="text-text-muted" />
                   </View>
-                  <Text variant="label" style={{ fontVariant: ["tabular-nums"] }} className="w-16 text-right">
-                    {formatINRCompact(r.totalPaise)}
-                  </Text>
-                </View>
-              </Pressable>
+                  <View className="flex-row items-center gap-3">
+                    <View className="h-2 flex-1 overflow-hidden rounded-full bg-surface-muted">
+                      <View
+                        className={cn("h-full rounded-full", r.fill)}
+                        style={{ width: `${Math.max((r.totalPaise / max) * 100, 3)}%` }}
+                      />
+                    </View>
+                    <Text variant="label" style={{ fontVariant: ["tabular-nums"] }} className="w-16 text-right">
+                      {formatINRCompact(r.totalPaise)}
+                    </Text>
+                  </View>
+                </Pressable>
+                {i < rows.length - 1 && <Divider />}
+              </View>
             ))
           )}
         </Section>
@@ -308,6 +325,12 @@ export default function Items() {
             </View>
           )}
         </Section>
+
+        <View className="items-start pt-1">
+          <Button variant="tertiary" size="md" onPress={() => router.push("/manage-items")}>
+            Manage items & categories
+          </Button>
+        </View>
       </ScrollView>
     </Screen>
   );

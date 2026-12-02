@@ -1,11 +1,14 @@
-import { Pressable, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Keyboard, Pressable, Text as RNText, View } from "react-native";
 import { Redirect, Tabs, router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as Haptics from "expo-haptics";
 import { useQuery } from "@/db/provider";
 import { getSetting } from "@/db/repo";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { ChartColumn, House, Plus, ReceiptText } from "@/components/ui/icons";
-import { Text, cn } from "@/components/ui/primitives";
+import { cn } from "@/components/ui/primitives";
+import { useThemeColors } from "@/components/ui/theme";
 
 const TABS = {
   index: { label: "Home", Icon: House },
@@ -16,11 +19,12 @@ const TABS = {
 type BottomTabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>["tabBar"]>>[0];
 
 /**
- * Bottom navigation (DESIGN_RULES §5, DESIGN.md §6): 3 equal-width primary destinations
- * (Home, Payments, Items). Quick Add is a separate FAB positioned above the bar.
+ * Bottom navigation (DESIGN_RULES §5, UX Redesign §4): 3 equal-width destinations
+ * (Home, Payments, Items) using primary green for active state and neutral secondary text when inactive.
  */
 function TabBar({ state }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
   const tab = (name: keyof typeof TABS) => {
     const i = state.routes.findIndex((r) => r.name === name);
     if (i < 0) return null;
@@ -32,21 +36,35 @@ function TabBar({ state }: BottomTabBarProps) {
         accessibilityRole="tab"
         accessibilityState={{ selected: focused }}
         accessibilityLabel={label}
-        onPress={() => router.navigate(name === "index" ? "/" : (`/${name}` as "/payments" | "/items"))}
-        className="min-h-14 flex-1 items-center justify-center gap-1"
+        onPress={() => {
+          if (focused) return;
+          Haptics.selectionAsync().catch(() => {});
+          router.navigate(name === "index" ? "/" : (`/${name}` as "/payments" | "/items"));
+        }}
+        className="min-h-14 flex-1 items-center justify-center gap-1 py-1 active:opacity-80"
       >
-        <View className={cn("h-6 w-16 items-center justify-center rounded-full", focused && "bg-lime")}>
-          <Icon size={20} strokeWidth={1.75} className={focused ? "text-on-lime" : "text-text-muted"} />
+        <View
+          className="h-7 w-14 items-center justify-center"
+          style={{ backgroundColor: focused ? colors.limeSoft : "transparent", borderRadius: 14 }}
+        >
+          <Icon size={20} strokeWidth={focused ? 2.1 : 1.75} className={focused ? "text-neem" : "text-text-muted"} />
         </View>
-        <Text variant="label" className={focused ? "text-neem" : "text-text-muted"}>
+        <RNText
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.25}
+          className={cn(
+            "text-[12px] leading-[16px]",
+            focused ? "font-sans-bold text-neem" : "font-sans-semibold text-text-muted",
+          )}
+        >
           {label}
-        </Text>
+        </RNText>
       </Pressable>
     );
   };
   return (
-    <View className="border-t border-border bg-surface" style={{ paddingBottom: insets.bottom }}>
-      <View className="h-18 flex-row items-center">
+    <View className="border-t border-border bg-surface" style={{ paddingBottom: Math.max(insets.bottom, 6) }}>
+      <View className="min-h-[64px] flex-row items-center px-2">
         {tab("index")}
         {tab("payments")}
         {tab("items")}
@@ -58,24 +76,42 @@ function TabBar({ state }: BottomTabBarProps) {
 export default function TabsLayout() {
   const onboarded = useQuery((db) => getSetting(db, "onboarded", "0") === "1");
   const insets = useSafeAreaInsets();
-  const { openAdd } = usePaymentsUi();
+  const { openAdd, sheetOpen } = usePaymentsUi();
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener("keyboardDidShow", () => setKeyboardOpen(true));
+    const hideSub = Keyboard.addListener("keyboardDidHide", () => setKeyboardOpen(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
   if (!onboarded) return <Redirect href="/welcome" />;
+  const hideFab = sheetOpen || keyboardOpen;
+
   return (
-    <View className="flex-1">
+    <View className="flex-1 bg-canvas">
       <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}>
         <Tabs.Screen name="index" />
         <Tabs.Screen name="payments" />
         <Tabs.Screen name="items" />
       </Tabs>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Add a payment"
-        onPress={() => openAdd()}
-        style={{ bottom: insets.bottom + 84 }}
-        className="absolute right-5 h-14 w-14 items-center justify-center rounded-full bg-lime shadow-md shadow-neem/20 active:scale-[0.98] active:bg-lime-strong"
-      >
-        <Plus size={26} strokeWidth={2} className="text-on-lime" />
-      </Pressable>
+      {!hideFab && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add a payment"
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            openAdd();
+          }}
+          style={{ bottom: Math.max(insets.bottom, 6) + 80, elevation: 4 }}
+          className="absolute right-5 h-14 w-14 items-center justify-center rounded-full bg-lime active:scale-[0.96] active:bg-lime-strong"
+        >
+          <Plus size={26} strokeWidth={2.1} className="text-on-lime" />
+        </Pressable>
+      )}
     </View>
   );
 }

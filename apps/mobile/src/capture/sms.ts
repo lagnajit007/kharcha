@@ -6,13 +6,13 @@ import { PermissionsAndroid, Platform } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 import type { Db } from "@/db/types";
 import { getSetting, setSetting } from "@/db/repo";
-import { LAST_PROCESSED_KEY, ingestMessages, type IngestStats } from "./ingest";
+import { LAST_PROCESSED_ID_KEY, LAST_PROCESSED_KEY, ingestMessages, type IngestStats } from "./ingest";
 import { dispatchTagPrompts } from "./tag-prompts";
 import type { SmsInput } from "./parse";
 
 type NativeSms = {
   hasPermission(): boolean;
-  readSms(sinceMs: number, limit: number): Promise<SmsInput[]>;
+  readSms(sinceMs: number, limit: number, sinceId?: number | null): Promise<SmsInput[]>;
   isIgnoringBatteryOptimizations(): boolean;
   openBatterySettings(): void;
   addListener(event: "onSms", listener: (e: { count: number }) => void): { remove(): void };
@@ -44,29 +44,37 @@ export async function requestSmsPermission(): Promise<boolean> {
   return Object.values(result).every((r) => r === PermissionsAndroid.RESULTS.GRANTED);
 }
 
-/** Where back-fill starts: after the last processed SMS, or the chosen import range on first run. */
-export function backfillStart(db: Db, now = Date.now()) {
+/** Where back-fill starts: after the last processed SMS + tie-breaking ID, or the chosen import range on first run. */
+export function backfillCursor(db: Db, now = Date.now()) {
   const last = Number(getSetting(db, LAST_PROCESSED_KEY, "0"));
-  if (last > 0) return last;
+  if (last > 0) {
+    const lastId = Number(getSetting(db, LAST_PROCESSED_ID_KEY, "-1"));
+    return { sinceMs: last, sinceId: lastId >= 0 ? lastId : null };
+  }
   const days = Number(getSetting(db, SMS_IMPORT_DAYS_KEY, "90"));
-  return now - days * DAY_MS;
+  return { sinceMs: now - days * DAY_MS, sinceId: null };
+}
+
+export function backfillStart(db: Db, now = Date.now()) {
+  return backfillCursor(db, now).sinceMs;
 }
 
 /**
- * Reads the SMS inbox from `sinceMs` in pages and ingests in batches (B2, edge 11). `run` is the
- * provider's `mutate`, so screens refresh after every batch.
+ * Reads the SMS inbox from `sinceMs` (with optional `_id` tie-breaker) in pages and ingests in batches (B2, edge 11).
  */
 export async function backfill(
   run: <T>(fn: (db: Db) => T) => T,
   sinceMs: number,
   onProgress?: (done: number) => void,
+  initialSinceId: number | null = null,
 ): Promise<IngestStats> {
   const total: IngestStats = { seen: 0, duplicates: 0, created: 0, merged: 0, ignored: 0, unrecognised: 0 };
   if (!native || !native.hasPermission()) return total;
   const createdIds: number[] = [];
   let since = sinceMs;
+  let sinceId: number | null = initialSinceId;
   for (;;) {
-    const page = await native.readSms(since, PAGE);
+    const page = await native.readSms(since, PAGE, sinceId);
     for (let i = 0; i < page.length; i += BATCH) {
       const stats = run((db) =>
         ingestMessages(db, page.slice(i, i + BATCH), { onCreated: (id) => createdIds.push(id) }),
@@ -75,7 +83,9 @@ export async function backfill(
       onProgress?.(total.seen);
     }
     if (page.length < PAGE) break;
-    since = page[page.length - 1].receivedAt;
+    const tail = page[page.length - 1];
+    since = tail.receivedAt;
+    sinceId = tail.id ?? null;
   }
   if (createdIds.length > 0 && createdIds.length <= 3) {
     run((db) => dispatchTagPrompts(db, createdIds));

@@ -9,7 +9,8 @@ import { formatINR, parseRupees } from "@/lib/money";
 import { UPI_APPS } from "@/lib/starter";
 import { dispatchPendingAlerts } from "@/capture/alerts";
 import { Button, Chip, Text, cn, inputClass } from "@/components/ui/primitives";
-import { buildInput, daysAgo, evenSplit, formStatus, keyForItem, keyForNew } from "./payment-form";
+import { useThemeColors } from "@/components/ui/theme";
+import { buildInput, daysAgo, evenSplit, formStatus, hydrateEditingLines, keyForItem, keyForNew } from "./payment-form";
 
 const MAX_SHOP_CHIPS = 6;
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -34,36 +35,31 @@ export function PaymentForm({
 }) {
   const { db, mutate } = useDb();
   const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
   const shops = useQuery(listShops);
   const items = useQuery((db) => listItems(db, { includeArchived: false }));
+
+  const initialLines = useMemo(
+    () => (editing ? hydrateEditingLines(editing.lines, editing.discountPaise ?? 0) : null),
+    [editing],
+  );
 
   const [amountText, setAmountText] = useState(
     editing ? String(editing.amountPaise / 100) : prefillAmountPaise ? String(prefillAmountPaise / 100) : "",
   );
+  const [discountPaise, setDiscountPaise] = useState(editing?.discountPaise ?? 0);
   const [shopName, setShopName] = useState(editing?.shopName ?? "");
   const [upiApp, setUpiApp] = useState(editing?.upiApp ?? "gpay");
-  const [selected, setSelected] = useState<string[]>(
-    editing ? editing.lines.filter((l) => l.itemId).map((l) => keyForItem(l.itemId!)) : [],
-  );
-  const [splitText, setSplitText] = useState<Record<string, string>>(
-    editing && editing.lines.length > 1
-      ? Object.fromEntries(
-          editing.lines.filter((l) => l.itemId).map((l) => [keyForItem(l.itemId!), String(l.amountPaise / 100)]),
-        )
-      : {},
-  );
-  const [qtyByKey, setQtyByKey] = useState<Record<string, number>>(
-    editing
-      ? Object.fromEntries(
-          editing.lines.filter((l) => l.itemId).map((l) => [keyForItem(l.itemId!), Math.max(1, l.qty)]),
-        )
-      : {},
-  );
-  const [newItems, setNewItems] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string[]>(initialLines?.selected ?? []);
+  const [splitText, setSplitText] = useState<Record<string, string>>(initialLines?.splitText ?? {});
+  const [qtyByKey, setQtyByKey] = useState<Record<string, number>>(initialLines?.qtyByKey ?? {});
+  const [newItems, setNewItems] = useState<string[]>(initialLines?.newItems ?? []);
   const [itemDraft, setItemDraft] = useState("");
   const [note, setNote] = useState(editing?.note ?? "");
   const [dayOffset, setDayOffset] = useState(0);
   const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const amountRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
@@ -91,14 +87,22 @@ export function PaymentForm({
     return [...first, ...rest, ...newItems.map((n) => ({ key: keyForNew(n), label: n }))];
   }, [suggestions, items, newItems]);
 
+  const visibleItemChips = useMemo(() => {
+    const q = norm(itemDraft);
+    if (q) return itemChips.filter((c) => norm(c.label).includes(q)).slice(0, 24);
+    const chosen = itemChips.filter((c) => selected.includes(c.key));
+    const rest = itemChips.filter((c) => !selected.includes(c.key)).slice(0, Math.max(0, 24 - chosen.length));
+    return [...chosen, ...rest];
+  }, [itemChips, itemDraft, selected]);
+
   const shopChips = useMemo(() => {
     const q = norm(shopName);
     return (q ? shops.filter((s) => norm(s.displayName).includes(q)) : shops).slice(0, MAX_SHOP_CHIPS);
   }, [shops, shopName]);
 
-  function choose(keys: string[]) {
+  function choose(keys: string[], nextDiscount = discountPaise) {
     setSelected(keys);
-    setSplitText(evenSplit(amountPaise, keys));
+    setSplitText(evenSplit(amountPaise, keys, nextDiscount));
   }
 
   /** Picking a known shop pre-fills its usual item and app (only on new payments). */
@@ -129,21 +133,25 @@ export function PaymentForm({
     setItemDraft("");
   }
 
-  const status = formStatus(amountText, selected, splitText);
+  const status = formStatus(amountText, selected, splitText, discountPaise);
 
   function save() {
+    if (savingRef.current) return;
     setError(undefined);
     const built = buildInput({
       amountText,
       shopName,
       upiApp,
       note,
+      discountPaise,
       occurredAt: editing ? undefined : dayOffset ? daysAgo(Date.now(), dayOffset) : undefined,
       selected,
       splitText,
       qtyByKey,
     });
     if (!built.ok) return setError(built.error);
+    savingRef.current = true;
+    setSaving(true);
     try {
       mutate((db) => {
         if (editing) updatePayment(db, editing.id, built.input);
@@ -153,6 +161,8 @@ export function PaymentForm({
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       onDone(`${editing ? "Updated" : "Saved"} ${formatINR(built.input.amountPaise)} at ${shopName.trim()}`);
     } catch (e) {
+      savingRef.current = false;
+      setSaving(false);
       setError(e instanceof InputError ? e.message : "Couldn't save. Please try again.");
     }
   }
@@ -183,9 +193,10 @@ export function PaymentForm({
               value={amountText}
               onChangeText={(t) => {
                 setAmountText(t);
-                setSplitText(evenSplit(parseRupees(t), selected));
+                setSplitText(evenSplit(parseRupees(t), selected, discountPaise));
               }}
               placeholder="0"
+              placeholderTextColor={colors.textFaint}
               className="h-16 flex-1 px-2 font-sans-semibold text-hero text-text"
             />
           </View>
@@ -196,6 +207,7 @@ export function PaymentForm({
           <BottomSheetTextInput
             accessibilityLabel="Paid to"
             placeholder="Shop or person"
+            placeholderTextColor={colors.textFaint}
             value={shopName}
             onChangeText={setShopName}
             className={fieldClass}
@@ -227,7 +239,7 @@ export function PaymentForm({
         <View className="gap-2">
           <Text variant="label">What did you buy?</Text>
           <View className="flex-row flex-wrap gap-2">
-            {itemChips.slice(0, 24).map((c) => (
+            {visibleItemChips.map((c) => (
               <Chip key={c.key} label={c.label} selected={selected.includes(c.key)} onPress={() => toggle(c.key)} />
             ))}
           </View>
@@ -247,7 +259,23 @@ export function PaymentForm({
           </View>
         </View>
 
-        {selected.length === 1 && (
+        {discountPaise > 0 && (
+          <View className="flex-row items-center justify-between rounded-input bg-surface-muted px-3 py-2">
+            <Text variant="caption">Receipt discount: -{formatINR(discountPaise)}</Text>
+            <Button
+              variant="tertiary"
+              size="md"
+              onPress={() => {
+                setDiscountPaise(0);
+                choose(selected, 0);
+              }}
+            >
+              Remove
+            </Button>
+          </View>
+        )}
+
+        {selected.length === 1 && discountPaise === 0 && (
           <View className="flex-row items-center justify-between rounded-input border border-border bg-surface-muted px-3 py-2">
             <Text className="flex-1" numberOfLines={1}>
               Quantity · {labelFor(selected[0])}
@@ -256,9 +284,9 @@ export function PaymentForm({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Decrease quantity for ${labelFor(selected[0])}`}
-                hitSlop={8}
+                hitSlop={6}
                 onPress={() => setQtyByKey((q) => ({ ...q, [selected[0]]: Math.max(1, (q[selected[0]] ?? 1) - 1) }))}
-                className="h-9 w-9 items-center justify-center rounded-full bg-surface"
+                className="h-10 w-10 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
               >
                 <Text variant="heading">−</Text>
               </Pressable>
@@ -268,9 +296,9 @@ export function PaymentForm({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Increase quantity for ${labelFor(selected[0])}`}
-                hitSlop={8}
+                hitSlop={6}
                 onPress={() => setQtyByKey((q) => ({ ...q, [selected[0]]: Math.min(99, (q[selected[0]] ?? 1) + 1) }))}
-                className="h-9 w-9 items-center justify-center rounded-full bg-surface"
+                className="h-10 w-10 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
               >
                 <Text variant="heading">+</Text>
               </Pressable>
@@ -278,7 +306,7 @@ export function PaymentForm({
           </View>
         )}
 
-        {selected.length >= 2 && (
+        {(selected.length >= 2 || (selected.length === 1 && discountPaise > 0)) && (
           <View className="gap-2">
             <Text variant="label">Split the amount</Text>
             {selected.map((key) => {
@@ -288,13 +316,13 @@ export function PaymentForm({
                   <Text className="flex-1" numberOfLines={1}>
                     {labelFor(key)}
                   </Text>
-                  <View className="rounded-pill flex-row items-center gap-1 bg-surface-muted px-1.5 py-1">
+                  <View className="flex-row items-center gap-1 rounded-full bg-surface-muted px-1.5 py-1">
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Decrease quantity for ${labelFor(key)}`}
                       hitSlop={6}
                       onPress={() => setQtyByKey((prev) => ({ ...prev, [key]: Math.max(1, q - 1) }))}
-                      className="h-7 w-7 items-center justify-center rounded-full bg-surface"
+                      className="h-9 w-9 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
                     >
                       <Text variant="label">−</Text>
                     </Pressable>
@@ -306,7 +334,7 @@ export function PaymentForm({
                       accessibilityLabel={`Increase quantity for ${labelFor(key)}`}
                       hitSlop={6}
                       onPress={() => setQtyByKey((prev) => ({ ...prev, [key]: Math.min(99, q + 1) }))}
-                      className="h-7 w-7 items-center justify-center rounded-full bg-surface"
+                      className="h-9 w-9 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
                     >
                       <Text variant="label">+</Text>
                     </Pressable>
@@ -357,7 +385,10 @@ export function PaymentForm({
       </BottomSheetScrollView>
 
       {/* Save stays in view so a known shop is amount → shop → Save, without scrolling. */}
-      <View className="gap-2 border-t border-border px-5 pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
+      <View
+        className="gap-2 border-t border-border bg-surface px-5 pt-3"
+        style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
+      >
         {error && (
           <Text className="text-sindoor" accessibilityRole="alert">
             {error}
@@ -365,8 +396,9 @@ export function PaymentForm({
         )}
         <Button
           size="lg"
+          loading={saving}
+          disabled={saving || !amountPaise || !shopName.trim() || (status !== null && status.state !== "ok")}
           onPress={save}
-          disabled={!amountPaise || !shopName.trim() || (status !== null && status.state !== "ok")}
         >
           Save
         </Button>
