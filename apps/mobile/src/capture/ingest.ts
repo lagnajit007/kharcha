@@ -10,6 +10,7 @@ import type { Db } from "@/db/types";
 import { getSetting, refreshSearch, setSetting, transferPairKey } from "@/db/repo";
 import { resolveMerchantIdentity } from "@/merchants/resolver";
 import { PARSER_VERSION, parseSms, type ParsedTxn, type SmsInput } from "./parse";
+import { parseNotification, upiAppFromPackage, type NotificationInput } from "./parse/notification";
 
 /** Same payment seen twice (SMS + manual entry, SMS + notification) when within this window (edge 1). */
 export const MATCH_WINDOW_MS = 10 * 60_000;
@@ -130,7 +131,9 @@ function applyTxn(tx: Db, r: ParsedTxn, type: "sms" | "notification", now: numbe
     tx.update(payment)
       .set({
         upiRef: sql`coalesce(${payment.upiRef}, ${r.upiRef})`,
+        upiApp: sql`coalesce(${payment.upiApp}, ${r.upiApp ?? null})`,
         accountId: sql`coalesce(${payment.accountId}, ${accountId})`,
+        rawUpiId: sql`coalesce(${payment.rawUpiId}, ${r.upiId})`,
         updatedAt: now,
       })
       .where(eq(payment.id, existing))
@@ -154,6 +157,7 @@ function applyTxn(tx: Db, r: ParsedTxn, type: "sms" | "notification", now: numbe
       direction: r.direction,
       occurredAt: r.occurredAt,
       shopId,
+      upiApp: r.upiApp ?? null,
       accountId,
       upiRef: r.upiRef,
       rawPayee: r.payee,
@@ -243,6 +247,61 @@ export function ingestMessages(
   return stats;
 }
 
+/** Ingest UPI app notifications (PRD B4), merging `upiApp` into matching SMS payments or creating new ones. */
+export function ingestNotifications(
+  db: Db,
+  notifications: NotificationInput[],
+  opts: { now?: number } = {},
+): IngestStats {
+  const now = opts.now ?? Date.now();
+  const stats: IngestStats = { seen: 0, duplicates: 0, created: 0, merged: 0, ignored: 0, unrecognised: 0 };
+  db.transaction((tx) => {
+    for (const n of notifications) {
+      stats.seen++;
+      if (!upiAppFromPackage(n.packageName)) {
+        stats.ignored++;
+        continue;
+      }
+      const rawText = JSON.stringify({ title: n.title, text: n.text });
+      const dedupeHash = bytesToHex(
+        sha256(utf8ToBytes(`notif\u0000${n.packageName}\u0000${n.receivedAt}\u0000${n.title}\u0000${n.text}`)),
+      );
+      const inserted = tx
+        .insert(sourceEvent)
+        .values({
+          type: "notification",
+          sender: n.packageName,
+          receivedAt: n.receivedAt,
+          rawText,
+          parserVersion: PARSER_VERSION,
+          status: "ignored",
+          dedupeHash,
+        })
+        .onConflictDoNothing()
+        .returning({ id: sourceEvent.id })
+        .get();
+      if (!inserted) {
+        stats.duplicates++;
+        continue;
+      }
+      const r = parseNotification(n);
+      if (r.type === "txn") {
+        const { paymentId, merged } = applyTxn(tx, r, "notification", now);
+        tx.update(sourceEvent).set({ status: "txn", paymentId }).where(eq(sourceEvent.id, inserted.id)).run();
+        if (merged) stats.merged++;
+        else stats.created++;
+      } else if (r.type === "unrecognised") {
+        tx.update(sourceEvent).set({ status: "unrecognised" }).where(eq(sourceEvent.id, inserted.id)).run();
+        stats.unrecognised++;
+      } else {
+        tx.update(sourceEvent).set({ reason: r.reason, rawText: null }).where(eq(sourceEvent.id, inserted.id)).run();
+        stats.ignored++;
+      }
+    }
+  });
+  return stats;
+}
+
 /** After a parser update, read stored unrecognised messages again (edge 8). */
 export function reparseStored(db: Db, now = Date.now()) {
   let recovered = 0;
@@ -259,7 +318,21 @@ export function reparseStored(db: Db, now = Date.now()) {
       )
       .all();
     for (const e of rows) {
-      const r = parseSms({ sender: e.sender ?? "", body: e.rawText!, receivedAt: e.receivedAt });
+      let r: ReturnType<typeof parseSms>;
+      if (e.type === "notification") {
+        let title = "";
+        let text = e.rawText!;
+        try {
+          const parsed = JSON.parse(e.rawText!) as { title?: string; text?: string };
+          title = parsed.title ?? "";
+          text = parsed.text ?? e.rawText!;
+        } catch {
+          // fallback raw text
+        }
+        r = parseNotification({ packageName: e.sender ?? "", title, text, receivedAt: e.receivedAt });
+      } else {
+        r = parseSms({ sender: e.sender ?? "", body: e.rawText!, receivedAt: e.receivedAt });
+      }
       if (r.type === "txn") {
         const { paymentId } = applyTxn(tx, r, e.type === "notification" ? "notification" : "sms", now);
         tx.update(sourceEvent)

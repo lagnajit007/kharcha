@@ -3,19 +3,29 @@ import { AppState } from "react-native";
 import { useDb, useQuery } from "@/db/provider";
 import { reparseStored, type IngestStats } from "./ingest";
 import { backfill, backfillStart, hasSmsPermission, isSmsEnabled, onNewSms } from "./sms";
+import {
+  drainPendingNotifications,
+  hasNotificationAccess,
+  isNotificationsEnabled,
+  onNewNotification,
+} from "./notifications";
 import { registerBackgroundCapture } from "./background";
 
 type Ctx = {
   enabled: boolean;
+  notificationsEnabled: boolean;
+  notificationAccess: boolean;
   running: boolean;
   progress: number;
   last: IngestStats | null;
-  /** Read new SMS now; the first run imports the chosen range. */
+  /** Read new SMS and queued UPI notifications now. */
   runNow: () => Promise<IngestStats | null>;
 };
 
 const CaptureContext = createContext<Ctx>({
   enabled: false,
+  notificationsEnabled: false,
+  notificationAccess: false,
   running: false,
   progress: 0,
   last: null,
@@ -24,56 +34,90 @@ const CaptureContext = createContext<Ctx>({
 export const useCapture = () => useContext(CaptureContext);
 
 /**
- * Keeps SMS capture current (B2): back-fills on app open and every return to the app (edge 11), and
- * reads the inbox a moment after the phone signals a new SMS, so payments appear within seconds.
+ * Keeps SMS and UPI notification capture current (B2, B4): back-fills SMS and drains queued
+ * UPI app alerts on open, AppState active, and live broadcast/notification events.
  */
 export function CaptureProvider({ children }: { children: ReactNode }) {
   const { mutate } = useDb();
   const enabled = useQuery(isSmsEnabled);
+  const notificationsEnabled = useQuery(isNotificationsEnabled);
+  const [notificationAccess, setNotificationAccess] = useState(hasNotificationAccess);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [last, setLast] = useState<IngestStats | null>(null);
   const busy = useRef(false);
 
+  const runNotifs = useCallback(async () => {
+    const access = hasNotificationAccess();
+    setNotificationAccess(access);
+    if (!notificationsEnabled || !access) return null;
+    return drainPendingNotifications(mutate);
+  }, [mutate, notificationsEnabled]);
+
   const runNow = useCallback(async () => {
-    if (busy.current || !hasSmsPermission()) return null;
+    if (busy.current) return null;
+    const smsOk = enabled && hasSmsPermission();
+    const notifOk = notificationsEnabled && hasNotificationAccess();
+    if (!smsOk && !notifOk) return null;
+
     busy.current = true;
     setRunning(true);
     setProgress(0);
     try {
-      // Messages stored by an older parser get another read first (edge 8).
       mutate((db) => reparseStored(db));
-      const since = mutate((db) => backfillStart(db));
-      const stats = await backfill(mutate, since, setProgress);
-      setLast(stats);
-      return stats;
+      let combined: IngestStats = { seen: 0, duplicates: 0, created: 0, merged: 0, ignored: 0, unrecognised: 0 };
+      if (smsOk) {
+        const since = mutate((db) => backfillStart(db));
+        combined = await backfill(mutate, since, setProgress);
+      }
+      if (notifOk) {
+        const nStats = await drainPendingNotifications(mutate);
+        for (const k of Object.keys(combined) as (keyof IngestStats)[]) combined[k] += nStats[k];
+      }
+      setLast(combined);
+      return combined;
     } finally {
       busy.current = false;
       setRunning(false);
     }
-  }, [mutate]);
+  }, [enabled, mutate, notificationsEnabled]);
 
   useEffect(() => {
-    if (!enabled) return;
-    registerBackgroundCapture().catch(() => {});
-    runNow().catch(() => {});
-    const app = AppState.addEventListener("change", (s) => {
-      if (s === "active") runNow().catch(() => {});
-    });
-    // The default SMS app writes to the inbox just after the broadcast; read twice to be sure.
+    if (enabled) registerBackgroundCapture().catch(() => {});
     const timers: ReturnType<typeof setTimeout>[] = [];
-    const sms = onNewSms(() => {
-      timers.push(setTimeout(() => runNow().catch(() => {}), 1500));
-      timers.push(setTimeout(() => runNow().catch(() => {}), 5000));
+    if (enabled || notificationsEnabled) {
+      timers.push(setTimeout(() => runNow().catch(() => {}), 0));
+    }
+    const app = AppState.addEventListener("change", (s) => {
+      if (s === "active") {
+        setNotificationAccess(hasNotificationAccess());
+        runNow().catch(() => {});
+      }
     });
+    const sms = enabled
+      ? onNewSms(() => {
+          timers.push(setTimeout(() => runNow().catch(() => {}), 1500));
+          timers.push(setTimeout(() => runNow().catch(() => {}), 5000));
+        })
+      : { remove() {} };
+    const notif = notificationsEnabled
+      ? onNewNotification(() => {
+          timers.push(setTimeout(() => runNotifs().catch(() => {}), 600));
+        })
+      : { remove() {} };
     return () => {
       app.remove();
       sms.remove();
+      notif.remove();
       timers.forEach(clearTimeout);
     };
-  }, [enabled, runNow]);
+  }, [enabled, notificationsEnabled, runNotifs, runNow]);
 
   return (
-    <CaptureContext.Provider value={{ enabled, running, progress, last, runNow }}>{children}</CaptureContext.Provider>
+    <CaptureContext.Provider
+      value={{ enabled, notificationsEnabled, notificationAccess, running, progress, last, runNow }}
+    >
+      {children}
+    </CaptureContext.Provider>
   );
 }

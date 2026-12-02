@@ -18,7 +18,13 @@ import {
   savePayment,
   seedStarter,
 } from "@/db/repo";
-import { LAST_PROCESSED_KEY, ingestMessages, isTransactionalSender, reparseStored } from "./ingest";
+import {
+  LAST_PROCESSED_KEY,
+  ingestMessages,
+  ingestNotifications,
+  isTransactionalSender,
+  reparseStored,
+} from "./ingest";
 import { PARSER_VERSION } from "./parse";
 import sbi from "../../tests/sms-corpus/sbi.json";
 import negative from "../../tests/sms-corpus/negative.json";
@@ -104,6 +110,33 @@ describe("ingest (B2, B5, B6)", () => {
     });
     expect(stats.merged).toBe(1);
     expect(payments(db)).toHaveLength(1);
+  });
+
+  it("B4: merges UPI app notification into matching SMS without creating a duplicate", async () => {
+    const db = await fresh();
+    ingestMessages(db, [sbiDebit("20.00", "UMBIKA SHAHU", "512345670099", T0)]);
+    const stats = ingestNotifications(db, [
+      {
+        packageName: "com.google.android.apps.nbu.paisa.user",
+        title: "Tea stall",
+        text: "Paid ₹20",
+        receivedAt: T0 + 20_000,
+      },
+    ]);
+    expect(stats).toMatchObject({ seen: 1, merged: 1, created: 0 });
+    expect(payments(db)).toHaveLength(1);
+    expect(payments(db)[0]).toMatchObject({ upiApp: "gpay", upiRef: "512345670099" });
+
+    // Re-draining same notification is idempotent
+    const again = ingestNotifications(db, [
+      {
+        packageName: "com.google.android.apps.nbu.paisa.user",
+        title: "Tea stall",
+        text: "Paid ₹20",
+        receivedAt: T0 + 20_000,
+      },
+    ]);
+    expect(again).toMatchObject({ duplicates: 1, created: 0, merged: 0 });
   });
 });
 

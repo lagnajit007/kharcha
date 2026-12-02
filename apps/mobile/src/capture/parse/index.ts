@@ -4,6 +4,7 @@
  * that look financial but don't parse (B9). Bump PARSER_VERSION when rules change, so stored
  * messages get re-parsed (edge 8).
  */
+import type { UpiApp } from "@/lib/starter";
 import { UPI_ID, bankFromSender, clean, findAmount, findStatedDate, last4, occurredAt, toPaise } from "./util";
 
 export const PARSER_VERSION = 2;
@@ -13,6 +14,7 @@ export type SmsInput = { sender: string; body: string; receivedAt: number };
 export type ParsedTxn = {
   type: "txn";
   bank: string | null;
+  upiApp?: UpiApp | null;
   amountPaise: number;
   direction: "debit" | "credit";
   last4: string | null;

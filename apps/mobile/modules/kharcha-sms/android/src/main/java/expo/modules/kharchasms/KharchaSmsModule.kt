@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import android.provider.Telephony
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -25,7 +26,7 @@ class KharchaSmsModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("KharchaSms")
 
-    Events(EVENT_SMS)
+    Events(EVENT_SMS, EVENT_NOTIFICATION)
 
     OnCreate { current = WeakReference(this@KharchaSmsModule) }
     OnDestroy { if (current?.get() === this@KharchaSmsModule) current = null }
@@ -77,6 +78,25 @@ class KharchaSmsModule : Module() {
         )
       }
     }
+
+    Function("hasNotificationAccess") {
+      NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+    }
+
+    Function("openNotificationSettings") {
+      val intent =
+        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      runCatching { context.startActivity(intent) }.onFailure {
+        context.startActivity(
+          Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+      }
+    }
+
+    AsyncFunction("drainNotifications") {
+      UpiNotificationListener.drain(context)
+    }
   }
 
   private fun granted(permission: String) =
@@ -87,8 +107,13 @@ class KharchaSmsModule : Module() {
     sendEvent(EVENT_SMS, mapOf("count" to count))
   }
 
+  internal fun emitNotification() {
+    sendEvent(EVENT_NOTIFICATION, emptyMap<String, Any>())
+  }
+
   companion object {
     const val EVENT_SMS = "onSms"
+    const val EVENT_NOTIFICATION = "onNotification"
 
     /** The live module while the app is running; null when it isn't (back-fill covers that). */
     @Volatile

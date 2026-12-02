@@ -16,6 +16,11 @@ import {
   setSmsEnabled,
   smsAvailable,
 } from "@/capture/sms";
+import {
+  notificationCaptureAvailable,
+  openNotificationSettings,
+  setNotificationsEnabled,
+} from "@/capture/notifications";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { useNow } from "@/hooks/use-now";
 import { Button, Card, Chip, Section, Text } from "@/components/ui/primitives";
@@ -196,6 +201,40 @@ export default function Capture() {
               </Button>
             </Section>
           </>
+        )}
+
+        {notificationCaptureAvailable() && (
+          <Section
+            title="UPI app alerts"
+            action={
+              <Switch
+                accessibilityLabel="UPI app alerts"
+                value={capture.notificationsEnabled}
+                onValueChange={(on) => {
+                  mutate((db) => setNotificationsEnabled(db, on));
+                  if (on && !capture.notificationAccess) openNotificationSettings();
+                }}
+              />
+            }
+          >
+            <Text variant="caption">
+              Reads payment alerts from GPay, PhonePe, Paytm, Navi, BHIM, Amazon Pay and CRED to tag which UPI app you
+              used. Personal chats and OTPs are never opened.
+            </Text>
+            {capture.notificationsEnabled && !capture.notificationAccess && (
+              <>
+                <Text className="text-sindoor">
+                  Notification access isn&apos;t allowed yet. Allow Kharcha in Android settings to read UPI alerts.
+                </Text>
+                <Button variant="secondary" size="md" onPress={openNotificationSettings}>
+                  Allow notification access
+                </Button>
+              </>
+            )}
+            {capture.notificationsEnabled && capture.notificationAccess && (
+              <Text variant="caption">Active: merging UPI app alerts with your payments.</Text>
+            )}
+          </Section>
         )}
       </ScrollView>
     </Screen>

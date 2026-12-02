@@ -99,7 +99,15 @@ export default function Settings() {
         <Section title="Capture">
           <Row
             label="Automatic capture"
-            hint={capture.enabled ? "On: reading bank SMS" : "Off: read payments from bank SMS"}
+            hint={
+              capture.enabled && capture.notificationsEnabled
+                ? "On: bank SMS and UPI alerts"
+                : capture.enabled
+                  ? "On: reading bank SMS"
+                  : capture.notificationsEnabled
+                    ? "On: reading UPI alerts"
+                    : "Off: read payments from bank SMS or UPI alerts"
+            }
             onPress={() => router.push("/capture")}
           />
         </Section>
