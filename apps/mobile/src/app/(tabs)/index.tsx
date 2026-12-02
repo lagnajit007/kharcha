@@ -52,8 +52,15 @@ export default function Home() {
         <Empty
           icon={<Wallet size={24} className="text-secondary" />}
           title="No spending yet"
-          body="Add your first payment. Automatic capture from bank SMS arrives in the next update."
-          action={<Button onPress={openAdd}>Add your first payment</Button>}
+          body="Let Kharcha read your bank SMS to bring payments in, or add one by hand."
+          action={
+            <View className="gap-2">
+              <Button onPress={() => router.push("/capture")}>Read bank SMS</Button>
+              <Button variant="secondary" onPress={() => openAdd()}>
+                Add a payment
+              </Button>
+            </View>
+          }
         />
       </Screen>
     );

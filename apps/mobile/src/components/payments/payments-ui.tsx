@@ -10,15 +10,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
 import { CircleCheck, Pencil, Trash2 } from "@/components/ui/icons";
 import { useDb, useQuery } from "@/db/provider";
-import { deletePayment, getPayment, type PaymentRow } from "@/db/repo";
+import { confirmTransferPair, deletePayment, getPayment, setPaymentKind, type PaymentRow } from "@/db/repo";
 import { formatINR } from "@/lib/money";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { appLabel } from "@/lib/starter";
-import { Button, Text } from "@/components/ui/primitives";
+import { Button, Card, Text } from "@/components/ui/primitives";
 import { PaymentForm } from "./payment-sheet";
 import { useNow } from "@/hooks/use-now";
 
-type Ctx = { openAdd: () => void; openDetail: (p: PaymentRow) => void };
+type Ctx = { openAdd: (prefill?: { amountPaise?: number | null }) => void; openDetail: (p: PaymentRow) => void };
 const PaymentsUiContext = createContext<Ctx>({ openAdd: () => {}, openDetail: () => {} });
 
 /** Any screen can open quick add or a payment's detail sheet. */
@@ -43,6 +43,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
   const formRef = useRef<BottomSheetModal>(null);
   const detailRef = useRef<BottomSheetModal>(null);
   const [editing, setEditing] = useState<PaymentRow | null>(null);
+  const [prefill, setPrefill] = useState<number | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -53,8 +54,9 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const openAdd = useCallback(() => {
+  const openAdd = useCallback((opts?: { amountPaise?: number | null }) => {
     setEditing(null);
+    setPrefill(opts?.amountPaise ?? null);
     setFormKey((k) => k + 1);
     formRef.current?.present();
   }, []);
@@ -86,6 +88,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
         <PaymentForm
           key={formKey}
           editing={editing}
+          prefillAmountPaise={prefill}
           onDone={(message) => {
             formRef.current?.dismiss();
             setToast(message);
@@ -136,6 +139,10 @@ function PaymentDetail({
   const insets = useSafeAreaInsets();
   const now = useNow();
   const p = useQuery((db) => getPayment(db, id), [id]);
+  const linked = useQuery(
+    (db) => (p?.linkedPaymentId ? getPayment(db, p.linkedPaymentId) : undefined),
+    [p?.linkedPaymentId],
+  );
   if (!p) return null;
 
   const confirmDelete = () =>
@@ -160,10 +167,54 @@ function PaymentDetail({
       <View className="gap-1">
         <Text variant="heading">{p.shopName ?? "Payment"}</Text>
         <Text variant="small">
-          {dayLabel(istDayKey(p.occurredAt), now)}, {formatTime(p.occurredAt)} · {appLabel(p.upiApp)}
+          {dayLabel(istDayKey(p.occurredAt), now)}, {formatTime(p.occurredAt)} ·{" "}
+          {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
+          {p.source === "sms" ? " · from bank SMS" : ""}
         </Text>
       </View>
-      <Text variant="display">{formatINR(p.amountPaise)}</Text>
+      <Text variant="display" className={p.direction === "credit" ? "text-success" : undefined}>
+        {p.direction === "credit" ? "+" : ""}
+        {formatINR(p.amountPaise)}
+      </Text>
+
+      {p.transferPeerId && p.kind === "spend" && (
+        <Card className="gap-3">
+          <Text className="font-semibold">Moved between your own accounts?</Text>
+          <Text variant="small">
+            The same amount left one of your accounts and reached another minutes apart. Transfers aren&apos;t counted
+            as spending. Kharcha remembers your answer for these two accounts.
+          </Text>
+          <View className="flex-row gap-3">
+            <Button className="flex-1" onPress={() => mutate((db) => confirmTransferPair(db, p.id, true))}>
+              Yes, a transfer
+            </Button>
+            <Button
+              variant="secondary"
+              className="flex-1"
+              onPress={() => mutate((db) => confirmTransferPair(db, p.id, false))}
+            >
+              No
+            </Button>
+          </View>
+        </Card>
+      )}
+      {p.kind === "self_transfer" && (
+        <View className="flex-row items-center justify-between gap-3">
+          <Text variant="small" className="flex-1">
+            Transfer between your accounts, not counted as spending.
+          </Text>
+          <Button variant="ghost" onPress={() => mutate((db) => setPaymentKind(db, p.id, "spend"))}>
+            Count it
+          </Button>
+        </View>
+      )}
+      {p.kind === "refund" && (
+        <Text variant="small">
+          {linked
+            ? `Refund of ${formatINR(linked.amountPaise)} paid to ${linked.shopName ?? "a payee"}, ${dayLabel(istDayKey(linked.occurredAt), now)}`
+            : "Refund"}
+        </Text>
+      )}
 
       <View className="gap-1">
         <Text variant="label" className="text-secondary">

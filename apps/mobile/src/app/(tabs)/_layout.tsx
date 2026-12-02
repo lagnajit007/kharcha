@@ -24,7 +24,7 @@ function TabBar({ state }: BottomTabBarProps) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Add a payment"
-        onPress={openAdd}
+        onPress={() => openAdd()}
         className="absolute -top-[72px] right-5 h-14 w-14 items-center justify-center rounded-full bg-accent shadow-lg active:opacity-80"
       >
         <Plus size={28} className="text-accent-foreground" />

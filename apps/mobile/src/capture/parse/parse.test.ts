@@ -1,4 +1,5 @@
 import { PARSER_VERSION, parseSms, type ParsedTxn } from "./index";
+import { maskMessage } from "./util";
 import sbi from "../../../tests/sms-corpus/sbi.json";
 import synthetic from "../../../tests/sms-corpus/synthetic.json";
 import negative from "../../../tests/sms-corpus/negative.json";
@@ -134,8 +135,37 @@ describe("edge cases (PRD §11)", () => {
     expect(future.type === "txn" && future.occurredAt).toBe(at);
   });
 
+  it("ignores receipts from merchants, refunds not yet credited, and account notices", () => {
+    expect(sms("Hi, recharge of Rs. 299 successfully credited to your mobile number.", at, "VM-AIRTEL-S")).toEqual({
+      type: "ignore",
+      reason: "merchant",
+    });
+    expect(sms("We have received a payment of Rs.5000 against your rent. Thank you.", at, "AD-RENTCO-S")).toEqual({
+      type: "ignore",
+      reason: "merchant",
+    });
+    expect(
+      sms("Refund of Rs. 114.00 for your order has been initiated and will be credited by Sep 28.", at, "AX-SBIUPI-S"),
+    ).toEqual({ type: "ignore", reason: "upcoming" });
+    expect(sms("A request has been received to recover your account. If not done by you, call us.")).toEqual({
+      type: "ignore",
+      reason: "info",
+    });
+  });
+
   it("ignores promos and plain information", () => {
     expect(sms("Get a pre-approved loan of Rs 5,00,000. Apply now!")).toEqual({ type: "ignore", reason: "promo" });
     expect(sms("SBI branches will remain open on Sunday.")).toEqual({ type: "ignore", reason: "info" });
+  });
+});
+
+describe("maskMessage (B9)", () => {
+  it("keeps the layout but hides numbers, UPI IDs and names", () => {
+    const masked = maskMessage(
+      "Dear UPI user A/C X9970 debited by 33.74 on date 12Jan26 trf to UMBIKA SHAHU Refno 101793158714 from ravi@okaxis",
+    );
+    expect(masked).not.toMatch(/9970|33\.74|UMBIKA|1017|ravi@/);
+    expect(masked).toContain("debited by 99.99 on date 99Jan99 trf to NAME");
+    expect(masked).toContain("name@bank");
   });
 });

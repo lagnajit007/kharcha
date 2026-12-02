@@ -6,7 +6,7 @@
  */
 import { UPI_ID, bankFromSender, clean, findAmount, findStatedDate, last4, occurredAt, toPaise } from "./util";
 
-export const PARSER_VERSION = 1;
+export const PARSER_VERSION = 2;
 
 export type SmsInput = { sender: string; body: string; receivedAt: number };
 
@@ -28,7 +28,8 @@ export type ParsedTxn = {
   hint: "card_bill" | "refund" | null;
 };
 
-export type IgnoreReason = "failed" | "pending" | "otp" | "mandate" | "request" | "upcoming" | "promo" | "info";
+export type IgnoreReason =
+  "failed" | "pending" | "otp" | "mandate" | "request" | "upcoming" | "promo" | "merchant" | "info";
 export type ParseResult = ParsedTxn | { type: "ignore"; reason: IgnoreReason } | { type: "unrecognised" };
 
 // ---------------------------------------------------------------------------------------------
@@ -41,7 +42,7 @@ const IGNORE: [IgnoreReason, RegExp][] = [
   ["otp", /\b(otp|one[- ]time password|verification code)\b.*\b(is|for)\b|\b\d{4,8}\b (is|as) (your|the) (otp|code)/i],
   ["mandate", /\bmandate\b.*\b(created|cancelled|canceled|revoked|registered|modified|paused|active)\b|\bUMN\b/i],
   ["request", /\b(has requested money|collect request|requested (rs|inr))\b/i],
-  ["upcoming", /\b(will be (debited|deducted|processed)|is due on|due date)\b/i],
+  ["upcoming", /\b(will be (debited|deducted|processed|credited)|is due on|due date|has been initiated)\b/i],
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -355,13 +356,24 @@ const PROMO = /\b(offer|pre-approved|apply now|cashback|loan|reward points|limit
 
 /** Looks like money moved, but no rule could read it. */
 const looksFinancial = (b: string) =>
-  ((findAmount(b) !== null || /\b(a\/c|acct|account)\b/i.test(b)) && (DEBIT.test(b) || CREDIT.test(b))) ||
+  (findAmount(b) !== null && (DEBIT.test(b) || CREDIT.test(b))) ||
+  (/\b(a\/c|acct)\b/i.test(b) && /\b(debited|credited)\b/i.test(b)) ||
   /(डेबिट|क्रेडिट|जमा|निकासी)/.test(b);
+
+/**
+ * Banks and UPI apps. Other senders (telecoms, food apps, landlords, utilities) send receipts for
+ * payments the bank SMS already reports, so they never become payments or "unrecognised".
+ */
+export const isMoneySender = (sender: string) =>
+  /(SBI|HDFC|ICICI|AXIS|KOTAK|BNK|BANK|UPI|IDFC|INDUS|YES|CANB|PNB|BOB|UNION|FED|RBL|AUBANK|IOB|UCO|BOI|IDBI|CITI|AMEX|SCB|HSBC|DBS|PAYTM|PHONPE|GPAY|CRED|NAVI|AMZPAY|JUPITER|FIBANK|SLICE)/i.test(
+    sender,
+  );
 
 // ---------------------------------------------------------------------------------------------
 
 export function parseSms({ sender, body, receivedAt }: SmsInput): ParseResult {
   const text = body.replace(/\r/g, "");
+  if (!isMoneySender(sender)) return { type: "ignore", reason: "merchant" };
   for (const [reason, re] of IGNORE) {
     // An autopay debit names its mandate but is still a payment (edge 7).
     if (reason === "mandate" && /\bdebited\b/i.test(text)) continue;

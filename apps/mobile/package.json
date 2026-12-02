@@ -1,7 +1,7 @@
 {
   "name": "kharcha-mobile",
   "version": "0.1.0",
-  "main": "expo-router/entry",
+  "main": "index.ts",
   "dependencies": {
     "@gorhom/bottom-sheet": "^5.2.14",
     "@noble/hashes": "^2.4.0",
@@ -13,6 +13,7 @@
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",
     "expo": "~58.1.0",
+    "expo-background-task": "~58.0.13",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
     "expo-device": "~58.0.5",
@@ -28,6 +29,7 @@
     "expo-sqlite": "~58.0.18",
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "expo-task-manager": "~58.0.14",
     "expo-web-browser": "~58.1.0",
     "lucide-react-native": "^1.84.0",
     "nativewind": "^4.2.7",

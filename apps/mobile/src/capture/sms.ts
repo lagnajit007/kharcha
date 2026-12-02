@@ -1,0 +1,82 @@
+/**
+ * Bridge to the Kotlin SMS module (modules/kharcha-sms) plus back-fill. Missing on iOS, in Expo Go
+ * and in tests, where every function reports "not available" instead of failing.
+ */
+import { PermissionsAndroid, Platform } from "react-native";
+import { requireOptionalNativeModule } from "expo";
+import type { Db } from "@/db/types";
+import { getSetting, setSetting } from "@/db/repo";
+import { LAST_PROCESSED_KEY, ingestMessages, type IngestStats } from "./ingest";
+import type { SmsInput } from "./parse";
+
+type NativeSms = {
+  hasPermission(): boolean;
+  readSms(sinceMs: number, limit: number): Promise<SmsInput[]>;
+  isIgnoringBatteryOptimizations(): boolean;
+  openBatterySettings(): void;
+  addListener(event: "onSms", listener: (e: { count: number }) => void): { remove(): void };
+};
+
+const native = Platform.OS === "android" ? requireOptionalNativeModule<NativeSms>("KharchaSms") : null;
+
+export const SMS_ENABLED_KEY = "sms.enabled";
+export const SMS_IMPORT_DAYS_KEY = "sms.importDays";
+export const IMPORT_CHOICES = [30, 60, 90] as const;
+const DAY_MS = 86_400_000;
+const PAGE = 500;
+const BATCH = 200;
+
+export const smsAvailable = () => native !== null;
+export const hasSmsPermission = () => native?.hasPermission() ?? false;
+export const isSmsEnabled = (db: Db) => getSetting(db, SMS_ENABLED_KEY, "0") === "1";
+export const batteryRestricted = () => (native ? !native.isIgnoringBatteryOptimizations() : false);
+export const openBatterySettings = () => native?.openBatterySettings();
+export const onNewSms = (listener: () => void) => native?.addListener("onSms", listener) ?? { remove() {} };
+
+/** Asks for both SMS permissions (B1). Returns whether they were granted; denying is fine (edge 12). */
+export async function requestSmsPermission(): Promise<boolean> {
+  if (!native) return false;
+  const result = await PermissionsAndroid.requestMultiple([
+    PermissionsAndroid.PERMISSIONS.READ_SMS,
+    PermissionsAndroid.PERMISSIONS.RECEIVE_SMS,
+  ]);
+  return Object.values(result).every((r) => r === PermissionsAndroid.RESULTS.GRANTED);
+}
+
+/** Where back-fill starts: after the last processed SMS, or the chosen import range on first run. */
+export function backfillStart(db: Db, now = Date.now()) {
+  const last = Number(getSetting(db, LAST_PROCESSED_KEY, "0"));
+  if (last > 0) return last;
+  const days = Number(getSetting(db, SMS_IMPORT_DAYS_KEY, "90"));
+  return now - days * DAY_MS;
+}
+
+/**
+ * Reads the SMS inbox from `sinceMs` in pages and ingests in batches (B2, edge 11). `run` is the
+ * provider's `mutate`, so screens refresh after every batch.
+ */
+export async function backfill(
+  run: <T>(fn: (db: Db) => T) => T,
+  sinceMs: number,
+  onProgress?: (done: number) => void,
+): Promise<IngestStats> {
+  const total: IngestStats = { seen: 0, duplicates: 0, created: 0, merged: 0, ignored: 0, unrecognised: 0 };
+  if (!native || !native.hasPermission()) return total;
+  let since = sinceMs;
+  for (;;) {
+    const page = await native.readSms(since, PAGE);
+    for (let i = 0; i < page.length; i += BATCH) {
+      const stats = run((db) => ingestMessages(db, page.slice(i, i + BATCH)));
+      for (const k of Object.keys(total) as (keyof IngestStats)[]) total[k] += stats[k];
+      onProgress?.(total.seen);
+    }
+    if (page.length < PAGE) break;
+    since = page[page.length - 1].receivedAt;
+  }
+  return total;
+}
+
+export function setSmsEnabled(db: Db, on: boolean, importDays?: number) {
+  setSetting(db, SMS_ENABLED_KEY, on ? "1" : "0");
+  if (importDays) setSetting(db, SMS_IMPORT_DAYS_KEY, String(importDays));
+}

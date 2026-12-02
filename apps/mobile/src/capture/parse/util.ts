@@ -68,3 +68,17 @@ export const clean = (name: string | undefined) => {
     .replace(/[.,;:-]+$/, "");
   return n ? n : null;
 };
+
+/**
+ * A copy of a message that is safe to share for "send format to developer" (B9): numbers, UPI IDs
+ * and names after "to"/"from" are masked, the wording and layout stay. Runs on the phone only.
+ */
+export function maskMessage(body: string) {
+  return body
+    .replace(/\b[\w.-]{2,}@[a-z][a-z0-9]{1,15}\b/gi, "name@bank")
+    .replace(
+      /\b(to|from|by|trf to|transfer from)\s+((?:[A-Z][\w.&'-]*\s?){1,4})/g,
+      (_, lead: string) => `${lead} NAME `,
+    )
+    .replace(/\d/g, "9");
+}

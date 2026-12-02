@@ -19,13 +19,24 @@ const fieldClass = "h-12 rounded-control border border-border bg-surface px-3 te
  * Quick add (A4) and edit (A5) in one form. For a known shop: amount → tap the shop chip → Save,
  * with items and UPI app pre-filled from shop memory.
  */
-export function PaymentForm({ editing, onDone }: { editing?: PaymentRow | null; onDone: (message: string) => void }) {
+export function PaymentForm({
+  editing,
+  prefillAmountPaise,
+  onDone,
+}: {
+  editing?: PaymentRow | null;
+  /** Starting amount, e.g. from an unrecognised bank SMS. */
+  prefillAmountPaise?: number | null;
+  onDone: (message: string) => void;
+}) {
   const { db, mutate } = useDb();
   const insets = useSafeAreaInsets();
   const shops = useQuery(listShops);
   const items = useQuery((db) => listItems(db, { includeArchived: false }));
 
-  const [amountText, setAmountText] = useState(editing ? String(editing.amountPaise / 100) : "");
+  const [amountText, setAmountText] = useState(
+    editing ? String(editing.amountPaise / 100) : prefillAmountPaise ? String(prefillAmountPaise / 100) : "",
+  );
   const [shopName, setShopName] = useState(editing?.shopName ?? "");
   const [upiApp, setUpiApp] = useState(editing?.upiApp ?? "gpay");
   const [selected, setSelected] = useState<string[]>(

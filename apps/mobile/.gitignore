@@ -48,3 +48,7 @@ example
 
 # On-device walkthrough screenshots (local only)
 docs/screenshots/
+
+# Native module build output
+modules/*/android/build/
+modules/*/android/.cxx/

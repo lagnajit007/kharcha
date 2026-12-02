@@ -24,6 +24,15 @@ export type IngestStats = {
   unrecognised: number;
 };
 
+/**
+ * Banks, UPI apps and card issuers send from DLT headers ("AX-SBIUPI-S", "VM-HDFCBK", "SBIINB").
+ * Messages from phone numbers are personal and are never read or stored.
+ */
+export const isTransactionalSender = (sender: string) => {
+  const s = sender.trim();
+  return !/^\+?[\d\s-]{5,}$/.test(s) && /^([A-Z]{2}-)?[A-Z0-9]{3,9}(-[A-Z])?$/i.test(s) && /[A-Z]/i.test(s);
+};
+
 const hashOf = (m: SmsInput) => bytesToHex(sha256(utf8ToBytes(`${m.sender}\u0000${m.receivedAt}\u0000${m.body}`)));
 
 /** "RAVI MEHTA" → "Ravi Mehta"; mixed-case names and UPI IDs stay as written. */
@@ -229,6 +238,10 @@ export function ingestMessages(
     for (const m of messages) {
       stats.seen++;
       latest = Math.max(latest, m.receivedAt);
+      if (type === "sms" && !isTransactionalSender(m.sender)) {
+        stats.ignored++;
+        continue;
+      }
       const inserted = tx
         .insert(sourceEvent)
         .values({
@@ -257,7 +270,8 @@ export function ingestMessages(
         tx.update(sourceEvent).set({ status: "unrecognised" }).where(eq(sourceEvent.id, inserted.id)).run();
         stats.unrecognised++;
       } else {
-        tx.update(sourceEvent).set({ reason: r.reason }).where(eq(sourceEvent.id, inserted.id)).run();
+        // Only the reason is kept for ignored messages; their text isn't needed for anything.
+        tx.update(sourceEvent).set({ reason: r.reason, rawText: null }).where(eq(sourceEvent.id, inserted.id)).run();
         stats.ignored++;
       }
     }

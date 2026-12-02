@@ -18,7 +18,7 @@ import {
   savePayment,
   seedStarter,
 } from "@/db/repo";
-import { LAST_PROCESSED_KEY, ingestMessages, reparseStored } from "./ingest";
+import { LAST_PROCESSED_KEY, ingestMessages, isTransactionalSender, reparseStored } from "./ingest";
 import { PARSER_VERSION } from "./parse";
 import sbi from "../../tests/sms-corpus/sbi.json";
 import negative from "../../tests/sms-corpus/negative.json";
@@ -104,6 +104,27 @@ describe("ingest (B2, B5, B6)", () => {
     });
     expect(stats.merged).toBe(1);
     expect(payments(db)).toHaveLength(1);
+  });
+});
+
+describe("privacy", () => {
+  it("never reads personal SMS from phone numbers", async () => {
+    expect(isTransactionalSender("AX-SBIUPI-S")).toBe(true);
+    expect(isTransactionalSender("VM-HDFCBK")).toBe(true);
+    expect(isTransactionalSender("+919876543210")).toBe(false);
+    expect(isTransactionalSender("98765 43210")).toBe(false);
+    const db = await fresh();
+    const stats = ingestMessages(db, [{ ...sbiDebit("20.00", "TEA", "512345670070"), sender: "+919876543210" }]);
+    expect(stats).toMatchObject({ ignored: 1, created: 0 });
+    expect(db.select().from(sourceEvent).all()).toHaveLength(0);
+  });
+
+  it("keeps message text only for payments and unrecognised messages", async () => {
+    const db = await fresh();
+    ingestMessages(db, [...sbi.slice(0, 3), ...negative.slice(0, 10)]);
+    const events = db.select().from(sourceEvent).all();
+    expect(events.filter((e) => e.status === "ignored").every((e) => e.rawText === null && e.reason)).toBe(true);
+    expect(events.filter((e) => e.status === "txn").every((e) => e.rawText)).toBe(true);
   });
 });
 

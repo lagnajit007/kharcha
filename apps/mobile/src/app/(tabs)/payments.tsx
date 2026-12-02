@@ -1,5 +1,6 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
+import { router } from "expo-router";
 import { FlashList } from "@shopify/flash-list";
 import { useQuery } from "@/db/provider";
 import {
@@ -59,7 +60,7 @@ export default function Payments() {
     itemId: { label: "Item", values: items.map((i) => ({ value: i.id, label: i.name })) },
   };
   const activeLabel = (k: FilterKind) => options[k].values.find((v) => v.value === filters[k])?.label;
-  const hasFilters = Object.values(filters).some((v) => v !== undefined) || query.trim().length > 0;
+  const hasFilters = Object.values(filters).some((v) => v !== undefined && v !== false) || query.trim().length > 0;
 
   if (!anyPayments) {
     return (
@@ -67,8 +68,15 @@ export default function Payments() {
         <Empty
           icon={<ReceiptText size={24} className="text-secondary" />}
           title="No payments yet"
-          body="Add a payment by hand now; automatic capture from bank SMS arrives in the next update."
-          action={<Button onPress={openAdd}>Add a payment</Button>}
+          body="Let Kharcha read your bank SMS to bring payments in, or add one by hand."
+          action={
+            <View className="gap-2">
+              <Button onPress={() => router.push("/capture")}>Read bank SMS</Button>
+              <Button variant="secondary" onPress={() => openAdd()}>
+                Add a payment
+              </Button>
+            </View>
+          }
         />
       </Screen>
     );
@@ -90,6 +98,11 @@ export default function Payments() {
           />
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+          <Chip
+            label="To tag"
+            selected={!!filters.untagged}
+            onPress={() => setFilters({ ...filters, untagged: filters.untagged ? undefined : true })}
+          />
           {(Object.keys(options) as FilterKind[]).map((k) => (
             <Chip
               key={k}

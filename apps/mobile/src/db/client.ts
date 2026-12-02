@@ -19,9 +19,11 @@ export class KeyMismatchError extends Error {}
 const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
 /** 256-bit random key, created once and kept only in the Android Keystore-backed secure store (A2). */
-async function getOrCreateKey() {
+async function getOrCreateKey(existingOnly: boolean) {
   const existing = await SecureStore.getItemAsync(KEY_NAME);
   if (existing) return existing;
+  // Background work must never make a new key: that would orphan the existing database.
+  if (existingOnly) throw new KeyMismatchError("No database key yet");
   const key = toHex(await Crypto.getRandomBytesAsync(32));
   await SecureStore.setItemAsync(KEY_NAME, key, {
     keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
@@ -29,8 +31,8 @@ async function getOrCreateKey() {
   return key;
 }
 
-export async function openDatabase(): Promise<{ db: Db; sqlite: SQLiteDatabase }> {
-  const key = await getOrCreateKey();
+export async function openDatabase(opts: { existingOnly?: boolean } = {}): Promise<{ db: Db; sqlite: SQLiteDatabase }> {
+  const key = await getOrCreateKey(opts.existingOnly ?? false);
   const sqlite = openDatabaseSync(DB_NAME, { enableChangeListener: true });
 
   // Must run before anything else touches the file. Raw-key form: no passphrase derivation needed.

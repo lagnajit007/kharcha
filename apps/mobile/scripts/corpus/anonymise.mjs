@@ -15,6 +15,12 @@ if (!input || !out) {
   process.exit(1);
 }
 let seed = Number(rest[rest.indexOf("--seed") + 1]) || 20261202;
+const REDACT = rest.includes("--redact")
+  ? rest[rest.indexOf("--redact") + 1]
+      .split(",")
+      .map((w) => w.trim())
+      .filter(Boolean)
+  : [];
 const rand = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
 const randDigits = (n) =>
   Array.from({ length: n }, (_, i) => (i === 0 ? 1 + Math.floor(rand() * 9) : Math.floor(rand() * 10))).join("");
@@ -95,6 +101,17 @@ const msgCount = new Map();
 for (const r of raw)
   for (const t of new Set(r.body.toLowerCase().match(/[a-z][a-z.\-/]*/g) ?? []))
     msgCount.set(t, (msgCount.get(t) ?? 0) + 1);
+// The phone owner's name shows up after greetings ("Hi RAVI KUMAR,") and then on its own elsewhere,
+// often enough to look like wording. Collect greeted names first and redact them everywhere.
+for (const r of raw) {
+  const m = r.body.match(/\b(?:Hi|Hello|Dear)\s+((?:[A-Z][A-Za-z.'-]*\s?){1,4})/);
+  if (!m) continue;
+  for (const w of m[1].trim().split(/\s+/)) {
+    const t = w.replace(/[.,]$/, "");
+    if (t.length > 1 && !VOCAB.has(t.toLowerCase())) REDACT.push(t);
+  }
+}
+
 const isWording = (t) => VOCAB.has(t.toLowerCase()) || (msgCount.get(t.toLowerCase()) ?? 0) >= 6;
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -203,6 +220,20 @@ function anonymise(body) {
   );
   b = b.replace(/(\btowards )(.+?)( for | from )/gi, (_, l, n, t) => span(l, n, t));
   b = b.replace(/(linked to mobile \S+?-)(.+?)( \(IMPS)/gi, (_, l, n, t) => span(l, n, t));
+  // Greetings name the phone's owner ("Hi RAVI KUMAR,"), often in many messages, so frequency
+  // can't tell it apart from wording. Anything after Hi/Hello/Dear up to wording is a name.
+  b = b.replace(/\b(Hi|Hello|Dear)\s+((?:[A-Z][A-Za-z.'\-]*\s?){1,4})/g, (m, lead, run) => {
+    const words = run.trim().split(/\s+/);
+    let n = 0;
+    while (n < words.length && !VOCAB.has(words[n].replace(/[.,]$/, "").toLowerCase())) n++;
+    if (!n) return m;
+    stats.names++;
+    const rest = words.slice(n).join(" ");
+    return `${lead} ${hold(fakeFor(words.slice(0, n).join(" ")))}${rest ? " " + rest : ""}${run.endsWith(" ") ? " " : ""}`;
+  });
+  // Words the person asks to remove everywhere (their own name, city, employer): --redact "A,B".
+  const escape = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const w of REDACT) b = b.replace(new RegExp(`\\b${escape(w)}\\b`, "gi"), () => hold(pick(LAST)));
   // Names after "to", "from", "by", "VPA", "towards" up to the next wording word or punctuation.
   b = b.replace(
     /\b(trf to|transfer from|to|from|by|towards|VPA|paid to|received from)\s+((?:[A-Z][A-Za-z&.'\-]*\s?){1,5})/g,

@@ -9,6 +9,7 @@ import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { DatabaseProvider } from "@/db/provider";
 import { LockProvider } from "@/lock/lock";
 import { PaymentsUiProvider } from "@/components/payments/payments-ui";
+import { CaptureProvider } from "@/capture/capture-provider";
 import { Text } from "@/components/ui/primitives";
 import { ShieldCheck } from "@/components/ui/icons";
 
@@ -58,11 +59,13 @@ export default function RootLayout() {
       <DatabaseProvider renderLoading={() => null} renderError={(reason) => <ErrorScreen reason={reason} />}>
         <HideSplash />
         <LockProvider>
-          <BottomSheetModalProvider>
-            <PaymentsUiProvider>
-              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }} />
-            </PaymentsUiProvider>
-          </BottomSheetModalProvider>
+          <CaptureProvider>
+            <BottomSheetModalProvider>
+              <PaymentsUiProvider>
+                <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }} />
+              </PaymentsUiProvider>
+            </BottomSheetModalProvider>
+          </CaptureProvider>
         </LockProvider>
       </DatabaseProvider>
     </GestureHandlerRootView>

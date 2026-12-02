@@ -1,6 +1,7 @@
 import { Alert, Pressable, ScrollView, Switch, View } from "react-native";
 import { router } from "expo-router";
 import { TIMEOUT_CHOICES, useLock } from "@/lock/lock";
+import { useCapture } from "@/capture/capture-provider";
 import { Chip, Section, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { ChevronRight } from "@/components/ui/icons";
@@ -33,9 +34,7 @@ function Row({
 }
 
 const LATER: [string, string][] = [
-  ["Automatic capture", "Bank SMS and UPI notifications — next update (Phase B)"],
   ["Prompts and quiet hours", "Phase C"],
-  ["Shop names", "Phase B"],
   ["Backup and restore", "Phase F"],
   ["Export to CSV", "Phase F"],
   ["Delete everything", "Phase F"],
@@ -44,6 +43,7 @@ const LATER: [string, string][] = [
 /** Settings (PRD §7). Phase A: app lock, categories and items; the rest says when it arrives. */
 export default function Settings() {
   const lock = useLock();
+  const capture = useCapture();
 
   const toggleLock = (on: boolean) => {
     if (on) return router.push("/lock-setup");
@@ -91,7 +91,20 @@ export default function Settings() {
           )}
         </Section>
 
+        <Section title="Capture">
+          <Row
+            label="Automatic capture"
+            hint={capture.enabled ? "On: reading bank SMS" : "Off: read payments from bank SMS"}
+            onPress={() => router.push("/capture")}
+          />
+        </Section>
+
         <Section title="Your data">
+          <Row
+            label="Shop names"
+            hint="Rename shops or merge duplicates from bank SMS"
+            onPress={() => router.push("/shops")}
+          />
           <Row
             label="Categories and items"
             hint="Add, rename, merge or archive"
