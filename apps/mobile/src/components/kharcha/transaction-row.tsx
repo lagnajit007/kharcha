@@ -9,11 +9,17 @@ import { Text } from "@/components/ui/primitives";
 function detail(p: PaymentRow) {
   if (p.kind === "self_transfer") return "Transfer between your accounts";
   if (p.kind === "refund") return "Refund";
+  if (p.kind === "paid_for_other" || p.kind === "reimbursable") {
+    const who = p.paidForName ? ` · ${p.paidForName}` : "";
+    const base = p.kind === "reimbursable" ? `Reimbursable${who}` : `Owed${who}`;
+    return p.settledAt ? `${base} (settled)` : base;
+  }
   const names = p.lines
     .filter((l) => l.itemName)
     .map((l) => `${itemEmoji(l.itemName!)} ${l.itemName}${l.qty > 1 ? ` ×${l.qty}` : ""}`);
   if (names.length)
     return names.length <= 2 ? names.join(", ") : `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
+  if (p.status === "ignored") return "Skipped";
   return p.status === "untagged" && p.direction === "debit" ? "Tap to tag" : "No items";
 }
 

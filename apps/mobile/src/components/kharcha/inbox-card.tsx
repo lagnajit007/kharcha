@@ -9,8 +9,7 @@ export type QuickTag = { itemId: number; name: string; category: string | null }
 
 /**
  * Home's To-tag card (DESIGN.md §6, UX-PRINCIPLES §7): haldi-soft, "4 payments to tag", the next 3.
- * Swipe a row right to accept its top suggestion; tap it for "What was it?". When everything is
- * tagged the card says so calmly, then goes away.
+ * Swipe right to accept its top suggestion, swipe left to skip, or tap for "What was it?".
  */
 export function InboxCard({
   total,
@@ -18,12 +17,14 @@ export function InboxCard({
   topSuggestion,
   onOpen,
   onAccept,
+  onSkip,
 }: {
   total: number;
   rows: PaymentRow[];
   topSuggestion: (paymentId: number) => QuickTag;
   onOpen: (p: PaymentRow) => void;
   onAccept: (p: PaymentRow, tag: NonNullable<QuickTag>) => void;
+  onSkip?: (p: PaymentRow) => void;
 }) {
   if (!total) return null;
   return (
@@ -31,24 +32,48 @@ export function InboxCard({
       <Text variant="heading">
         {total} {total === 1 ? "payment" : "payments"} to tag
       </Text>
-      <Text variant="caption">Swipe right to accept the suggestion, or tap to choose.</Text>
+      <Text variant="caption">
+        {onSkip
+          ? "Swipe right to tag, left to skip, or tap to choose."
+          : "Swipe right to accept the suggestion, or tap to choose."}
+      </Text>
       {rows.map((p) => {
         const top = topSuggestion(p.id);
         return (
           <ReanimatedSwipeable
             key={p.id}
-            enabled={!!top}
+            enabled={!!top || !!onSkip}
             friction={1.5}
             leftThreshold={72}
+            rightThreshold={72}
             overshootLeft={false}
-            onSwipeableOpen={() => top && onAccept(p, top)}
-            renderLeftActions={() => (
-              <View className="my-1 justify-center rounded-input bg-lime px-4">
-                <Text variant="label" className="text-on-lime">
-                  {top ? `${itemEmoji(top.name, top.category)} ${top.name}` : ""}
-                </Text>
-              </View>
-            )}
+            overshootRight={false}
+            onSwipeableOpen={(direction) => {
+              if (direction === "right" && top) onAccept(p, top);
+              else if (direction === "left" && onSkip) onSkip(p);
+            }}
+            renderLeftActions={
+              top
+                ? () => (
+                    <View className="my-1 justify-center rounded-input bg-lime px-4">
+                      <Text variant="label" className="text-on-lime">
+                        {`${itemEmoji(top.name, top.category)} ${top.name}`}
+                      </Text>
+                    </View>
+                  )
+                : undefined
+            }
+            renderRightActions={
+              onSkip
+                ? () => (
+                    <View className="my-1 justify-center rounded-input bg-surface-muted px-4">
+                      <Text variant="label" className="text-text-muted">
+                        Skip
+                      </Text>
+                    </View>
+                  )
+                : undefined
+            }
           >
             <View className="rounded-input bg-surface">
               <TransactionRow payment={p} onPress={onOpen} />

@@ -5,12 +5,16 @@ import { payment, shopItemStat, sourceEvent } from "@/db/schema";
 import {
   confirmTransferPair,
   countUnrecognised,
+  createAutoRule,
   dismissUnrecognised,
   getPayment,
   getSetting,
+  listItems,
   listPayments,
   listShopDetails,
   listUnrecognised,
+  markPaidForOther,
+  matchingOwedForCredit,
   mergeShops,
   monthSummary,
   purgeMessageText,
@@ -318,5 +322,32 @@ describe("unrecognised messages (B9, edge 8)", () => {
     expect(reparseStored(db)).toBe(1);
     expect(payments(db)[0]).toMatchObject({ amountPaise: 4200 });
     expect(countUnrecognised(db)).toBe(0);
+  });
+});
+
+describe("Phase C capture integration (auto-tag rule & owed credit match)", () => {
+  it("applies matching auto-tag rule on SMS ingest and suggests owed settlement on credit", async () => {
+    const db = await fresh();
+    const milk = listItems(db).find((i) => i.name === "Milk")!;
+    ingestMessages(db, [sbiDebit("60.00", "NANDINI MILK", "512345670070", T0 - 86_400_000)]);
+    const first = payments(db)[0];
+    createAutoRule(db, first.shopId!, 6000, milk.id, T0);
+
+    const createdIds: number[] = [];
+    ingestMessages(db, [sbiDebit("60.00", "NANDINI MILK", "512345670071", T0)], {
+      onCreated: (id) => createdIds.push(id),
+    });
+    expect(createdIds).toHaveLength(1);
+    const autoTagged = getPayment(db, createdIds[0])!;
+    expect(autoTagged.status).toBe("tagged");
+    expect(autoTagged.autoRuleId).not.toBeNull();
+    expect(autoTagged.lines[0]?.itemId).toBe(milk.id);
+
+    // Paid for Rahul earlier -> Rahul sends ₹500 back -> matchingOwedForCredit detects it (edge 14)
+    const billId = savePayment(db, { amountPaise: 50000, shopName: "Cafe", upiApp: "gpay", lines: [] }, T0 - 3600_000);
+    markPaidForOther(db, billId, { kind: "paid_for_other", personName: "Rahul" }, T0);
+    ingestMessages(db, [sbiCredit("500.00", "RAHUL SHARMA", "512345670072", T0 + 1000)]);
+    const incoming = payments(db).find((p) => p.direction === "credit")!;
+    expect(matchingOwedForCredit(db, incoming.id).map((o) => o.id)).toEqual([billId]);
   });
 });

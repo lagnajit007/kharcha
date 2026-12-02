@@ -10,15 +10,26 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
 import { Pencil } from "@/components/ui/icons";
 import { useDb, useQuery } from "@/db/provider";
-import { confirmTransferPair, deletePayment, getPayment, setPaymentKind, type PaymentRow } from "@/db/repo";
+import {
+  confirmTransferPair,
+  deletePayment,
+  getPayment,
+  markPaidForOther,
+  matchingOwedForCredit,
+  setPaymentKind,
+  settleOwedPayment,
+  unsettleOwedPayment,
+  type PaymentRow,
+} from "@/db/repo";
 import { formatINR } from "@/lib/money";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { appLabel, itemEmoji } from "@/lib/starter";
 import { Money } from "@/components/ui/money";
 import { Button, Card, Text } from "@/components/ui/primitives";
 import { MerchantAvatar } from "@/components/kharcha/merchant-avatar";
+import { OwedForm } from "@/components/kharcha/owed-form";
 import { ReceiptEdge } from "@/components/kharcha/receipt-edge";
-import { TagSheet } from "@/components/kharcha/tag-sheet";
+import { TagSheet, type TagActionOffer } from "@/components/kharcha/tag-sheet";
 import { PaymentForm } from "./payment-sheet";
 import { useNow } from "@/hooks/use-now";
 
@@ -27,13 +38,15 @@ type Ctx = {
   /** Untagged spends open "What was it?"; everything else opens the detail sheet. */
   openDetail: (p: PaymentRow) => void;
   openTag: (p: PaymentRow) => void;
-  /** Snackbar with an optional Undo (UX-PRINCIPLES §6). */
-  notify: (message: string, undo?: () => void) => void;
+  openTagById: (id: number) => void;
+  /** Snackbar with optional Undo (UX-PRINCIPLES §6) and optional quick action (e.g. Auto-tag). */
+  notify: (message: string, undo?: () => void, action?: TagActionOffer) => void;
 };
 const PaymentsUiContext = createContext<Ctx>({
   openAdd: () => {},
   openDetail: () => {},
   openTag: () => {},
+  openTagById: () => {},
   notify: () => {},
 });
 
@@ -71,7 +84,12 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
   const [formKey, setFormKey] = useState(0);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [tagId, setTagId] = useState<number | null>(null);
-  const [toast, setToast] = useState<{ message: string; undo?: () => void; key: number } | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    undo?: () => void;
+    action?: TagActionOffer;
+    key: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!toast) return;
@@ -79,7 +97,11 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const notify = useCallback((message: string, undo?: () => void) => setToast({ message, undo, key: Date.now() }), []);
+  const notify = useCallback(
+    (message: string, undo?: () => void, action?: TagActionOffer) =>
+      setToast({ message, undo, action, key: Date.now() }),
+    [],
+  );
 
   const openAdd = useCallback((opts?: { amountPaise?: number | null }) => {
     setEditing(null);
@@ -88,10 +110,12 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
     formRef.current?.present();
   }, []);
 
-  const openTag = useCallback((p: PaymentRow) => {
-    setTagId(p.id);
+  const openTagById = useCallback((id: number) => {
+    setTagId(id);
     tagRef.current?.present();
   }, []);
+
+  const openTag = useCallback((p: PaymentRow) => openTagById(p.id), [openTagById]);
 
   const openDetail = useCallback(
     (p: PaymentRow) => {
@@ -111,7 +135,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <PaymentsUiContext.Provider value={{ openAdd, openDetail, openTag, notify }}>
+    <PaymentsUiContext.Provider value={{ openAdd, openDetail, openTag, openTagById, notify }}>
       {children}
 
       <BottomSheetModal
@@ -142,9 +166,9 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
       >
         <TagSheetHost
           paymentId={tagId}
-          onTagged={(message, undo) => {
+          onTagged={(message, undo, action) => {
             tagRef.current?.dismiss();
-            notify(message, undo);
+            notify(message, undo, action);
           }}
           onDetails={(p) => startEdit(p)}
         />
@@ -156,6 +180,10 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
             <PaymentDetail
               id={detailId}
               onEdit={startEdit}
+              onNotify={(message, undo) => {
+                detailRef.current?.dismiss();
+                notify(message, undo);
+              }}
               onDeleted={(message) => {
                 detailRef.current?.dismiss();
                 notify(message);
@@ -174,6 +202,20 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
           className="absolute bottom-48 left-5 right-5 min-h-12 flex-row items-center gap-3 rounded-input bg-hero px-4 py-3"
         >
           <Text className="flex-1 text-on-hero">{toast.message}</Text>
+          {toast.action && (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={() => {
+                toast.action?.onPress();
+                setToast(null);
+              }}
+            >
+              <Text variant="label" className="text-lime">
+                {toast.action.label}
+              </Text>
+            </Pressable>
+          )}
           {toast.undo && (
             <Pressable
               accessibilityRole="button"
@@ -200,7 +242,7 @@ function TagSheetHost({
   onDetails,
 }: {
   paymentId: number | null;
-  onTagged: (message: string, undo: () => void) => void;
+  onTagged: (message: string, undo?: () => void, action?: TagActionOffer) => void;
   onDetails: (p: PaymentRow) => void;
 }) {
   const p = useQuery((db) => (paymentId ? getPayment(db, paymentId) : undefined), [paymentId]);
@@ -211,19 +253,26 @@ function TagSheetHost({
 function PaymentDetail({
   id,
   onEdit,
+  onNotify,
   onDeleted,
 }: {
   id: number;
   onEdit: (p: PaymentRow) => void;
+  onNotify: (message: string, undo?: () => void) => void;
   onDeleted: (message: string) => void;
 }) {
   const { mutate } = useDb();
   const insets = useSafeAreaInsets();
   const now = useNow();
+  const [owedMode, setOwedMode] = useState(false);
   const p = useQuery((db) => getPayment(db, id), [id]);
   const linked = useQuery(
     (db) => (p?.linkedPaymentId ? getPayment(db, p.linkedPaymentId) : undefined),
     [p?.linkedPaymentId],
+  );
+  const owedMatches = useQuery(
+    (db) => (p?.direction === "credit" ? matchingOwedForCredit(db, p.id) : []),
+    [p?.id, p?.direction],
   );
   if (!p) return null;
 
@@ -299,57 +348,133 @@ function PaymentDetail({
               : "Refund"}
           </Text>
         )}
-
-        <View className="gap-1">
-          <Text variant="label" className="text-text-muted">
-            What it bought
-          </Text>
-          {p.lines.length ? (
-            p.lines.map((l) => (
-              <View key={l.id} className="min-h-12 flex-row items-center justify-between border-b border-border">
-                <Text>
-                  {itemEmoji(l.itemName ?? "")} {l.itemName ?? "Item"}
-                  {l.qty > 1 ? ` ×${l.qty}` : ""}
+        {(p.kind === "paid_for_other" || p.kind === "reimbursable") && (
+          <Card className="flex-row items-center justify-between gap-3 bg-haldi-soft">
+            <View className="flex-1 gap-0.5">
+              <Text variant="body-strong">
+                {p.kind === "reimbursable" ? "Reimbursable" : "Paid for someone else"}
+                {p.paidForName ? ` · ${p.paidForName}` : ""}
+              </Text>
+              <Text variant="caption">
+                {p.settledAt ? `Settled ${dayLabel(istDayKey(p.settledAt), now)}` : "Waiting to get paid back"}
+              </Text>
+            </View>
+            <Button
+              variant={p.settledAt ? "tertiary" : "secondary"}
+              size="md"
+              onPress={() => {
+                if (p.settledAt) {
+                  mutate((db) => unsettleOwedPayment(db, p.id));
+                } else {
+                  mutate((db) => settleOwedPayment(db, p.id));
+                  onNotify("Marked settled", () => mutate((db) => unsettleOwedPayment(db, p.id)));
+                }
+              }}
+            >
+              {p.settledAt ? "Reopen" : "Got paid"}
+            </Button>
+          </Card>
+        )}
+        {owedMatches.length > 0 && (
+          <Card className="gap-2 bg-haldi-soft">
+            <Text variant="body-strong">Settling something owed to you?</Text>
+            {owedMatches.slice(0, 2).map((o) => (
+              <View key={o.id} className="flex-row items-center justify-between gap-2">
+                <Text variant="caption" className="flex-1" numberOfLines={1}>
+                  {o.paidForName ?? o.shopName ?? "Owed"} · {formatINR(o.amountPaise)}
                 </Text>
-                <Money paise={l.amountPaise} />
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onPress={() => {
+                    mutate((db) => settleOwedPayment(db, o.id));
+                    onNotify(`Marked ${formatINR(o.amountPaise)} settled`, () =>
+                      mutate((db) => unsettleOwedPayment(db, o.id)),
+                    );
+                  }}
+                >
+                  Mark settled
+                </Button>
               </View>
-            ))
-          ) : (
-            <Text variant="caption">No items yet. Tap Edit to add what you bought.</Text>
-          )}
-        </View>
-
-        {p.note && (
-          <View className="gap-1">
-            <Text variant="label" className="text-text-muted">
-              Note
-            </Text>
-            <Text>{p.note}</Text>
-          </View>
+            ))}
+          </Card>
         )}
 
-        {(p.rawPayee && p.rawPayee !== p.shopName) || p.rawUpiId ? (
-          <View className="gap-1">
-            <Text variant="label" className="text-text-muted">
-              From bank message
-            </Text>
-            <Text variant="caption">{[p.rawPayee, p.rawUpiId].filter(Boolean).join(" · ")}</Text>
-          </View>
-        ) : null}
+        {owedMode ? (
+          <OwedForm
+            amountPaise={p.amountPaise}
+            onCancel={() => setOwedMode(false)}
+            onSave={(opts) => {
+              mutate((db) => markPaidForOther(db, p.id, opts));
+              setOwedMode(false);
+              onNotify(opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you");
+            }}
+          />
+        ) : (
+          <>
+            <View className="gap-1">
+              <Text variant="label" className="text-text-muted">
+                What it bought
+              </Text>
+              {p.lines.length ? (
+                p.lines.map((l) => (
+                  <View key={l.id} className="min-h-12 flex-row items-center justify-between border-b border-border">
+                    <Text>
+                      {itemEmoji(l.itemName ?? "")} {l.itemName ?? "Item"}
+                      {l.qty > 1 ? ` ×${l.qty}` : ""}
+                    </Text>
+                    <Money paise={l.amountPaise} />
+                  </View>
+                ))
+              ) : (
+                <Text variant="caption">No items yet. Tap Edit to add what you bought.</Text>
+              )}
+              {p.autoRuleId !== null && (
+                <Text variant="caption" className="pt-1">
+                  Auto-tagged by a rule
+                </Text>
+              )}
+            </View>
 
-        <View className="flex-row items-center justify-between">
-          <Button variant="destructive" size="md" onPress={confirmDelete}>
-            Delete
-          </Button>
-          <Button
-            variant="secondary"
-            size="md"
-            onPress={() => onEdit(p)}
-            icon={<Pencil size={18} className="text-neem" />}
-          >
-            Edit
-          </Button>
-        </View>
+            {p.note && (
+              <View className="gap-1">
+                <Text variant="label" className="text-text-muted">
+                  Note
+                </Text>
+                <Text>{p.note}</Text>
+              </View>
+            )}
+
+            {(p.rawPayee && p.rawPayee !== p.shopName) || p.rawUpiId ? (
+              <View className="gap-1">
+                <Text variant="label" className="text-text-muted">
+                  From bank message
+                </Text>
+                <Text variant="caption">{[p.rawPayee, p.rawUpiId].filter(Boolean).join(" · ")}</Text>
+              </View>
+            ) : null}
+
+            {p.kind === "spend" && p.direction === "debit" && (
+              <Button variant="tertiary" size="md" className="self-start" onPress={() => setOwedMode(true)}>
+                Paid for someone else
+              </Button>
+            )}
+
+            <View className="flex-row items-center justify-between">
+              <Button variant="destructive" size="md" onPress={confirmDelete}>
+                Delete
+              </Button>
+              <Button
+                variant="secondary"
+                size="md"
+                onPress={() => onEdit(p)}
+                icon={<Pencil size={18} className="text-neem" />}
+              >
+                Edit
+              </Button>
+            </View>
+          </>
+        )}
       </View>
       <ReceiptEdge />
     </View>

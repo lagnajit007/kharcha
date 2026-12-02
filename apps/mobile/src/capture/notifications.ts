@@ -7,6 +7,7 @@ import { requireOptionalNativeModule } from "expo";
 import type { Db } from "@/db/types";
 import { getSetting, setSetting } from "@/db/repo";
 import { ingestNotifications, type IngestStats } from "./ingest";
+import { dispatchTagPrompts } from "./tag-prompts";
 import type { NotificationInput } from "./parse/notification";
 
 type NativeNotifications = {
@@ -42,5 +43,10 @@ export async function drainPendingNotifications(run: <T>(fn: (db: Db) => T) => T
   if (!notificationCaptureAvailable() || !hasNotificationAccess() || !native?.drainNotifications) return empty;
   const queued = await native.drainNotifications();
   if (!queued.length) return empty;
-  return run((db) => ingestNotifications(db, queued));
+  return run((db) => {
+    const createdIds: number[] = [];
+    const stats = ingestNotifications(db, queued, { onCreated: (id) => createdIds.push(id) });
+    if (createdIds.length > 0 && createdIds.length <= 6) dispatchTagPrompts(db, createdIds);
+    return stats;
+  });
 }

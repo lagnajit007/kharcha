@@ -35,4 +35,22 @@ describe("payment form helpers (A4)", () => {
     expect(formStatus("100", keys, off)).toEqual({ state: "left", diff: 1333 });
     expect(buildInput({ ...base, selected: keys, splitText: off })).toMatchObject({ ok: false });
   });
+
+  it("includes explicit item quantities when provided (C5)", () => {
+    const res = buildInput({
+      ...base,
+      selected: [keyForItem(2), keyForNew("Bread")],
+      splitText: { "id:2": "60", "new:Bread": "40" },
+      qtyByKey: { "id:2": 3, "new:Bread": 1 },
+    });
+    expect(res).toEqual({
+      ok: true,
+      input: expect.objectContaining({
+        lines: [
+          { itemId: 2, amountPaise: 6000, qty: 3 },
+          { itemName: "Bread", amountPaise: 4000, qty: 1 },
+        ],
+      }),
+    });
+  });
 });

@@ -1,10 +1,25 @@
 import { ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
-import { countToTag, listToTag, monthSummary, tagPayment, tagSuggestions, untagPayment } from "@/db/repo";
+import {
+  countToTag,
+  createAutoRule,
+  listOwedToMe,
+  listToTag,
+  monthSummary,
+  settleOwedPayment,
+  shouldOfferAutoRule,
+  skipPayment,
+  tagPayment,
+  tagSuggestions,
+  unsettleOwedPayment,
+  unskipPayment,
+  untagPayment,
+} from "@/db/repo";
 import { formatINR, formatINRCompact } from "@/lib/money";
 import { monthName } from "@/lib/days";
 import { categoryColour, itemEmoji } from "@/lib/starter";
+import { dismissTagPrompt } from "@/capture/tag-prompts";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { useNow } from "@/hooks/use-now";
 import { TransactionRow } from "@/components/kharcha/transaction-row";
@@ -67,8 +82,9 @@ export default function Home() {
   const toTagCount = useQuery(countToTag);
   const toTag = useQuery((db) => listToTag(db, 3));
   const tops = useQuery((db) => new Map(toTag.map((p) => [p.id, tagSuggestions(db, p.id, 1)[0] ?? null])), [toTag]);
+  const owed = useQuery(listOwedToMe);
 
-  if (!s.recent.length) {
+  if (!s.recent.length && !owed.rows.length) {
     return (
       <Screen title="Kharcha">
         <Empty
@@ -104,10 +120,62 @@ export default function Home() {
           topSuggestion={(id) => tops.get(id) ?? null}
           onOpen={openDetail}
           onAccept={(p, tag) => {
-            mutate((db) => tagPayment(db, p.id, [tag.itemId]));
-            notify(`Tagged ${formatINR(p.amountPaise)} as ${tag.name}`, () => mutate((db) => untagPayment(db, p.id)));
+            const offer = mutate((db) => {
+              tagPayment(db, p.id, [tag.itemId]);
+              if (p.shopId && shouldOfferAutoRule(db, p.shopId, p.amountPaise, tag.itemId)) {
+                return { shopId: p.shopId, amountPaise: p.amountPaise, itemId: tag.itemId };
+              }
+              return null;
+            });
+            dismissTagPrompt(p.id);
+            notify(
+              `Tagged ${formatINR(p.amountPaise)} as ${tag.name}`,
+              () => mutate((db) => untagPayment(db, p.id)),
+              offer
+                ? {
+                    label: "Auto-tag",
+                    onPress: () => mutate((db) => createAutoRule(db, offer.shopId, offer.amountPaise, offer.itemId)),
+                  }
+                : undefined,
+            );
+          }}
+          onSkip={(p) => {
+            mutate((db) => skipPayment(db, p.id));
+            dismissTagPrompt(p.id);
+            notify(`Skipped ${formatINR(p.amountPaise)}`, () => mutate((db) => unskipPayment(db, p.id)));
           }}
         />
+
+        {owed.rows.length > 0 && (
+          <Section
+            title="Owed to me"
+            action={
+              <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
+                {formatINR(owed.totalPaise)}
+              </Text>
+            }
+          >
+            {owed.rows.slice(0, 3).map((o) => (
+              <View key={o.id} className="flex-row items-center gap-2">
+                <View className="flex-1">
+                  <TransactionRow payment={o} onPress={openDetail} />
+                </View>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onPress={() => {
+                    mutate((db) => settleOwedPayment(db, o.id));
+                    notify(`Marked ${formatINR(o.amountPaise)} settled`, () =>
+                      mutate((db) => unsettleOwedPayment(db, o.id)),
+                    );
+                  }}
+                >
+                  Got paid
+                </Button>
+              </View>
+            ))}
+          </Section>
+        )}
 
         {s.topItems.length > 0 && (
           <Section title="Top items">

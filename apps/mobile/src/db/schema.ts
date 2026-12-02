@@ -114,7 +114,7 @@ export const merchantLogo = sqliteTable(
 
 export const DIRECTIONS = ["debit", "credit"] as const;
 export const STATUSES = ["untagged", "tagged", "ignored"] as const;
-export const KINDS = ["spend", "self_transfer", "refund", "paid_for_other"] as const;
+export const KINDS = ["spend", "self_transfer", "refund", "paid_for_other", "reimbursable"] as const;
 export const SOURCES = ["manual", "sms", "notification"] as const;
 
 /** Bank accounts and cards seen in SMS (PRD B3, B7): used to show where money moved and to spot self-transfers. */
@@ -150,6 +150,7 @@ export const payment = sqliteTable(
     linkedPaymentId: integer("linked_payment_id"),
     /** The other half of a possible move between own accounts, until the person confirms (B7). */
     transferPeerId: integer("transfer_peer_id"),
+    autoRuleId: integer("auto_rule_id"),
     rawPayee: text("raw_payee"),
     rawUpiId: text("raw_upi_id"),
     createdAt: integer("created_at").notNull(),
@@ -226,6 +227,39 @@ export const shopItemStat = sqliteTable(
     lastChosenAt: integer("last_chosen_at").notNull(),
   },
   (t) => [primaryKey({ columns: [t.shopId, t.itemId, t.amountBucket] })],
+);
+
+/** Auto-tag rule (PRD C3): after repeated picks at a shop and amount, future debits tag themselves. */
+export const autoRule = sqliteTable(
+  "auto_rule",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    shopId: integer("shop_id")
+      .notNull()
+      .references(() => shop.id, { onDelete: "cascade" }),
+    amountPaise: integer("amount_paise").notNull(),
+    itemId: integer("item_id")
+      .notNull()
+      .references(() => item.id, { onDelete: "cascade" }),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("auto_rule_shop_amount_key").on(t.shopId, t.amountPaise)],
+);
+
+/** Habit goal (PRD E3): monthly spend or count target per item or category. */
+export const goal = sqliteTable(
+  "goal",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    itemId: integer("item_id").references(() => item.id, { onDelete: "cascade" }),
+    categoryId: integer("category_id").references(() => category.id, { onDelete: "cascade" }),
+    limitPaise: integer("limit_paise"),
+    limitCount: integer("limit_count"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [index("goal_item_idx").on(t.itemId), index("goal_category_idx").on(t.categoryId)],
 );
 
 export const setting = sqliteTable("setting", {

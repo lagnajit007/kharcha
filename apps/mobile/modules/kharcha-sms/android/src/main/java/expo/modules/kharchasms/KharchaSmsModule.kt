@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.provider.Telephony
@@ -26,7 +27,7 @@ class KharchaSmsModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("KharchaSms")
 
-    Events(EVENT_SMS, EVENT_NOTIFICATION)
+    Events(EVENT_SMS, EVENT_NOTIFICATION, EVENT_TAG_ACTION)
 
     OnCreate { current = WeakReference(this@KharchaSmsModule) }
     OnDestroy { if (current?.get() === this@KharchaSmsModule) current = null }
@@ -97,6 +98,29 @@ class KharchaSmsModule : Module() {
     AsyncFunction("drainNotifications") {
       UpiNotificationListener.drain(context)
     }
+
+    Function("hasPostNotificationPermission") {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@Function true
+      granted(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    Function("showTagPrompt") { paymentId: Int, title: String, body: String, actions: List<Map<String, Any>> ->
+      val parsed =
+        actions.mapNotNull { m ->
+          val id = (m["itemId"] as? Number)?.toInt() ?: return@mapNotNull null
+          val label = m["label"] as? String ?: return@mapNotNull null
+          id to label
+        }
+      TagPromptNotifier.show(context, paymentId, title, body, parsed)
+    }
+
+    Function("cancelTagPrompt") { paymentId: Int ->
+      TagPromptNotifier.cancel(context, paymentId)
+    }
+
+    AsyncFunction("drainTagActions") {
+      TagPromptReceiver.drain(context)
+    }
   }
 
   private fun granted(permission: String) =
@@ -111,9 +135,14 @@ class KharchaSmsModule : Module() {
     sendEvent(EVENT_NOTIFICATION, emptyMap<String, Any>())
   }
 
+  internal fun emitTagAction() {
+    sendEvent(EVENT_TAG_ACTION, emptyMap<String, Any>())
+  }
+
   companion object {
     const val EVENT_SMS = "onSms"
     const val EVENT_NOTIFICATION = "onNotification"
+    const val EVENT_TAG_ACTION = "onTagAction"
 
     /** The live module while the app is running; null when it isn't (back-fill covers that). */
     @Volatile

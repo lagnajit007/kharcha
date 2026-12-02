@@ -3,11 +3,19 @@ import type { Db } from "./types";
 import {
   archiveItem,
   countPayments,
+  countToTag,
+  createAutoRule,
+  deleteAutoRule,
   deletePayment,
   getPayment,
   getSetting,
+  listAutoRules,
   listItems,
+  listOwedToMe,
   listPayments,
+  listToTag,
+  markPaidForOther,
+  matchAutoRule,
   mergeItems,
   monthSummary,
   renameItem,
@@ -15,12 +23,16 @@ import {
   searchPaymentIds,
   seedStarter,
   setSetting,
+  settleOwedPayment,
+  shouldOfferAutoRule,
+  skipPayment,
   suggestItems,
   tagPayment,
   tagSuggestions,
+  toggleAutoRule,
+  unsettleOwedPayment,
+  unskipPayment,
   untagPayment,
-  listToTag,
-  countToTag,
   updatePayment,
 } from "./repo";
 import { STARTER_ITEMS } from "../lib/starter";
@@ -545,5 +557,69 @@ describe("payment filters (DESIGN_RULES 7)", () => {
     expect(listPayments(db, { from: at("2026-11-10T00:00:00+05:30") }).map((p) => p.id)).toEqual([b]);
     expect(listPayments(db, { maxPaise: 10000 }).map((p) => p.id)).toEqual([a]);
     expect(listPayments(db, { minPaise: 10000, to: at("2026-11-10T00:00:00+05:30") })).toEqual([]);
+  });
+});
+
+describe("Phase C (skip, auto-tag rules, paid for someone else & owed-to-me)", () => {
+  it("skips and unskips an untagged payment cleanly (C4)", async () => {
+    const { db } = await fresh();
+    const id = savePayment(db, { amountPaise: 4500, shopName: "Corner Shop", upiApp: "gpay", lines: [] }, NOW);
+    expect(countToTag(db)).toBe(1);
+    skipPayment(db, id, NOW);
+    expect(countToTag(db)).toBe(0);
+    expect(getPayment(db, id)?.status).toBe("ignored");
+    unskipPayment(db, id, NOW);
+    expect(countToTag(db)).toBe(1);
+    expect(getPayment(db, id)?.status).toBe("untagged");
+  });
+
+  it("offers auto-tag rule after 5 picks and manages rule lifecycle (C3)", async () => {
+    const { db } = await fresh();
+    const milkId = itemId(db, "Milk");
+    let lastShopId: number | null = null;
+    for (let i = 0; i < 4; i++) {
+      const pid = savePayment(
+        db,
+        { amountPaise: 6000, shopName: "Nandini Booth", upiApp: "gpay", lines: [] },
+        NOW - i * 1000,
+      );
+      tagPayment(db, pid, [milkId], NOW);
+      lastShopId = getPayment(db, pid)!.shopId;
+    }
+    expect(shouldOfferAutoRule(db, lastShopId, 6000, milkId)).toBe(false);
+
+    const fifth = savePayment(db, { amountPaise: 6000, shopName: "Nandini Booth", upiApp: "gpay", lines: [] }, NOW);
+    tagPayment(db, fifth, [milkId], NOW);
+    expect(shouldOfferAutoRule(db, lastShopId, 6000, milkId)).toBe(true);
+
+    const ruleId = createAutoRule(db, lastShopId!, 6000, milkId, NOW);
+    expect(shouldOfferAutoRule(db, lastShopId, 6000, milkId)).toBe(false);
+    expect(matchAutoRule(db, lastShopId, 6000)).toEqual({ id: ruleId, itemId: milkId });
+    expect(listAutoRules(db)).toHaveLength(1);
+
+    toggleAutoRule(db, ruleId, false);
+    expect(matchAutoRule(db, lastShopId, 6000)).toBeNull();
+    deleteAutoRule(db, ruleId);
+    expect(listAutoRules(db)).toHaveLength(0);
+  });
+
+  it("tracks paid-for-other, group splits, and settles owed payments (C6)", async () => {
+    const { db } = await fresh();
+    const dinnerId = savePayment(
+      db,
+      { amountPaise: 100000, shopName: "Biryani House", upiApp: "gpay", lines: [], occurredAt: NOW },
+      NOW,
+    );
+    markPaidForOther(db, dinnerId, { kind: "paid_for_other", personName: "Rahul", mySharePaise: 40000 }, NOW);
+    // Own share remains spend of ₹400, while ₹600 is tracked as owed by Rahul
+    expect(monthSummary(db, NOW).thisMonthPaise).toBe(40000);
+    const owed = listOwedToMe(db);
+    expect(owed.totalPaise).toBe(60000);
+    expect(owed.rows[0]).toMatchObject({ kind: "paid_for_other", paidForName: "Rahul", amountPaise: 60000 });
+
+    settleOwedPayment(db, owed.rows[0].id, NOW);
+    expect(listOwedToMe(db).totalPaise).toBe(0);
+    unsettleOwedPayment(db, owed.rows[0].id, NOW);
+    expect(listOwedToMe(db).totalPaise).toBe(60000);
   });
 });

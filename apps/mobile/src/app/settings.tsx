@@ -37,7 +37,6 @@ function Row({
 }
 
 const LATER: [string, string][] = [
-  ["Prompts and quiet hours", "Phase C"],
   ["Backup and restore", "Phase F"],
   ["Export to CSV", "Phase F"],
   ["Delete everything", "Phase F"],
@@ -109,6 +108,11 @@ export default function Settings() {
                     : "Off: read payments from bank SMS or UPI alerts"
             }
             onPress={() => router.push("/capture")}
+          />
+          <Row
+            label="Prompts & auto-tag rules"
+            hint="Tag notifications, quiet hours, and repeat rules"
+            onPress={() => router.push("/prompts")}
           />
         </Section>
 

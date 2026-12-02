@@ -5,9 +5,9 @@
 import { and, eq, gte, isNull, lte, ne, sql } from "drizzle-orm";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
-import { account, payment, sourceEvent } from "@/db/schema";
+import { account, itemLine, payment, sourceEvent } from "@/db/schema";
 import type { Db } from "@/db/types";
-import { getSetting, refreshSearch, setSetting, transferPairKey } from "@/db/repo";
+import { getSetting, matchAutoRule, refreshSearch, setSetting, transferPairKey } from "@/db/repo";
 import { resolveMerchantIdentity } from "@/merchants/resolver";
 import { PARSER_VERSION, parseSms, type ParsedTxn, type SmsInput } from "./parse";
 import { parseNotification, upiAppFromPackage, type NotificationInput } from "./parse/notification";
@@ -173,6 +173,11 @@ function applyTxn(tx: Db, r: ParsedTxn, type: "sms" | "notification", now: numbe
     .get().id;
 
   if (kind === "spend") {
+    const rule = r.direction === "debit" ? matchAutoRule(tx, shopId, r.amountPaise) : null;
+    if (rule) {
+      tx.insert(itemLine).values({ paymentId: id, itemId: rule.itemId, qty: 1, amountPaise: r.amountPaise }).run();
+      tx.update(payment).set({ status: "tagged", autoRuleId: rule.id }).where(eq(payment.id, id)).run();
+    }
     const peer = transferPeer(tx, r, accountId);
     const answer = peer ? getSetting(tx, transferPairKey(accountId, peer.accountId), "") : "";
     if (peer && answer !== "no") {
@@ -195,7 +200,7 @@ function applyTxn(tx: Db, r: ParsedTxn, type: "sms" | "notification", now: numbe
 export function ingestMessages(
   db: Db,
   messages: SmsInput[],
-  opts: { type?: "sms" | "notification"; now?: number } = {},
+  opts: { type?: "sms" | "notification"; now?: number; onCreated?: (paymentId: number) => void } = {},
 ): IngestStats {
   const type = opts.type ?? "sms";
   const now = opts.now ?? Date.now();
@@ -232,7 +237,10 @@ export function ingestMessages(
         const { paymentId, merged } = applyTxn(tx, r, type, now);
         tx.update(sourceEvent).set({ status: "txn", paymentId }).where(eq(sourceEvent.id, inserted.id)).run();
         if (merged) stats.merged++;
-        else stats.created++;
+        else {
+          stats.created++;
+          opts.onCreated?.(paymentId);
+        }
       } else if (r.type === "unrecognised") {
         tx.update(sourceEvent).set({ status: "unrecognised" }).where(eq(sourceEvent.id, inserted.id)).run();
         stats.unrecognised++;
@@ -251,7 +259,7 @@ export function ingestMessages(
 export function ingestNotifications(
   db: Db,
   notifications: NotificationInput[],
-  opts: { now?: number } = {},
+  opts: { now?: number; onCreated?: (paymentId: number) => void } = {},
 ): IngestStats {
   const now = opts.now ?? Date.now();
   const stats: IngestStats = { seen: 0, duplicates: 0, created: 0, merged: 0, ignored: 0, unrecognised: 0 };
@@ -289,7 +297,10 @@ export function ingestNotifications(
         const { paymentId, merged } = applyTxn(tx, r, "notification", now);
         tx.update(sourceEvent).set({ status: "txn", paymentId }).where(eq(sourceEvent.id, inserted.id)).run();
         if (merged) stats.merged++;
-        else stats.created++;
+        else {
+          stats.created++;
+          opts.onCreated?.(paymentId);
+        }
       } else if (r.type === "unrecognised") {
         tx.update(sourceEvent).set({ status: "unrecognised" }).where(eq(sourceEvent.id, inserted.id)).run();
         stats.unrecognised++;

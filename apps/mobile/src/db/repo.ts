@@ -4,7 +4,9 @@ import { isFuture, monthRange } from "../lib/days";
 import { FALLBACK_CATEGORY, STARTER_CATEGORIES, STARTER_ITEMS, starterByAmount } from "../lib/starter";
 import {
   account,
+  autoRule,
   category,
+  goal,
   item,
   itemLine,
   merchantAlias,
@@ -412,7 +414,10 @@ export type PaymentRow = {
   merchant: MerchantPresentation | null;
   upiApp: string | null;
   status: "untagged" | "tagged" | "ignored";
-  kind: "spend" | "self_transfer" | "refund" | "paid_for_other";
+  kind: "spend" | "self_transfer" | "refund" | "paid_for_other" | "reimbursable";
+  paidForName: string | null;
+  settledAt: number | null;
+  autoRuleId: number | null;
   note: string | null;
   source: "manual" | "sms" | "notification";
   upiRef: string | null;
@@ -434,6 +439,9 @@ const paymentColumns = {
   upiApp: payment.upiApp,
   status: payment.status,
   kind: payment.kind,
+  paidForName: payment.paidForName,
+  settledAt: payment.settledAt,
+  autoRuleId: payment.autoRuleId,
   note: payment.note,
   source: payment.source,
   upiRef: payment.upiRef,
@@ -1091,4 +1099,205 @@ export function itemUsage(db: Db) {
     from item_line l join payment p on p.id = l.payment_id
     where l.item_id is not null group by l.item_id`);
   return new Map(rows.map((r) => [r.itemId, { uses: Number(r.uses), lastAt: Number(r.lastAt) }]));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase C: Skip (C4), Auto-tag rules (C3), Paid for someone else / Owed to me (C6)
+// ---------------------------------------------------------------------------------------------
+
+export const AUTO_RULE_THRESHOLD = 5;
+
+export function skipPayment(db: Db, id: number, now = Date.now()) {
+  db.update(payment).set({ status: "ignored", updatedAt: now }).where(eq(payment.id, id)).run();
+}
+
+export function unskipPayment(db: Db, id: number, now = Date.now()) {
+  db.update(payment).set({ status: "untagged", updatedAt: now }).where(eq(payment.id, id)).run();
+}
+
+export type AutoRuleRow = {
+  id: number;
+  shopId: number;
+  shopName: string;
+  amountPaise: number;
+  itemId: number;
+  itemName: string;
+  enabled: boolean;
+  createdAt: number;
+};
+
+export function matchAutoRule(db: Db, shopId: number | null, amountPaise: number) {
+  if (!shopId) return null;
+  return (
+    db
+      .select({ id: autoRule.id, itemId: autoRule.itemId })
+      .from(autoRule)
+      .where(and(eq(autoRule.shopId, shopId), eq(autoRule.amountPaise, amountPaise), eq(autoRule.enabled, true)))
+      .get() ?? null
+  );
+}
+
+/** True when the same item was picked >= 5 times at this shop & amount bucket and no rule exists yet (C3). */
+export function shouldOfferAutoRule(db: Db, shopId: number | null, amountPaise: number, itemId: number): boolean {
+  if (!shopId) return false;
+  const existing = db
+    .select({ id: autoRule.id })
+    .from(autoRule)
+    .where(and(eq(autoRule.shopId, shopId), eq(autoRule.amountPaise, amountPaise)))
+    .get();
+  if (existing) return false;
+  const stat = db
+    .select({ n: shopItemStat.timesChosen })
+    .from(shopItemStat)
+    .where(
+      and(
+        eq(shopItemStat.shopId, shopId),
+        eq(shopItemStat.itemId, itemId),
+        eq(shopItemStat.amountBucket, amountBucket(amountPaise)),
+      ),
+    )
+    .get();
+  return (stat?.n ?? 0) >= AUTO_RULE_THRESHOLD;
+}
+
+export function createAutoRule(db: Db, shopId: number, amountPaise: number, itemId: number, now = Date.now()): number {
+  return db
+    .insert(autoRule)
+    .values({ shopId, amountPaise, itemId, enabled: true, createdAt: now })
+    .onConflictDoUpdate({
+      target: [autoRule.shopId, autoRule.amountPaise],
+      set: { itemId, enabled: true },
+    })
+    .returning({ id: autoRule.id })
+    .get().id;
+}
+
+export function listAutoRules(db: Db): AutoRuleRow[] {
+  return db
+    .select({
+      id: autoRule.id,
+      shopId: autoRule.shopId,
+      shopName: shop.displayName,
+      amountPaise: autoRule.amountPaise,
+      itemId: autoRule.itemId,
+      itemName: item.name,
+      enabled: autoRule.enabled,
+      createdAt: autoRule.createdAt,
+    })
+    .from(autoRule)
+    .innerJoin(shop, eq(shop.id, autoRule.shopId))
+    .innerJoin(item, eq(item.id, autoRule.itemId))
+    .orderBy(desc(autoRule.createdAt))
+    .all();
+}
+
+export function toggleAutoRule(db: Db, id: number, enabled: boolean) {
+  db.update(autoRule).set({ enabled }).where(eq(autoRule.id, id)).run();
+}
+
+export function deleteAutoRule(db: Db, id: number) {
+  db.delete(autoRule).where(eq(autoRule.id, id)).run();
+}
+
+/**
+ * Marks a payment as paid for someone else or reimbursable (PRD C6, edges 14, 15, 27).
+ * If `mySharePaise` is between 1 and `amountPaise - 1`, splits off the owed share into its own row
+ * so own-spend keeps only `mySharePaise`.
+ */
+export function markPaidForOther(
+  db: Db,
+  paymentId: number,
+  opts: { kind: "paid_for_other" | "reimbursable"; personName?: string | null; mySharePaise?: number | null },
+  now = Date.now(),
+) {
+  const person = opts.personName?.trim() ? opts.personName.trim().slice(0, 80) : null;
+  db.transaction((tx) => {
+    const p = tx.select().from(payment).where(eq(payment.id, paymentId)).get();
+    if (!p) throw new InputError("That payment no longer exists");
+
+    const share = opts.mySharePaise;
+    if (share !== undefined && share !== null && share > 0 && share < p.amountPaise) {
+      const owedPaise = p.amountPaise - share;
+      // Scale existing item lines proportionally to own share, or leave untagged
+      const lines = tx.select().from(itemLine).where(eq(itemLine.paymentId, paymentId)).all();
+      if (lines.length === 1) {
+        tx.update(itemLine).set({ amountPaise: share }).where(eq(itemLine.id, lines[0].id)).run();
+      } else if (lines.length > 1) {
+        tx.delete(itemLine).where(eq(itemLine.paymentId, paymentId)).run();
+      }
+      tx.update(payment)
+        .set({ amountPaise: share, kind: "spend", updatedAt: now })
+        .where(eq(payment.id, paymentId))
+        .run();
+      const owedId = tx
+        .insert(payment)
+        .values({
+          amountPaise: owedPaise,
+          direction: "debit",
+          occurredAt: p.occurredAt,
+          shopId: p.shopId,
+          upiApp: p.upiApp,
+          accountId: p.accountId,
+          status: "tagged",
+          kind: opts.kind,
+          paidForName: person,
+          note: p.note,
+          source: p.source,
+          linkedPaymentId: p.id,
+          rawPayee: p.rawPayee,
+          rawUpiId: p.rawUpiId,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning({ id: payment.id })
+        .get().id;
+      refreshSearch(tx, [paymentId, owedId]);
+      return;
+    }
+
+    tx.update(payment)
+      .set({
+        kind: opts.kind,
+        paidForName: person,
+        settledAt: null,
+        status: p.status === "untagged" ? "tagged" : p.status,
+        updatedAt: now,
+      })
+      .where(eq(payment.id, paymentId))
+      .run();
+  });
+}
+
+export function listOwedToMe(db: Db): { rows: PaymentRow[]; totalPaise: number } {
+  const rows = db
+    .select(paymentColumns)
+    .from(payment)
+    .leftJoin(shop, eq(shop.id, payment.shopId))
+    .where(and(inArray(payment.kind, ["paid_for_other", "reimbursable"]), sql`${payment.settledAt} is null`))
+    .orderBy(desc(payment.occurredAt))
+    .all();
+  const full = attachLines(db, rows);
+  const totalPaise = full.reduce((s, r) => s + r.amountPaise, 0);
+  return { rows: full, totalPaise };
+}
+
+export function settleOwedPayment(db: Db, id: number, now = Date.now()) {
+  db.update(payment).set({ settledAt: now, updatedAt: now }).where(eq(payment.id, id)).run();
+}
+
+export function unsettleOwedPayment(db: Db, id: number, now = Date.now()) {
+  db.update(payment).set({ settledAt: null, updatedAt: now }).where(eq(payment.id, id)).run();
+}
+
+/** Finds unsettled owed payments that likely correspond to an incoming credit from the same person (edge 14). */
+export function matchingOwedForCredit(db: Db, creditPaymentId: number): PaymentRow[] {
+  const c = getPayment(db, creditPaymentId);
+  if (!c || c.direction !== "credit") return [];
+  const { rows } = listOwedToMe(db);
+  const needle = (c.shopName ?? c.rawPayee ?? "").trim().toLowerCase();
+  return rows.filter((o) => {
+    const person = (o.paidForName ?? o.shopName ?? "").trim().toLowerCase();
+    if (needle && person && (person.includes(needle) || needle.includes(person))) return true;
+    return o.amountPaise === c.amountPaise && Math.abs(c.occurredAt - o.occurredAt) <= 30 * 86_400_000;
+  });
 }

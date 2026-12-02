@@ -9,6 +9,7 @@ import {
   isNotificationsEnabled,
   onNewNotification,
 } from "./notifications";
+import { drainPendingTagActions, onTagPromptAction } from "./tag-prompts";
 import { registerBackgroundCapture } from "./background";
 
 type Ctx = {
@@ -85,12 +86,14 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (enabled) registerBackgroundCapture().catch(() => {});
     const timers: ReturnType<typeof setTimeout>[] = [];
+    timers.push(setTimeout(() => drainPendingTagActions(mutate).catch(() => {}), 0));
     if (enabled || notificationsEnabled) {
       timers.push(setTimeout(() => runNow().catch(() => {}), 0));
     }
     const app = AppState.addEventListener("change", (s) => {
       if (s === "active") {
         setNotificationAccess(hasNotificationAccess());
+        drainPendingTagActions(mutate).catch(() => {});
         runNow().catch(() => {});
       }
     });
@@ -105,13 +108,17 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
           timers.push(setTimeout(() => runNotifs().catch(() => {}), 600));
         })
       : { remove() {} };
+    const tagAction = onTagPromptAction(() => {
+      timers.push(setTimeout(() => drainPendingTagActions(mutate).catch(() => {}), 0));
+    });
     return () => {
       app.remove();
       sms.remove();
       notif.remove();
+      tagAction.remove();
       timers.forEach(clearTimeout);
     };
-  }, [enabled, notificationsEnabled, runNotifs, runNow]);
+  }, [enabled, mutate, notificationsEnabled, runNotifs, runNow]);
 
   return (
     <CaptureContext.Provider

@@ -7,29 +7,37 @@ import { useDb, useQuery } from "@/db/provider";
 import {
   InputError,
   addItem,
+  createAutoRule,
   getPayment,
   itemUsage,
   listItems,
+  markPaidForOther,
+  shouldOfferAutoRule,
+  skipPayment,
   tagPayment,
   tagSuggestions,
+  unskipPayment,
   untagPayment,
   type ItemRow,
 } from "@/db/repo";
 import { formatINR } from "@/lib/money";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { itemEmoji } from "@/lib/starter";
+import { dismissTagPrompt } from "@/capture/tag-prompts";
 import { useNow } from "@/hooks/use-now";
 import { Money } from "@/components/ui/money";
 import { Button, Chip, Text, cn, inputClass } from "@/components/ui/primitives";
 import { MerchantAvatar } from "./merchant-avatar";
+import { OwedForm } from "./owed-form";
 import { ReceiptEdge } from "./receipt-edge";
 
 const GROUP_SIZE = 6;
 
+export type TagActionOffer = { label: string; onPress: () => void };
+
 /**
- * Tag sheet, "What was it?" (DESIGN.md §6, UX-PRINCIPLES §2.1). Exactly 3 suggestions + More; one
- * tap tags, with Undo in the snackbar. More is the organised full list: search, Recent, then items
- * grouped by category (6 shown, "Show all"), then "+ New item".
+ * Tag sheet, "What was it?" (DESIGN.md §6, UX-PRINCIPLES §2.1, PRD C2–C6). Exactly 3 suggestions +
+ * More; one tap tags, with Undo (and an Auto-tag offer after 5+ repeats) in the snackbar.
  */
 export function TagSheet({
   paymentId,
@@ -37,8 +45,8 @@ export function TagSheet({
   onDetails,
 }: {
   paymentId: number;
-  /** Called after a tag is saved, with the snackbar text and its Undo. */
-  onTagged: (message: string, undo: () => void) => void;
+  /** Called after a tag, skip, or owed action is saved, with snackbar text, optional Undo, and optional action. */
+  onTagged: (message: string, undo?: () => void, action?: TagActionOffer) => void;
   /** "Split or add details": the full edit form. */
   onDetails: () => void;
 }) {
@@ -46,23 +54,43 @@ export function TagSheet({
   const now = useNow();
   const p = useQuery((db) => getPayment(db, paymentId), [paymentId]);
   const suggestions = useQuery((db) => tagSuggestions(db, paymentId), [paymentId]);
-  const [more, setMore] = useState(false);
+  const [mode, setMode] = useState<"main" | "more" | "owed">("main");
 
   const insets = useSafeAreaInsets();
   if (!p) return null;
 
   function tag(items: { id: number; name: string }[]) {
-    mutate((db) =>
+    const offerRule = mutate((db) => {
       tagPayment(
         db,
         paymentId,
         items.map((i) => i.id),
-      ),
-    );
+      );
+      if (items.length === 1 && p!.shopId && shouldOfferAutoRule(db, p!.shopId, p!.amountPaise, items[0].id)) {
+        return { shopId: p!.shopId, amountPaise: p!.amountPaise, item: items[0] };
+      }
+      return null;
+    });
+    dismissTagPrompt(paymentId);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    onTagged(`Tagged ${formatINR(p!.amountPaise)} as ${items.map((i) => i.name).join(", ")}`, () =>
-      mutate((db) => untagPayment(db, paymentId)),
+    const action: TagActionOffer | undefined = offerRule
+      ? {
+          label: "Auto-tag",
+          onPress: () => mutate((db) => createAutoRule(db, offerRule.shopId, offerRule.amountPaise, offerRule.item.id)),
+        }
+      : undefined;
+    onTagged(
+      `Tagged ${formatINR(p!.amountPaise)} as ${items.map((i) => i.name).join(", ")}`,
+      () => mutate((db) => untagPayment(db, paymentId)),
+      action,
     );
+  }
+
+  function skip() {
+    mutate((db) => skipPayment(db, paymentId));
+    dismissTagPrompt(paymentId);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    onTagged(`Skipped ${formatINR(p!.amountPaise)}`, () => mutate((db) => unskipPayment(db, paymentId)));
   }
 
   return (
@@ -78,7 +106,7 @@ export function TagSheet({
           </View>
         </View>
 
-        {!more ? (
+        {mode === "main" && (
           <>
             <Text variant="heading">What was it?</Text>
             <View className="flex-row flex-wrap gap-2">
@@ -93,16 +121,39 @@ export function TagSheet({
                   onPress={() => tag([{ id: s.itemId, name: s.name }])}
                 />
               ))}
-              <Chip label="More" emoji="⋯" onPress={() => setMore(true)} accessibilityHint="Shows every item" />
+              <Chip label="More" emoji="⋯" onPress={() => setMode("more")} accessibilityHint="Shows every item" />
             </View>
             <Button variant="secondary" size="md" onPress={onDetails}>
               Split or add details
             </Button>
+            <View className="flex-row items-center justify-between gap-2">
+              <Button variant="tertiary" size="md" onPress={() => setMode("owed")}>
+                Paid for someone else
+              </Button>
+              <Button variant="tertiary" size="md" onPress={skip}>
+                Skip
+              </Button>
+            </View>
           </>
-        ) : (
+        )}
+
+        {mode === "more" && (
           <ScrollView className="max-h-96" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <MoreList onPick={(item) => tag([item])} onBack={() => setMore(false)} />
+            <MoreList onPick={(item) => tag([item])} onBack={() => setMode("main")} />
           </ScrollView>
+        )}
+
+        {mode === "owed" && (
+          <OwedForm
+            amountPaise={p.amountPaise}
+            onCancel={() => setMode("main")}
+            onSave={(opts) => {
+              mutate((db) => markPaidForOther(db, paymentId, opts));
+              dismissTagPrompt(paymentId);
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+              onTagged(opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you");
+            }}
+          />
         )}
       </View>
       <ReceiptEdge />

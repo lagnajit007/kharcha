@@ -2,6 +2,7 @@
   <!-- PRD v2 B1/B2: read bank SMS history and hear new ones. Asked at runtime; the app works without them. -->
   <uses-permission android:name="android.permission.READ_SMS" />
   <uses-permission android:name="android.permission.RECEIVE_SMS" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
   <application>
     <receiver
@@ -12,6 +13,9 @@
         <action android:name="android.provider.Telephony.SMS_RECEIVED" />
       </intent-filter>
     </receiver>
+    <receiver
+      android:name="expo.modules.kharchasms.TagPromptReceiver"
+      android:exported="false" />
     <service
       android:name="expo.modules.kharchasms.UpiNotificationListener"
       android:exported="true"

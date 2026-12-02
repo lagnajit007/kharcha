@@ -7,6 +7,7 @@ import { requireOptionalNativeModule } from "expo";
 import type { Db } from "@/db/types";
 import { getSetting, setSetting } from "@/db/repo";
 import { LAST_PROCESSED_KEY, ingestMessages, type IngestStats } from "./ingest";
+import { dispatchTagPrompts } from "./tag-prompts";
 import type { SmsInput } from "./parse";
 
 type NativeSms = {
@@ -62,16 +63,22 @@ export async function backfill(
 ): Promise<IngestStats> {
   const total: IngestStats = { seen: 0, duplicates: 0, created: 0, merged: 0, ignored: 0, unrecognised: 0 };
   if (!native || !native.hasPermission()) return total;
+  const createdIds: number[] = [];
   let since = sinceMs;
   for (;;) {
     const page = await native.readSms(since, PAGE);
     for (let i = 0; i < page.length; i += BATCH) {
-      const stats = run((db) => ingestMessages(db, page.slice(i, i + BATCH)));
+      const stats = run((db) =>
+        ingestMessages(db, page.slice(i, i + BATCH), { onCreated: (id) => createdIds.push(id) }),
+      );
       for (const k of Object.keys(total) as (keyof IngestStats)[]) total[k] += stats[k];
       onProgress?.(total.seen);
     }
     if (page.length < PAGE) break;
     since = page[page.length - 1].receivedAt;
+  }
+  if (createdIds.length > 0 && createdIds.length <= 3) {
+    run((db) => dispatchTagPrompts(db, createdIds));
   }
   return total;
 }

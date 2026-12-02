@@ -36,6 +36,7 @@ export function buildInput(form: {
   occurredAt?: number;
   selected: string[];
   splitText: Record<string, string>;
+  qtyByKey?: Record<string, number>;
 }): { ok: true; input: PaymentInput } | { ok: false; error: string } {
   const total = parseRupees(form.amountText);
   if (!total) return { ok: false, error: "Enter the amount" };
@@ -44,8 +45,12 @@ export function buildInput(form: {
   for (const key of form.selected) {
     const amountPaise = form.selected.length === 1 ? total : parseRupees(form.splitText[key] ?? "");
     if (!amountPaise) return { ok: false, error: "Give every item an amount" };
+    const rawQty = form.qtyByKey?.[key];
+    const qty = rawQty !== undefined ? Math.max(1, Math.round(rawQty)) : undefined;
     lines.push(
-      key.startsWith("id:") ? { itemId: Number(key.slice(3)), amountPaise } : { itemName: key.slice(4), amountPaise },
+      key.startsWith("id:")
+        ? { itemId: Number(key.slice(3)), amountPaise, qty }
+        : { itemName: key.slice(4), amountPaise, qty },
     );
   }
   const status = formStatus(form.amountText, form.selected, form.splitText);

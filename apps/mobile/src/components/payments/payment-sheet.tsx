@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { Keyboard, ScrollView, View, type TextInput } from "react-native";
+import { Keyboard, Pressable, ScrollView, View, type TextInput } from "react-native";
 import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -46,6 +46,13 @@ export function PaymentForm({
     editing && editing.lines.length > 1
       ? Object.fromEntries(
           editing.lines.filter((l) => l.itemId).map((l) => [keyForItem(l.itemId!), String(l.amountPaise / 100)]),
+        )
+      : {},
+  );
+  const [qtyByKey, setQtyByKey] = useState<Record<string, number>>(
+    editing
+      ? Object.fromEntries(
+          editing.lines.filter((l) => l.itemId).map((l) => [keyForItem(l.itemId!), Math.max(1, l.qty)]),
         )
       : {},
   );
@@ -131,6 +138,7 @@ export function PaymentForm({
       occurredAt: editing ? undefined : dayOffset ? daysAgo(Date.now(), dayOffset) : undefined,
       selected,
       splitText,
+      qtyByKey,
     });
     if (!built.ok) return setError(built.error);
     try {
@@ -225,23 +233,80 @@ export function PaymentForm({
           </View>
         </View>
 
+        {selected.length === 1 && (
+          <View className="flex-row items-center justify-between rounded-input border border-border bg-surface-muted px-3 py-2">
+            <Text className="flex-1" numberOfLines={1}>
+              Quantity · {labelFor(selected[0])}
+            </Text>
+            <View className="flex-row items-center gap-2">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Decrease quantity for ${labelFor(selected[0])}`}
+                hitSlop={8}
+                onPress={() => setQtyByKey((q) => ({ ...q, [selected[0]]: Math.max(1, (q[selected[0]] ?? 1) - 1) }))}
+                className="h-9 w-9 items-center justify-center rounded-full bg-surface"
+              >
+                <Text variant="heading">−</Text>
+              </Pressable>
+              <Text variant="body-strong" className="w-7 text-center" style={{ fontVariant: ["tabular-nums"] }}>
+                {qtyByKey[selected[0]] ?? 1}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Increase quantity for ${labelFor(selected[0])}`}
+                hitSlop={8}
+                onPress={() => setQtyByKey((q) => ({ ...q, [selected[0]]: Math.min(99, (q[selected[0]] ?? 1) + 1) }))}
+                className="h-9 w-9 items-center justify-center rounded-full bg-surface"
+              >
+                <Text variant="heading">+</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
         {selected.length >= 2 && (
           <View className="gap-2">
             <Text variant="label">Split the amount</Text>
-            {selected.map((key) => (
-              <View key={key} className="flex-row items-center gap-3">
-                <Text className="flex-1" numberOfLines={1}>
-                  {labelFor(key)}
-                </Text>
-                <BottomSheetTextInput
-                  accessibilityLabel={`Amount for ${labelFor(key)}`}
-                  keyboardType="decimal-pad"
-                  value={splitText[key] ?? ""}
-                  onChangeText={(t) => setSplitText({ ...splitText, [key]: t })}
-                  className={cn(fieldClass, "w-32 text-right")}
-                />
-              </View>
-            ))}
+            {selected.map((key) => {
+              const q = qtyByKey[key] ?? 1;
+              return (
+                <View key={key} className="flex-row items-center gap-2">
+                  <Text className="flex-1" numberOfLines={1}>
+                    {labelFor(key)}
+                  </Text>
+                  <View className="rounded-pill flex-row items-center gap-1 bg-surface-muted px-1.5 py-1">
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Decrease quantity for ${labelFor(key)}`}
+                      hitSlop={6}
+                      onPress={() => setQtyByKey((prev) => ({ ...prev, [key]: Math.max(1, q - 1) }))}
+                      className="h-7 w-7 items-center justify-center rounded-full bg-surface"
+                    >
+                      <Text variant="label">−</Text>
+                    </Pressable>
+                    <Text variant="label" className="w-5 text-center" style={{ fontVariant: ["tabular-nums"] }}>
+                      {q}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Increase quantity for ${labelFor(key)}`}
+                      hitSlop={6}
+                      onPress={() => setQtyByKey((prev) => ({ ...prev, [key]: Math.min(99, q + 1) }))}
+                      className="h-7 w-7 items-center justify-center rounded-full bg-surface"
+                    >
+                      <Text variant="label">+</Text>
+                    </Pressable>
+                  </View>
+                  <BottomSheetTextInput
+                    accessibilityLabel={`Amount for ${labelFor(key)}`}
+                    keyboardType="decimal-pad"
+                    value={splitText[key] ?? ""}
+                    onChangeText={(t) => setSplitText({ ...splitText, [key]: t })}
+                    className={cn(fieldClass, "w-28 text-right")}
+                  />
+                </View>
+              );
+            })}
             <Text
               className={status?.state === "ok" ? "text-label text-credit" : "text-label text-sindoor"}
               accessibilityLiveRegion="polite"
