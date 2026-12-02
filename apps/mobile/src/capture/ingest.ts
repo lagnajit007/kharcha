@@ -1,0 +1,302 @@
+/**
+ * Capture pipeline (PRD v2 §5, B2–B8): message → source_event → parse → account, shop, de-dup,
+ * kind → payment. Runs on the phone in one transaction per batch; never logs message text.
+ */
+import { and, eq, gte, isNull, lte, ne, sql } from "drizzle-orm";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import { account, payment, shop, sourceEvent } from "@/db/schema";
+import type { Db } from "@/db/types";
+import { getSetting, refreshSearch, setSetting, transferPairKey } from "@/db/repo";
+import { PARSER_VERSION, parseSms, type ParsedTxn, type SmsInput } from "./parse";
+
+/** Same payment seen twice (SMS + manual entry, SMS + notification) when within this window (edge 1). */
+export const MATCH_WINDOW_MS = 10 * 60_000;
+const REFUND_LOOKBACK_MS = 60 * 86_400_000;
+export const LAST_PROCESSED_KEY = "sms.lastProcessedAt";
+
+export type IngestStats = {
+  seen: number;
+  duplicates: number;
+  created: number;
+  merged: number;
+  ignored: number;
+  unrecognised: number;
+};
+
+const hashOf = (m: SmsInput) => bytesToHex(sha256(utf8ToBytes(`${m.sender}\u0000${m.receivedAt}\u0000${m.body}`)));
+
+/** "RAVI MEHTA" → "Ravi Mehta"; mixed-case names and UPI IDs stay as written. */
+function displayName(raw: string) {
+  if (raw.includes("@") || raw !== raw.toUpperCase()) return raw;
+  return raw.toLowerCase().replace(/(^|[\s.&-])(\p{L})/gu, (_, sep: string, c: string) => sep + c.toUpperCase());
+}
+
+function upsertAccount(tx: Db, bank: string | null, last4: string | null) {
+  if (!last4) return null;
+  const b = bank ?? "Bank";
+  const found = tx
+    .select({ id: account.id })
+    .from(account)
+    .where(and(eq(account.bank, b), eq(account.last4, last4)))
+    .get();
+  return found?.id ?? tx.insert(account).values({ bank: b, last4 }).returning({ id: account.id }).get().id;
+}
+
+/** B8: one shop per real payee, matched by UPI ID, then by name or alias; new UPI IDs and names are remembered. */
+function shopFor(tx: Db, payee: string | null, upiId: string | null) {
+  if (!payee && !upiId) return null;
+  const byUpi = upiId
+    ? tx
+        .select({ id: shop.id })
+        .from(shop)
+        .where(sql`exists (select 1 from json_each(${shop.upiIds}) where lower(value) = lower(${upiId}))`)
+        .get()
+    : undefined;
+  const name = payee && !payee.includes("@") ? payee : null;
+  const byName =
+    !byUpi && name
+      ? tx
+          .select({ id: shop.id })
+          .from(shop)
+          .where(
+            sql`lower(${shop.displayName}) = lower(${name})
+                or exists (select 1 from json_each(${shop.aliases}) where lower(value) = lower(${name}))`,
+          )
+          .get()
+      : undefined;
+  const id = byUpi?.id ?? byName?.id;
+  if (id) {
+    if (upiId && !byUpi) tx.run(sql`update shop set upi_ids = json_insert(upi_ids, '$[#]', ${upiId}) where id = ${id}`);
+    return id;
+  }
+  const shown = displayName(name ?? upiId!);
+  return tx
+    .insert(shop)
+    .values({
+      displayName: shown,
+      aliases: name && name !== shown ? [name] : [],
+      upiIds: upiId ? [upiId] : [],
+    })
+    .returning({ id: shop.id })
+    .get().id;
+}
+
+/** B5: the payment this message describes, if it's already known (edges 1 and 2). */
+function findExisting(tx: Db, r: ParsedTxn, type: "sms" | "notification") {
+  if (r.upiRef) {
+    const byRef = tx
+      .select({ id: payment.id })
+      .from(payment)
+      .where(and(eq(payment.upiRef, r.upiRef), eq(payment.direction, r.direction)))
+      .get();
+    if (byRef) return byRef.id;
+  }
+  // Same amount and direction close in time, never against a payment that already has a message of
+  // this type (two ₹20 SMS a minute apart are two payments), and never when refs differ.
+  return tx
+    .select({ id: payment.id })
+    .from(payment)
+    .where(
+      and(
+        eq(payment.amountPaise, r.amountPaise),
+        eq(payment.direction, r.direction),
+        gte(payment.occurredAt, r.occurredAt - MATCH_WINDOW_MS),
+        lte(payment.occurredAt, r.occurredAt + MATCH_WINDOW_MS),
+        r.upiRef ? isNull(payment.upiRef) : undefined,
+        sql`not exists (select 1 from source_event e where e.payment_id = ${payment.id} and e.type = ${type})`,
+      ),
+    )
+    .orderBy(sql`abs(${payment.occurredAt} - ${r.occurredAt})`)
+    .get()?.id;
+}
+
+/** Edge 4: the debit a refund gives back, by ref, else same shop and amount within 60 days. */
+function refundedPayment(tx: Db, r: ParsedTxn, shopId: number | null) {
+  const where = [eq(payment.direction, "debit"), gte(payment.occurredAt, r.occurredAt - REFUND_LOOKBACK_MS)];
+  if (r.upiRef) {
+    const byRef = tx
+      .select({ id: payment.id })
+      .from(payment)
+      .where(and(eq(payment.upiRef, r.upiRef), ...where))
+      .get();
+    if (byRef) return byRef.id;
+  }
+  if (!shopId) return null;
+  return (
+    tx
+      .select({ id: payment.id })
+      .from(payment)
+      .where(and(eq(payment.shopId, shopId), eq(payment.amountPaise, r.amountPaise), ...where))
+      .orderBy(sql`${payment.occurredAt} desc`)
+      .get()?.id ?? null
+  );
+}
+
+/** Edge 5: money out of one own account and into another, same amount, minutes apart. */
+function transferPeer(tx: Db, r: ParsedTxn, accountId: number | null) {
+  if (!accountId) return null;
+  return tx
+    .select({ id: payment.id, accountId: payment.accountId })
+    .from(payment)
+    .where(
+      and(
+        eq(payment.amountPaise, r.amountPaise),
+        ne(payment.direction, r.direction),
+        ne(payment.accountId, accountId),
+        sql`${payment.accountId} is not null`,
+        isNull(payment.transferPeerId),
+        gte(payment.occurredAt, r.occurredAt - MATCH_WINDOW_MS),
+        lte(payment.occurredAt, r.occurredAt + MATCH_WINDOW_MS),
+      ),
+    )
+    .get();
+}
+
+function applyTxn(tx: Db, r: ParsedTxn, type: "sms" | "notification", now: number) {
+  const accountId = upsertAccount(tx, r.bank, r.last4);
+  const existing = findExisting(tx, r, type);
+  if (existing) {
+    tx.update(payment)
+      .set({
+        upiRef: sql`coalesce(${payment.upiRef}, ${r.upiRef})`,
+        accountId: sql`coalesce(${payment.accountId}, ${accountId})`,
+        updatedAt: now,
+      })
+      .where(eq(payment.id, existing))
+      .run();
+    return { paymentId: existing, merged: true };
+  }
+
+  const shopId = shopFor(tx, r.payee, r.upiId);
+  let kind: "spend" | "self_transfer" | "refund" = "spend";
+  let linkedPaymentId: number | null = null;
+  if (r.hint === "card_bill") kind = "self_transfer"; // paying a card bill moves money, it isn't spend (edge 6)
+  if (r.hint === "refund") {
+    kind = "refund";
+    linkedPaymentId = refundedPayment(tx, r, shopId);
+  }
+
+  const id = tx
+    .insert(payment)
+    .values({
+      amountPaise: r.amountPaise,
+      direction: r.direction,
+      occurredAt: r.occurredAt,
+      shopId,
+      accountId,
+      upiRef: r.upiRef,
+      status: "untagged",
+      kind,
+      source: type,
+      linkedPaymentId,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning({ id: payment.id })
+    .get().id;
+
+  if (kind === "spend") {
+    const peer = transferPeer(tx, r, accountId);
+    const answer = peer ? getSetting(tx, transferPairKey(accountId, peer.accountId), "") : "";
+    if (peer && answer !== "no") {
+      const set = answer === "yes" ? { kind: "self_transfer" as const } : {};
+      tx.update(payment)
+        .set({ transferPeerId: peer.id, ...set })
+        .where(eq(payment.id, id))
+        .run();
+      tx.update(payment)
+        .set({ transferPeerId: id, ...set })
+        .where(eq(payment.id, peer.id))
+        .run();
+    }
+  }
+  refreshSearch(tx, [id]);
+  return { paymentId: id, merged: false };
+}
+
+/** Ingest a batch of messages (live or back-fill). Re-sending the same message is harmless. */
+export function ingestMessages(
+  db: Db,
+  messages: SmsInput[],
+  opts: { type?: "sms" | "notification"; now?: number } = {},
+): IngestStats {
+  const type = opts.type ?? "sms";
+  const now = opts.now ?? Date.now();
+  const stats: IngestStats = { seen: 0, duplicates: 0, created: 0, merged: 0, ignored: 0, unrecognised: 0 };
+  db.transaction((tx) => {
+    let latest = Number(getSetting(tx, LAST_PROCESSED_KEY, "0"));
+    for (const m of messages) {
+      stats.seen++;
+      latest = Math.max(latest, m.receivedAt);
+      const inserted = tx
+        .insert(sourceEvent)
+        .values({
+          type,
+          sender: m.sender,
+          receivedAt: m.receivedAt,
+          rawText: m.body,
+          parserVersion: PARSER_VERSION,
+          status: "ignored",
+          dedupeHash: hashOf(m),
+        })
+        .onConflictDoNothing()
+        .returning({ id: sourceEvent.id })
+        .get();
+      if (!inserted) {
+        stats.duplicates++;
+        continue;
+      }
+      const r = parseSms(m);
+      if (r.type === "txn") {
+        const { paymentId, merged } = applyTxn(tx, r, type, now);
+        tx.update(sourceEvent).set({ status: "txn", paymentId }).where(eq(sourceEvent.id, inserted.id)).run();
+        if (merged) stats.merged++;
+        else stats.created++;
+      } else if (r.type === "unrecognised") {
+        tx.update(sourceEvent).set({ status: "unrecognised" }).where(eq(sourceEvent.id, inserted.id)).run();
+        stats.unrecognised++;
+      } else {
+        tx.update(sourceEvent).set({ reason: r.reason }).where(eq(sourceEvent.id, inserted.id)).run();
+        stats.ignored++;
+      }
+    }
+    if (type === "sms") setSetting(tx, LAST_PROCESSED_KEY, String(latest));
+  });
+  return stats;
+}
+
+/** After a parser update, read stored unrecognised messages again (edge 8). */
+export function reparseStored(db: Db, now = Date.now()) {
+  let recovered = 0;
+  db.transaction((tx) => {
+    const rows = tx
+      .select()
+      .from(sourceEvent)
+      .where(
+        and(
+          eq(sourceEvent.status, "unrecognised"),
+          sql`${sourceEvent.rawText} is not null`,
+          sql`${sourceEvent.parserVersion} < ${PARSER_VERSION}`,
+        ),
+      )
+      .all();
+    for (const e of rows) {
+      const r = parseSms({ sender: e.sender ?? "", body: e.rawText!, receivedAt: e.receivedAt });
+      if (r.type === "txn") {
+        const { paymentId } = applyTxn(tx, r, e.type === "notification" ? "notification" : "sms", now);
+        tx.update(sourceEvent)
+          .set({ status: "txn", paymentId, parserVersion: PARSER_VERSION })
+          .where(eq(sourceEvent.id, e.id))
+          .run();
+        recovered++;
+      } else {
+        tx.update(sourceEvent)
+          .set({ status: r.type === "unrecognised" ? "unrecognised" : "ignored", parserVersion: PARSER_VERSION })
+          .where(eq(sourceEvent.id, e.id))
+          .run();
+      }
+    }
+  });
+  return recovered;
+}

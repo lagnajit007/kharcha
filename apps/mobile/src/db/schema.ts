@@ -53,6 +53,19 @@ export const shop = sqliteTable(
 export const DIRECTIONS = ["debit", "credit"] as const;
 export const STATUSES = ["untagged", "tagged", "ignored"] as const;
 export const KINDS = ["spend", "self_transfer", "refund", "paid_for_other"] as const;
+export const SOURCES = ["manual", "sms", "notification"] as const;
+
+/** Bank accounts and cards seen in SMS (PRD B3, B7): used to show where money moved and to spot self-transfers. */
+export const account = sqliteTable(
+  "account",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    bank: text("bank").notNull(),
+    last4: text("last4").notNull(),
+    label: text("label"),
+  },
+  (t) => [uniqueIndex("account_bank_last4_key").on(t.bank, t.last4)],
+);
 
 export const payment = sqliteTable(
   "payment",
@@ -70,6 +83,11 @@ export const payment = sqliteTable(
     paidForName: text("paid_for_name"),
     settledAt: integer("settled_at"),
     note: text("note"),
+    source: text("source", { enum: SOURCES }).notNull().default("manual"),
+    /** A refund points at the payment it refunds (edge 4). */
+    linkedPaymentId: integer("linked_payment_id"),
+    /** The other half of a possible move between own accounts, until the person confirms (B7). */
+    transferPeerId: integer("transfer_peer_id"),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
@@ -78,6 +96,35 @@ export const payment = sqliteTable(
     index("payment_occurred_at_idx").on(t.occurredAt),
     index("payment_shop_idx").on(t.shopId),
     index("payment_upi_ref_idx").on(t.upiRef),
+  ],
+);
+
+export const SOURCE_TYPES = ["sms", "notification", "manual", "share"] as const;
+export const SOURCE_STATUSES = ["txn", "ignored", "unrecognised"] as const;
+
+/**
+ * Every captured message (PRD §8). The raw text stays inside the encrypted database so it can be
+ * re-parsed when the parser improves (edge 8); the person can purge it.
+ */
+export const sourceEvent = sqliteTable(
+  "source_event",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    type: text("type", { enum: SOURCE_TYPES }).notNull(),
+    sender: text("sender"),
+    receivedAt: integer("received_at").notNull(),
+    rawText: text("raw_text"),
+    parserVersion: integer("parser_version").notNull(),
+    status: text("status", { enum: SOURCE_STATUSES }).notNull(),
+    /** Why it was ignored (failed, otp, promo…); kept for audit. */
+    reason: text("reason"),
+    dedupeHash: text("dedupe_hash").notNull(),
+    paymentId: integer("payment_id").references(() => payment.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    uniqueIndex("source_event_dedupe_key").on(t.dedupeHash),
+    index("source_event_status_idx").on(t.status, t.receivedAt),
+    index("source_event_payment_idx").on(t.paymentId),
   ],
 );
 

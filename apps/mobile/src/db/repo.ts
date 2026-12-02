@@ -2,7 +2,7 @@ import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { amountBucket } from "../lib/split";
 import { isFuture, monthRange } from "../lib/days";
 import { FALLBACK_CATEGORY, STARTER_CATEGORIES, STARTER_ITEMS } from "../lib/starter";
-import { category, item, itemLine, payment, setting, shop, shopItemStat } from "./schema";
+import { account, category, item, itemLine, payment, setting, shop, shopItemStat, sourceEvent } from "./schema";
 import type { Db } from "./types";
 
 /** Thrown for problems the person can fix; the message is shown to them as written. */
@@ -61,7 +61,7 @@ function categoryId(db: Db, name: string) {
     .get()?.id;
 }
 
-function resolveShop(db: Db, name: string) {
+export function resolveShop(db: Db, name: string) {
   const found = db
     .select({ id: shop.id })
     .from(shop)
@@ -103,7 +103,7 @@ function resolveItem(db: Db, line: LineInput) {
 // Search index (FTS4, docid = payment id): shop name and aliases, item names, note
 // ---------------------------------------------------------------------------------------------
 
-function refreshSearch(db: Db, paymentIds: number[]) {
+export function refreshSearch(db: Db, paymentIds: number[]) {
   if (!paymentIds.length) return;
   for (const id of paymentIds) {
     db.run(sql`delete from payment_fts where docid = ${id}`);
@@ -400,6 +400,11 @@ export type PaymentRow = {
   status: "untagged" | "tagged" | "ignored";
   kind: "spend" | "self_transfer" | "refund" | "paid_for_other";
   note: string | null;
+  source: "manual" | "sms" | "notification";
+  upiRef: string | null;
+  accountLabel: string | null;
+  linkedPaymentId: number | null;
+  transferPeerId: number | null;
   lines: LineRow[];
 };
 
@@ -414,6 +419,13 @@ const paymentColumns = {
   status: payment.status,
   kind: payment.kind,
   note: payment.note,
+  source: payment.source,
+  upiRef: payment.upiRef,
+  accountLabel: sql<
+    string | null
+  >`(select coalesce(a.label, a.bank || ' ••' || a.last4) from account a where a.id = ${payment.accountId})`,
+  linkedPaymentId: payment.linkedPaymentId,
+  transferPeerId: payment.transferPeerId,
 };
 
 function attachLines(db: Db, rows: Omit<PaymentRow, "lines">[]): PaymentRow[] {
@@ -452,7 +464,14 @@ export function getPayment(db: Db, id: number): PaymentRow | undefined {
   return row ? attachLines(db, [row])[0] : undefined;
 }
 
-export type PaymentFilters = { query?: string; upiApp?: string; shopId?: number; categoryId?: number; itemId?: number };
+export type PaymentFilters = {
+  query?: string;
+  upiApp?: string;
+  shopId?: number;
+  categoryId?: number;
+  itemId?: number;
+  untagged?: boolean;
+};
 
 /** The Payments list (A5): newest first, filtered and searched in SQL. */
 export function listPayments(db: Db, f: PaymentFilters = {}, limit = 500): PaymentRow[] {
@@ -463,6 +482,7 @@ export function listPayments(db: Db, f: PaymentFilters = {}, limit = 500): Payme
     where.push(inArray(payment.id, ids));
   }
   if (f.upiApp) where.push(eq(payment.upiApp, f.upiApp));
+  if (f.untagged) where.push(eq(payment.status, "untagged"));
   if (f.shopId) where.push(eq(payment.shopId, f.shopId));
   if (f.itemId)
     where.push(sql`exists (select 1 from item_line l where l.payment_id = ${payment.id} and l.item_id = ${f.itemId})`);
@@ -562,4 +582,156 @@ export function getSetting(db: Db, key: string, fallback: string): string {
 
 export function setSetting(db: Db, key: string, value: string) {
   db.insert(setting).values({ key, value }).onConflictDoUpdate({ target: setting.key, set: { value } }).run();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shops (B8): rename and merge keep every past payment and its shop memory (edge 19)
+// ---------------------------------------------------------------------------------------------
+
+const jsonList = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === "string" ? JSON.parse(v) : []);
+const uniq = (xs: string[]) => [...new Map(xs.filter(Boolean).map((x) => [x.toLowerCase(), x])).values()];
+
+export type ShopRow = { id: number; displayName: string; aliases: string[]; upiIds: string[]; payments: number };
+
+/** Shops with their payee names and UPI IDs, most payments first. */
+export function listShopDetails(db: Db): ShopRow[] {
+  return db
+    .all<{ id: number; displayName: string; aliases: string; upiIds: string; payments: number }>(
+      sql`select s.id, s.display_name as displayName, s.aliases, s.upi_ids as upiIds, count(p.id) as payments
+          from shop s left join payment p on p.shop_id = s.id
+          group by s.id order by count(p.id) desc, lower(s.display_name)`,
+    )
+    .map((r) => ({ ...r, aliases: jsonList(r.aliases), upiIds: jsonList(r.upiIds), payments: Number(r.payments) }));
+}
+
+const shopPaymentIds = (db: Db, shopId: number) =>
+  db
+    .select({ id: payment.id })
+    .from(payment)
+    .where(eq(payment.shopId, shopId))
+    .all()
+    .map((r) => r.id);
+
+function mergeShopsTx(tx: Db, fromId: number, intoId: number) {
+  const from = tx.select().from(shop).where(eq(shop.id, fromId)).get();
+  const into = tx.select().from(shop).where(eq(shop.id, intoId)).get();
+  if (!from || !into) throw new InputError("That shop no longer exists");
+  tx.update(payment).set({ shopId: intoId }).where(eq(payment.shopId, fromId)).run();
+  tx.run(sql`
+    insert into shop_item_stat (shop_id, item_id, amount_bucket, times_chosen, last_chosen_at)
+    select ${intoId}, item_id, amount_bucket, times_chosen, last_chosen_at from shop_item_stat where shop_id = ${fromId}
+    on conflict (shop_id, item_id, amount_bucket) do update set
+      times_chosen = times_chosen + excluded.times_chosen,
+      last_chosen_at = max(last_chosen_at, excluded.last_chosen_at)`);
+  tx.update(shop)
+    .set({
+      aliases: uniq([...jsonList(into.aliases), ...jsonList(from.aliases), from.displayName]).filter(
+        (a) => a.toLowerCase() !== into.displayName.toLowerCase(),
+      ),
+      upiIds: uniq([...jsonList(into.upiIds), ...jsonList(from.upiIds)]),
+    })
+    .where(eq(shop.id, intoId))
+    .run();
+  tx.delete(shop).where(eq(shop.id, fromId)).run();
+  refreshSearch(tx, shopPaymentIds(tx, intoId));
+}
+
+/** Merge one shop into another: payments, shop memory, names and UPI IDs all move. */
+export function mergeShops(db: Db, fromId: number, intoId: number) {
+  if (fromId === intoId) return;
+  db.transaction((tx) => mergeShopsTx(tx, fromId, intoId));
+}
+
+/** Rename a shop; the old name becomes an alias so future SMS still match. Renaming onto another shop merges them. */
+export function renameShop(db: Db, id: number, newName: string) {
+  const name = cleanName(newName);
+  if (!name) throw new InputError("Add a name");
+  db.transaction((tx) => {
+    const current = tx.select().from(shop).where(eq(shop.id, id)).get();
+    if (!current) throw new InputError("That shop no longer exists");
+    const clash = tx
+      .select({ id: shop.id })
+      .from(shop)
+      .where(and(sql`lower(${shop.displayName}) = lower(${name})`, sql`${shop.id} <> ${id}`))
+      .get();
+    if (clash) return mergeShopsTx(tx, id, clash.id);
+    const aliases = uniq([...jsonList(current.aliases), current.displayName]).filter(
+      (a) => a.toLowerCase() !== name.toLowerCase(),
+    );
+    tx.update(shop).set({ displayName: name, aliases }).where(eq(shop.id, id)).run();
+    refreshSearch(tx, shopPaymentIds(tx, id));
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Captured messages (B9) and payment kinds (B7)
+// ---------------------------------------------------------------------------------------------
+
+export type UnrecognisedRow = { id: number; sender: string | null; receivedAt: number; text: string };
+
+const isUnrecognised = and(eq(sourceEvent.status, "unrecognised"), sql`${sourceEvent.rawText} is not null`);
+
+/** Messages that look financial but didn't parse, newest first. */
+export function listUnrecognised(db: Db, limit = 200): UnrecognisedRow[] {
+  return db
+    .select({
+      id: sourceEvent.id,
+      sender: sourceEvent.sender,
+      receivedAt: sourceEvent.receivedAt,
+      text: sourceEvent.rawText,
+    })
+    .from(sourceEvent)
+    .where(isUnrecognised)
+    .orderBy(desc(sourceEvent.receivedAt))
+    .limit(limit)
+    .all()
+    .map((r) => ({ ...r, text: r.text ?? "" }));
+}
+
+export const countUnrecognised = (db: Db) =>
+  Number(
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(sourceEvent)
+      .where(isUnrecognised)
+      .get()?.n ?? 0,
+  );
+
+/** "Not a payment": hide it from the Unrecognised list. */
+export function dismissUnrecognised(db: Db, id: number) {
+  db.update(sourceEvent).set({ status: "ignored", reason: "dismissed" }).where(eq(sourceEvent.id, id)).run();
+}
+
+/** Delete every stored message text (Settings). Payments stay; old messages can no longer be re-parsed. */
+export function purgeMessageText(db: Db) {
+  db.update(sourceEvent).set({ rawText: null }).run();
+}
+
+export function setPaymentKind(db: Db, id: number, kind: PaymentRow["kind"], now = Date.now()) {
+  db.update(payment).set({ kind, updatedAt: now }).where(eq(payment.id, id)).run();
+}
+
+export const transferPairKey = (a: number | null, b: number | null) =>
+  `transfer.pair.${[a ?? 0, b ?? 0].sort((x, y) => x - y).join("-")}`;
+
+/**
+ * Answer "Is this a move between your own accounts?" for a suggested pair (B7). The answer is
+ * remembered for that pair of accounts, so it's asked once (edge 5).
+ */
+export function confirmTransferPair(db: Db, paymentId: number, isTransfer: boolean, now = Date.now()) {
+  db.transaction((tx) => {
+    const p = tx.select().from(payment).where(eq(payment.id, paymentId)).get();
+    if (!p?.transferPeerId) return;
+    const peer = tx.select().from(payment).where(eq(payment.id, p.transferPeerId)).get();
+    const ids = [p.id, ...(peer ? [peer.id] : [])];
+    tx.update(payment)
+      .set(isTransfer ? { kind: "self_transfer", updatedAt: now } : { transferPeerId: null, updatedAt: now })
+      .where(inArray(payment.id, ids))
+      .run();
+    setSetting(tx, transferPairKey(p.accountId, peer?.accountId ?? null), isTransfer ? "yes" : "no");
+  });
+}
+
+export function listAccounts(db: Db) {
+  return db.select().from(account).orderBy(account.bank, account.last4).all();
 }
