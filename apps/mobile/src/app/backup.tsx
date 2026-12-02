@@ -132,7 +132,7 @@ export default function BackupScreen() {
 
         <Section title="Restore from a backup">
           <Text variant="caption">
-            Bring back payments, shops, items, auto-tag rules, and goals from an earlier `.kharcha` file.
+            Bring back payments, shops, items, auto-tag rules, and goals from an earlier .kharcha file.
           </Text>
           <Button variant="secondary" size="md" disabled={!available} onPress={chooseFile}>
             {pickedRaw ? "Backup file selected · Pick another" : "Choose backup file"}
