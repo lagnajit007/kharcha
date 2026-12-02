@@ -24,6 +24,7 @@ import { formatINR } from "@/lib/money";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { itemEmoji } from "@/lib/starter";
 import { dismissTagPrompt } from "@/capture/tag-prompts";
+import { dispatchPendingAlerts } from "@/capture/alerts";
 import { useNow } from "@/hooks/use-now";
 import { Money } from "@/components/ui/money";
 import { Button, Chip, Text, cn, inputClass } from "@/components/ui/primitives";
@@ -66,6 +67,7 @@ export function TagSheet({
         paymentId,
         items.map((i) => i.id),
       );
+      dispatchPendingAlerts(db);
       if (items.length === 1 && p!.shopId && shouldOfferAutoRule(db, p!.shopId, p!.amountPaise, items[0].id)) {
         return { shopId: p!.shopId, amountPaise: p!.amountPaise, item: items[0] };
       }

@@ -9,6 +9,7 @@ import * as TaskManager from "expo-task-manager";
 import { openDatabase } from "@/db/client";
 import type { Db } from "@/db/types";
 import { backfill, backfillStart, hasSmsPermission, isSmsEnabled } from "./sms";
+import { dispatchPendingAlerts } from "./alerts";
 
 export const SMS_TASK = "kharcha-sms-backfill";
 
@@ -23,6 +24,7 @@ TaskManager.defineTask(SMS_TASK, async () => {
     const run = <T>(fn: (d: Db) => T) => fn(db);
     try {
       await backfill(run, backfillStart(db));
+      run((d) => dispatchPendingAlerts(d));
     } finally {
       sqlite.closeSync();
     }

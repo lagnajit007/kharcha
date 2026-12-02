@@ -15,16 +15,25 @@ import androidx.core.app.NotificationManagerCompat
  */
 object TagPromptNotifier {
   const val CHANNEL_ID = "kharcha_tag_prompts"
+  const val ALERTS_CHANNEL_ID = "kharcha_alerts"
 
   fun ensureChannel(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (mgr.getNotificationChannel(CHANNEL_ID) != null) return
-    val ch =
-      NotificationChannel(CHANNEL_ID, "Tag prompts", NotificationManager.IMPORTANCE_DEFAULT).apply {
-        description = "Quick 'What was it?' prompts for new UPI payments"
-      }
-    mgr.createNotificationChannel(ch)
+    if (mgr.getNotificationChannel(CHANNEL_ID) == null) {
+      val ch =
+        NotificationChannel(CHANNEL_ID, "Tag prompts", NotificationManager.IMPORTANCE_DEFAULT).apply {
+          description = "Quick 'What was it?' prompts for new UPI payments"
+        }
+      mgr.createNotificationChannel(ch)
+    }
+    if (mgr.getNotificationChannel(ALERTS_CHANNEL_ID) == null) {
+      val alerts =
+        NotificationChannel(ALERTS_CHANNEL_ID, "Habit goals & recap", NotificationManager.IMPORTANCE_DEFAULT).apply {
+          description = "Goal thresholds (80%/100%) and monthly spending recaps"
+        }
+      mgr.createNotificationChannel(alerts)
+    }
   }
 
   fun show(
@@ -79,5 +88,38 @@ object TagPromptNotifier {
 
   fun cancel(context: Context, paymentId: Int) {
     runCatching { NotificationManagerCompat.from(context).cancel(paymentId) }
+  }
+
+  fun showAlert(
+    context: Context,
+    notificationId: Int,
+    channelKey: String,
+    title: String,
+    body: String,
+    deepLink: String,
+  ) {
+    ensureChannel(context)
+    val channelId = if (channelKey == "daily") CHANNEL_ID else ALERTS_CHANNEL_ID
+    val openIntent =
+      Intent(Intent.ACTION_VIEW, Uri.parse(deepLink)).apply {
+        setPackage(context.packageName)
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+      }
+    val openPending =
+      PendingIntent.getActivity(
+        context,
+        notificationId,
+        openIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+    val builder =
+      NotificationCompat.Builder(context, channelId)
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle(title)
+        .setContentText(body)
+        .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+        .setAutoCancel(true)
+        .setContentIntent(openPending)
+    runCatching { NotificationManagerCompat.from(context).notify(notificationId, builder.build()) }
   }
 }

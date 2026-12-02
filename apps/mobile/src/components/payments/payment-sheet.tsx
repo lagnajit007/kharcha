@@ -7,6 +7,7 @@ import { useDb, useQuery } from "@/db/provider";
 import { InputError, listItems, listShops, savePayment, suggestItems, updatePayment, type PaymentRow } from "@/db/repo";
 import { formatINR, parseRupees } from "@/lib/money";
 import { UPI_APPS } from "@/lib/starter";
+import { dispatchPendingAlerts } from "@/capture/alerts";
 import { Button, Chip, Text, cn, inputClass } from "@/components/ui/primitives";
 import { buildInput, daysAgo, evenSplit, formStatus, keyForItem, keyForNew } from "./payment-form";
 
@@ -144,7 +145,11 @@ export function PaymentForm({
     });
     if (!built.ok) return setError(built.error);
     try {
-      mutate((db) => (editing ? updatePayment(db, editing.id, built.input) : savePayment(db, built.input)));
+      mutate((db) => {
+        if (editing) updatePayment(db, editing.id, built.input);
+        else savePayment(db, built.input);
+        dispatchPendingAlerts(db);
+      });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       onDone(`${editing ? "Updated" : "Saved"} ${formatINR(built.input.amountPaise)} at ${shopName.trim()}`);
     } catch (e) {

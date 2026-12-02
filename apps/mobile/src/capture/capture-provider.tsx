@@ -11,6 +11,7 @@ import {
   onNewNotification,
 } from "./notifications";
 import { drainPendingTagActions, onTagPromptAction } from "./tag-prompts";
+import { dispatchPendingAlerts } from "./alerts";
 import { consumePendingShareText, onShareText } from "./share";
 import { registerBackgroundCapture } from "./background";
 
@@ -78,6 +79,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         for (const k of Object.keys(combined) as (keyof IngestStats)[]) combined[k] += nStats[k];
       }
       setLast(combined);
+      mutate((db) => dispatchPendingAlerts(db));
       return combined;
     } finally {
       busy.current = false;
@@ -93,6 +95,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       if (shared) router.push({ pathname: "/share", params: { text: shared } });
     };
     timers.push(setTimeout(() => drainPendingTagActions(mutate).catch(() => {}), 0));
+    timers.push(setTimeout(() => mutate((db) => dispatchPendingAlerts(db)), 200));
     timers.push(setTimeout(checkShare, 150));
     if (enabled || notificationsEnabled) {
       timers.push(setTimeout(() => runNow().catch(() => {}), 0));

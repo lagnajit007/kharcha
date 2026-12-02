@@ -148,6 +148,10 @@ class KharchaSmsModule : Module() {
       TagPromptNotifier.cancel(context, paymentId)
     }
 
+    Function("showAlertNotification") { notificationId: Int, channelKey: String, title: String, body: String, deepLink: String ->
+      TagPromptNotifier.showAlert(context, notificationId, channelKey, title, body, deepLink)
+    }
+
     AsyncFunction("drainTagActions") {
       TagPromptReceiver.drain(context)
     }

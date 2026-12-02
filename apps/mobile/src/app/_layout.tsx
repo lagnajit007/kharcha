@@ -37,7 +37,7 @@ const ERRORS = {
   },
   key: {
     title: "Your data can't be unlocked",
-    body: "The key that protects Kharcha's data on this phone is missing, so the data can't be read. Reinstall Kharcha and restore a backup (backups arrive in a later update).",
+    body: "The key that protects Kharcha's data on this phone is missing, so the data can't be read. Reinstall Kharcha and restore an encrypted backup.",
   },
   other: {
     title: "Kharcha couldn't start",

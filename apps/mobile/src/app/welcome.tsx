@@ -16,7 +16,7 @@ const STEPS = [
   {
     Icon: ShieldCheck,
     title: "Your data stays on this phone",
-    body: "No account, no sign-in, no cloud. Everything is encrypted on this phone. If you lose the phone without a backup, the data is gone — backups arrive in a later update.",
+    body: "No account, no sign-in, no cloud. Everything is encrypted on this phone. Save an encrypted backup anytime, or restore an earlier one.",
   },
   {
     Icon: Lock,
@@ -32,10 +32,11 @@ export default function Welcome() {
   const s = STEPS[step];
   const last = step === STEPS.length - 1;
 
-  const finish = (setUpLock: boolean) => {
+  const finish = (dest?: "lock" | "restore") => {
     mutate((db) => setSetting(db, "onboarded", "1"));
     router.replace("/");
-    if (setUpLock) router.push("/lock-setup");
+    if (dest === "lock") router.push("/lock-setup");
+    else if (dest === "restore") router.push("/backup");
   };
 
   return (
@@ -55,17 +56,27 @@ export default function Welcome() {
       <View className="gap-3 pb-6">
         {last ? (
           <>
-            <Button size="lg" onPress={() => finish(true)}>
+            <Button size="lg" onPress={() => finish("lock")}>
               Set up app lock
             </Button>
-            <Button size="lg" variant="tertiary" onPress={() => finish(false)}>
+            <Button size="lg" variant="secondary" onPress={() => finish()}>
               Skip for now
+            </Button>
+            <Button size="md" variant="tertiary" onPress={() => finish("restore")}>
+              Restore from backup
             </Button>
           </>
         ) : (
-          <Button size="lg" onPress={() => setStep(step + 1)}>
-            Next
-          </Button>
+          <>
+            <Button size="lg" onPress={() => setStep(step + 1)}>
+              Next
+            </Button>
+            {step === 1 && (
+              <Button size="md" variant="tertiary" onPress={() => finish("restore")}>
+                Restore from backup
+              </Button>
+            )}
+          </>
         )}
       </View>
     </SafeAreaView>
