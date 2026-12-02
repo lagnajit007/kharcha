@@ -28,14 +28,39 @@ class KharchaSmsModule : Module() {
 
   private var pendingSave: Pair<Promise, String>? = null
   private var pendingPick: Promise? = null
+  private var pendingShareText: String? = null
+
+  private fun captureShareIntent(intent: Intent?) {
+    if (intent?.action != Intent.ACTION_SEND) return
+    val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
+    if (!text.isNullOrEmpty()) {
+      pendingShareText = text
+      intent.removeExtra(Intent.EXTRA_TEXT)
+    }
+  }
 
   override fun definition() = ModuleDefinition {
     Name("KharchaSms")
 
-    Events(EVENT_SMS, EVENT_NOTIFICATION, EVENT_TAG_ACTION)
+    Events(EVENT_SMS, EVENT_NOTIFICATION, EVENT_TAG_ACTION, EVENT_SHARE_TEXT)
 
-    OnCreate { current = WeakReference(this@KharchaSmsModule) }
+    OnCreate {
+      current = WeakReference(this@KharchaSmsModule)
+      captureShareIntent(appContext.currentActivity?.intent)
+    }
+    OnNewIntent { intent ->
+      captureShareIntent(intent)
+      if (!pendingShareText.isNullOrEmpty()) {
+        sendEvent(EVENT_SHARE_TEXT, mapOf("text" to pendingShareText!!))
+      }
+    }
     OnDestroy { if (current?.get() === this@KharchaSmsModule) current = null }
+
+    Function("consumePendingShareText") {
+      val text = pendingShareText
+      pendingShareText = null
+      text
+    }
 
     Function("hasPermission") {
       granted(Manifest.permission.READ_SMS) && granted(Manifest.permission.RECEIVE_SMS)
@@ -215,6 +240,7 @@ class KharchaSmsModule : Module() {
     const val EVENT_SMS = "onSms"
     const val EVENT_NOTIFICATION = "onNotification"
     const val EVENT_TAG_ACTION = "onTagAction"
+    const val EVENT_SHARE_TEXT = "onShareText"
     private const val REQ_SAVE_FILE = 4041
     private const val REQ_PICK_FILE = 4042
 

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
+import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
 import { reparseStored, type IngestStats } from "./ingest";
 import { backfill, backfillStart, hasSmsPermission, isSmsEnabled, onNewSms } from "./sms";
@@ -10,6 +11,7 @@ import {
   onNewNotification,
 } from "./notifications";
 import { drainPendingTagActions, onTagPromptAction } from "./tag-prompts";
+import { consumePendingShareText, onShareText } from "./share";
 import { registerBackgroundCapture } from "./background";
 
 type Ctx = {
@@ -86,13 +88,19 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (enabled) registerBackgroundCapture().catch(() => {});
     const timers: ReturnType<typeof setTimeout>[] = [];
+    const checkShare = () => {
+      const shared = consumePendingShareText();
+      if (shared) router.push({ pathname: "/share", params: { text: shared } });
+    };
     timers.push(setTimeout(() => drainPendingTagActions(mutate).catch(() => {}), 0));
+    timers.push(setTimeout(checkShare, 150));
     if (enabled || notificationsEnabled) {
       timers.push(setTimeout(() => runNow().catch(() => {}), 0));
     }
     const app = AppState.addEventListener("change", (s) => {
       if (s === "active") {
         setNotificationAccess(hasNotificationAccess());
+        checkShare();
         drainPendingTagActions(mutate).catch(() => {});
         runNow().catch(() => {});
       }
@@ -111,11 +119,15 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     const tagAction = onTagPromptAction(() => {
       timers.push(setTimeout(() => drainPendingTagActions(mutate).catch(() => {}), 0));
     });
+    const shareSub = onShareText(({ text }) => {
+      if (text) router.push({ pathname: "/share", params: { text } });
+    });
     return () => {
       app.remove();
       sms.remove();
       notif.remove();
       tagAction.remove();
+      shareSub.remove();
       timers.forEach(clearTimeout);
     };
   }, [enabled, mutate, notificationsEnabled, runNotifs, runNow]);

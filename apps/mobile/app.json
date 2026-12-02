@@ -38,6 +38,7 @@
       "expo-secure-store",
       "expo-local-authentication",
       "./plugins/with-cmake-long-paths",
+      "./plugins/with-share-intent",
       "expo-background-task"
     ],
     "experiments": {

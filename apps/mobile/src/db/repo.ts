@@ -1679,3 +1679,88 @@ export function monthlyRecap(db: Db, monthOffset = 0, now = Date.now()): Monthly
     owedCount: owed.rows.length,
   };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Phase D: Shared receipt matching and item attachment (D1, D3, D4)
+// ---------------------------------------------------------------------------------------------
+
+export function findMatchingPaymentForReceipt(
+  db: Db,
+  totalPaise: number,
+  shopName: string | null,
+  upiRef?: string | null,
+  now = Date.now(),
+  windowMs = 24 * 3_600_000,
+): PaymentRow | null {
+  if (upiRef) {
+    const byRef = db
+      .select(paymentColumns)
+      .from(payment)
+      .leftJoin(shop, eq(shop.id, payment.shopId))
+      .where(eq(payment.upiRef, upiRef))
+      .get();
+    if (byRef) return attachLines(db, [byRef])[0];
+  }
+  const rows = db
+    .select(paymentColumns)
+    .from(payment)
+    .leftJoin(shop, eq(shop.id, payment.shopId))
+    .where(
+      and(
+        eq(payment.direction, "debit"),
+        eq(payment.kind, "spend"),
+        eq(payment.amountPaise, totalPaise),
+        gte(payment.occurredAt, now - windowMs),
+        lte(payment.occurredAt, now + 300_000),
+      ),
+    )
+    .orderBy(desc(payment.occurredAt))
+    .limit(10)
+    .all();
+  if (!rows.length) return null;
+  const full = attachLines(db, rows);
+  const needle = shopName?.trim().toLowerCase() ?? "";
+  full.sort((a, b) => {
+    const aShop = needle && (a.shopName ?? "").toLowerCase().includes(needle) ? 2 : 0;
+    const bShop = needle && (b.shopName ?? "").toLowerCase().includes(needle) ? 2 : 0;
+    const aUntagged = a.status === "untagged" ? 1 : 0;
+    const bUntagged = b.status === "untagged" ? 1 : 0;
+    return bShop + bUntagged - (aShop + aUntagged);
+  });
+  return full[0];
+}
+
+export function attachReceiptToPayment(
+  db: Db,
+  paymentId: number,
+  lines: { name: string; qty: number; amountPaise: number }[],
+  now = Date.now(),
+) {
+  if (!lines.length) throw new InputError("No receipt items to attach");
+  db.transaction((tx) => {
+    const p = tx.select().from(payment).where(eq(payment.id, paymentId)).get();
+    if (!p) throw new InputError("That payment no longer exists");
+    tx.delete(itemLine).where(eq(itemLine.paymentId, paymentId)).run();
+    const sum = lines.reduce((s, l) => s + l.amountPaise, 0);
+    const normalized: LineInput[] = lines.map((l, idx) => {
+      if (sum === p.amountPaise) return { itemName: l.name, qty: l.qty, amountPaise: l.amountPaise };
+      if (idx === lines.length - 1) {
+        const prevAllocated = lines
+          .slice(0, -1)
+          .reduce(
+            (acc, prev) => acc + Math.max(1, Math.round((prev.amountPaise / Math.max(sum, 1)) * p.amountPaise)),
+            0,
+          );
+        return { itemName: l.name, qty: l.qty, amountPaise: Math.max(1, p.amountPaise - prevAllocated) };
+      }
+      return {
+        itemName: l.name,
+        qty: l.qty,
+        amountPaise: Math.max(1, Math.round((l.amountPaise / Math.max(sum, 1)) * p.amountPaise)),
+      };
+    });
+    writeLines(tx, paymentId, normalized);
+    tx.update(payment).set({ status: "tagged", updatedAt: now }).where(eq(payment.id, paymentId)).run();
+    refreshSearch(tx, [paymentId]);
+  });
+}

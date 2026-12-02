@@ -2,6 +2,7 @@ import { createTestDb, migrationFiles } from "./test-db";
 import type { Db } from "./types";
 import {
   archiveItem,
+  attachReceiptToPayment,
   countPayments,
   countTaggedPayments,
   countToTag,
@@ -9,6 +10,7 @@ import {
   deleteAutoRule,
   deleteGoal,
   deletePayment,
+  findMatchingPaymentForReceipt,
   getPayment,
   getSetting,
   itemBreakdowns,
@@ -715,5 +717,33 @@ describe("Phase E (item breakdowns, item detail, habit goals, monthly recap)", (
     expect(recap.totalPaise).toBe(13200);
     expect(recap.prevTotalPaise).toBe(12000);
     expect(recap.biggestDrop).toMatchObject({ name: "Chai", savedPaise: 8000 });
+  });
+});
+
+describe("Phase D (receipt match & attach)", () => {
+  it("matches an untagged payment by amount/time/merchant and attaches parsed items summing to total", async () => {
+    const { db } = await fresh();
+    const pid = savePayment(
+      db,
+      { amountPaise: 10900, shopName: "Zepto", upiApp: "gpay", occurredAt: NOW - 10 * 60_000, lines: [] },
+      NOW,
+    );
+    const match = findMatchingPaymentForReceipt(db, 10900, "Zepto", null, NOW);
+    expect(match?.id).toBe(pid);
+
+    attachReceiptToPayment(
+      db,
+      pid,
+      [
+        { name: "Milk", qty: 2, amountPaise: 5400 },
+        { name: "Bread", qty: 1, amountPaise: 4000 },
+        { name: "Delivery fee", qty: 1, amountPaise: 1500 },
+      ],
+      NOW,
+    );
+    const updated = getPayment(db, pid)!;
+    expect(updated.status).toBe("tagged");
+    expect(updated.lines).toHaveLength(3);
+    expect(updated.lines.reduce((s, l) => s + l.amountPaise, 0)).toBe(10900);
   });
 });

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Pressable, View } from "react-native";
+import { router } from "expo-router";
 import {
   BottomSheetBackdrop,
   BottomSheetModal,
@@ -153,6 +154,10 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
           onDone={(message) => {
             formRef.current?.dismiss();
             notify(message);
+          }}
+          onPasteReceipt={() => {
+            formRef.current?.dismiss();
+            router.push("/share");
           }}
         />
       </BottomSheetModal>

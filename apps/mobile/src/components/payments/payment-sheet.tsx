@@ -23,11 +23,13 @@ export function PaymentForm({
   editing,
   prefillAmountPaise,
   onDone,
+  onPasteReceipt,
 }: {
   editing?: PaymentRow | null;
   /** Starting amount, e.g. from an unrecognised bank SMS. */
   prefillAmountPaise?: number | null;
   onDone: (message: string) => void;
+  onPasteReceipt?: () => void;
 }) {
   const { db, mutate } = useDb();
   const insets = useSafeAreaInsets();
@@ -155,7 +157,14 @@ export function PaymentForm({
   return (
     <View className="flex-1">
       <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pb-6">
-        <Text variant="title">{editing ? "Edit payment" : "Quick add"}</Text>
+        <View className="flex-row items-center justify-between gap-2">
+          <Text variant="title">{editing ? "Edit payment" : "Quick add"}</Text>
+          {!editing && onPasteReceipt && (
+            <Button variant="tertiary" size="md" onPress={onPasteReceipt}>
+              Paste receipt
+            </Button>
+          )}
+        </View>
 
         <View className="gap-2">
           <Text variant="label">Amount</Text>
