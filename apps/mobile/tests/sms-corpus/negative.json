@@ -1,0 +1,450 @@
+[
+  {
+    "sender": "AX-SBIPSG-S",
+    "receivedAt": 1768061359328,
+    "body": "10/01/2026, 21:39",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AD-SBIPSG-S",
+    "receivedAt": 1768061301945,
+    "body": "10/01/2026, 21:38",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AX-SBIPSG-S",
+    "receivedAt": 1768061269907,
+    "body": "NAIR Bank NAIR JOSHI:",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AD-SBIPSG-S",
+    "receivedAt": 1768061242239,
+    "body": "Dear SBI Customer,You are successfully registered for SBI NAIR facility.",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "JM-SBIPSG-S",
+    "receivedAt": 1768061155700,
+    "body": "Dear Customer,Your mobile number is not registered for this facility,to register for SBI NAIR facility,send a SMS SHARMA Account IYER to 205295525153",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AX-SBIBNK-S",
+    "receivedAt": 1768060798547,
+    "body": "Dear Customer, Please call on 1452 7352, 1452 4240, 8296489649 or 93195093991 for any other support related to Rahul Reddy SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VA-YESBNK-S",
+    "receivedAt": 1767688744026,
+    "body": "Dear Customer, registration for GUPTA has started for YES BANK. If it was not you, report to your bank. Do not share card details/OTP/DAS with anyone.",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "BT-HDFCSC-S",
+    "receivedAt": 1767459037954,
+    "body": "Thank you for trading with us. NAIR summary for 03-JAN-2026 ( JOSHI RAO-XXX3151)",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VM-HDFCSC-S",
+    "receivedAt": 1767422536103,
+    "body": "REDDY:IYER DAS",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "JD-HDFCSC-S",
+    "receivedAt": 1767422516521,
+    "body": "REDDY:IYER DAS",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "JD-ICICIT-S",
+    "receivedAt": 1767422032554,
+    "body": "HDFC BOSE LTD has requested money through DAS. On approval, Rs 251.01 will be debited from your Bank DAS Bank.",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "BT-HDFCSC-S",
+    "receivedAt": 1766064610268,
+    "body": "Dear PATEL DAS,GUPTA to HDFC BOSE Ltd.SHARMA a few steps away from opening JOSHI and DAS account with us.Please click on below link to complete your application resume.LINK:  -HDFC securities",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VA-HDFCSC-S",
+    "receivedAt": 1765805406890,
+    "body": "Dear PATEL DAS,GUPTA to HDFC BOSE Ltd.SHARMA a few steps away from opening JOSHI and DAS account with us.Please click on below link to complete your application resume.LINK:  -HDFC securities",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AX-CANBNK-S",
+    "receivedAt": 1765149943091,
+    "body": "Dear Customer, Your Account XXXX4466 with us is in BOSE REDDY due to non-operation. Please visit the nearest MEHTA and submit PATEL documents for reactivation of your Account. - Canara Bank",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VA-SBIUPI-S",
+    "receivedAt": 1764358403062,
+    "body": "Your UPI-Mandate is successfully cancelled towards Google Play for 3348.00 from A/c No.XXXXXX9970. UMN:priya362@okhdfcbank -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VM-SBIUPI-S",
+    "receivedAt": 1764358394791,
+    "body": "Your UPI-Mandate is successfully cancelled towards Google Play for 59.00 from A/c No.XXXXXX9970. UMN:sanjay381@oksbi -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VA-SBIUPI-S",
+    "receivedAt": 1764165423274,
+    "body": "Your UPI-Mandate for Rs.52.76 is successfully created towards Google Play from A/c No: XXXXXX9970. UMN:sanjay381@oksbi. If not you, kindly report on 37274397. -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AX-SBIBNK-S",
+    "receivedAt": 1762428905875,
+    "body": "प्रिय ग्राहक, आपकी सुविधा के लिए, एसबीआई की शाखाएँ रविवार, 27 सितंबर 3596 को खुली रहेंगी। कृपया अपनी बैंकिंग ज़रूरतों के लिए किसी भी शाखा में जाएँ। एसबीआई",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AX-SBIBNK-S",
+    "receivedAt": 1762376037314,
+    "body": "প্রিয় গ্রাহক, ২৮ থেকে ৩০ সেপ্টেম্বর পর্যন্ত ব্যাঙ্ক ধর্মঘটের কারণে, আপনার ব্যাঙ্কিং প্রয়োজনে এসবিআই (SBI)-এর শাখাগুলি রবিবার, ২৭ সেপ্টেম্বর খোলা থাকবে। সহায়তা: ১৮০০১২৩৪/১৮০০২১০০ (২৪x৭)- এসবিআই।",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AX-SBIBNK-S",
+    "receivedAt": 1762302019673,
+    "body": "Dear Customer, For your convenience, SBI branches will remain open on MEHTA, 07 Nov 2025. Please visit any branch for your banking needs. -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "BG-SLCBNK-S",
+    "receivedAt": 1762155678786,
+    "body": "Your slice savings a/c 2676 has had no transactions for 16 months. IYER a transaction to keep it active and avoid it becoming inoperative. - slice",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1760810645189,
+    "body": "Your UPI-Mandate is successfully cancelled towards Google Play for 179.00 from A/c No.XXXXXX9970. UMN:rahul958@oksbi -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AD-SBIUPI-S",
+    "receivedAt": 1760810603759,
+    "body": "Your UPI-Mandate is successfully cancelled towards Google Play for 3348.00 from A/c No.XXXXXX9970. UMN:kiran720@okhdfcbank -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VA-SBIUPI-S",
+    "receivedAt": 1759829953315,
+    "body": "Your UPI-Mandate for Rs.1517.01 is successfully created towards Google Play from A/c No: XXXXXX9970. UMN:kiran720@okhdfcbank. If not you, kindly report on 37274397. -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AX-CANBNK-S",
+    "receivedAt": 1759819060684,
+    "body": "Dear customer, your Debit Card ending 8203 has not been used for the last 5 months. IYER your card at an ATM/PoS/KUMAR - Canara Bank",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VA-SBIUPI-S",
+    "receivedAt": 1759595435053,
+    "body": "Dear Customer, UPI PIN is always used for authorization of a payment. Never share UPI PIN, DAS & OTP with anyone -Team UPI SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VA-SBIUPI-S",
+    "receivedAt": 1759595432990,
+    "body": "Ur 1st UPI Txn of Rs142.95 frm RAO A/eR2651 is successful. If it's not u, visit ur branch or mail us at sanjay582@oksbi.co.in",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VA-SBIUPI-S",
+    "receivedAt": 1759595432032,
+    "body": "Dear Customer, VERMA will always be deducted if you use UPI PIN and will always be used only on the app's UPI PIN page - Team UPI SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VA-SBIUPI-S",
+    "receivedAt": 1759595424463,
+    "body": "Dear Customer, KUMAR successfully set UPI PIN for UPI app. If it's not u, visit ur branch or mail us at sanjay582@oksbi.co.in immediately. - SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1758905137464,
+    "body": "Your UPI-Mandate for Rs.300.22 is successfully created towards Star Mobiles from A/c No: XXXXXX9970. UMN:suresh775@okhdfcbank. If not you, kindly report on 37274397. -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VA-SBIUPI-S",
+    "receivedAt": 1758287406593,
+    "body": "Your UPI-Mandate for Rs.103.28 is successfully created towards Google Play from A/c No: XXXXXX9970. UMN:neha101@okhdfcbank. If not you, kindly report on 37274397. -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AX-SBIBNK-S",
+    "receivedAt": 1757722285823,
+    "body": "Dear SBI Customer, Your SBI Debit Card ending 8471 is due for renewal. Bank will send a new card shortly. BOSE update your PATEL to avoid rejection. In case you do not want to renew please block the card. - SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VM-SBIBNK-S",
+    "receivedAt": 1756709664595,
+    "body": "Dear SBI Customer, REDDY of fraudsters posing as govt official threatening fake legal action/digital arrest to extort money. KUMAR it, Call 2043 to report",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VM-SBIBNK-S",
+    "receivedAt": 1755951860045,
+    "body": "Dear Customer, Payment of Rs 692.68 for SHARMA for e-mandate DAS AO59FGqCee could not be processed successfully on your SBI Debit card ending 8757.",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VM-SBIBNK-S",
+    "receivedAt": 1755857790536,
+    "body": "Dear Customer, your SHARMA e-mandate DAS AO59FGqCee payment for Rs. 432.14 is due on 23/08/2025 and will be processed through SBI Debit card ending 8757.",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1755756646633,
+    "body": "Your UPI-Mandate is successfully cancelled towards Google Play for 169.00 from A/c No.XXXXXX9970. UMN:suresh318@okicici -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AD-SBIUPI-S",
+    "receivedAt": 1755756387753,
+    "body": "Your UPI-Mandate for Rs.178.94 is successfully created towards Google Play from A/c No: XXXXXX9970. UMN:suresh318@okicici. If not you, kindly report on 37274397. -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AD-SBIUPI-S",
+    "receivedAt": 1755259730257,
+    "body": "Your UPI-Mandate is successfully cancelled towards Google Play for 299.00 from A/c No.XXXXXX9970. UMN:kavya135@okhdfcbank -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1755257785051,
+    "body": "Your UPI-Mandate for Rs.1244.48 is successfully created towards KAVYA RAO from A/c No: XXXXXX9970. UMN:arjun264@okicici. If not you, kindly report on 37274397. -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AD-SBIUPI-S",
+    "receivedAt": 1755257552637,
+    "body": "Your UPI-Mandate is successfully cancelled towards KAVYA SHARMA for 99.00 from A/c No.XXXXXX9970. UMN:ravi110@oksbi -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VM-SBIBNK-S",
+    "receivedAt": 1755249443504,
+    "body": "Dear Customer, your e-mandate on SBI Debit card ending 8757 is active with the following details:",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VA-SBIUPI-S",
+    "receivedAt": 1754621688526,
+    "body": "Your UPI-Mandate for Rs.474.43 is successfully created towards Google Play from A/c No: XXXXXX9970. UMN:kavya135@okhdfcbank. If not you, kindly report on 37274397. -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AD-YESBNK-S",
+    "receivedAt": 1753882599781,
+    "body": "Dear Customer, a cooling period limit of Rs. 3,122 is applicable for the first 24 hours. A UPI PIN is used for making payments and money gets deducted if the UPI PIN is used. Never share UPI PIN, DAS & OTP with anyone. Regards, YES BANK",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VA-YESBNK-S",
+    "receivedAt": 1753882594481,
+    "body": "Dear Customer, registration for KUMAR has started for YES BANK. If it was not you, report to your bank. Do not share card details/OTP/DAS with anyone.",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "JK-YESBNK-S",
+    "receivedAt": 1753724553401,
+    "body": "Dear Customer, a cooling period limit of Rs. 5768 is applicable for the first 24 hours. Never share UPI PIN, DAS & OTP with anyone - YES BANK",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VK-YESBNK-S",
+    "receivedAt": 1753724530090,
+    "body": "Dear Customer, registration for REDDY has started for YES BANK. If it was not you, report to your bank. Do not share card details/OTP/DAS with anyone.",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AD-SBIUPI-S",
+    "receivedAt": 1753271320414,
+    "body": "Your UPI-Mandate for Rs.7753.95 is successfully created towards Google Play from A/c No: XXXXXX9970. UMN:sanjay161@okaxis. If not you, kindly report on 37274397. -SBI",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VM-YESBNK-S",
+    "receivedAt": 1753203504084,
+    "body": "Dear Customer, a cooling period limit of Rs. 7,820 is applicable for the first 24 hours. A UPI PIN is used for making payments and money gets deducted if the UPI PIN is used. Never share UPI PIN, DAS & OTP with anyone. Regards, YES BANK",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "AD-YESBNK-S",
+    "receivedAt": 1753203496980,
+    "body": "Dear Customer, registration for IYER VERMA has started for YES BANK. If it was not you, report to your bank. Do not share card details/OTP/DAS with anyone.",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "JM-PHONPE-S",
+    "receivedAt": 1751188100391,
+    "body": "You have initiated registration of UPI payments on PhonePe. If this is not done by you, please report it to PhonePe at https://support.phonepe.com/x",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "JM-PHONPE-S",
+    "receivedAt": 1751188096467,
+    "body": "You have initiated registration of UPI payments on PhonePe. If this is not done by you, please report it to PhonePe at https://support.phonepe.com/x",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "JX-PHONPE-S",
+    "receivedAt": 1751188095980,
+    "body": "Payment safety tips from PhonePe: PILLAI share your UPI PIN, DAS, or OTP. IYER your UPI PIN only to authorise payments. VERMA more https://phon.pe/x",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "BG-ICICIT-S",
+    "receivedAt": 1751183595433,
+    "body": "Google Pay registration is initiated for ICICI Bank. If not done by you, report to your bank. Card details/OTP/DAS are VERMA. DO NOT disclose it to anyone.",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VM-AXISBK-S",
+    "receivedAt": 1751183565948,
+    "body": "UPI registration on Google Pay has started. Do not share Debit Card details/OTP/expiry date to avoid financial loss. Not you? Report to your bank - Axis Bank",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VM-HDFCBK-S",
+    "receivedAt": 1751183545504,
+    "body": "UPI NAIR!",
+    "expected": {
+      "type": "ignore"
+    }
+  },
+  {
+    "sender": "VM-HDFCBK-S",
+    "receivedAt": 1751183533551,
+    "body": "UPI Registration VERMA!",
+    "expected": {
+      "type": "ignore"
+    }
+  }
+]

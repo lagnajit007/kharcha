@@ -1,0 +1,870 @@
+[
+  {
+    "sender": "AD-SBIUPI-S",
+    "receivedAt": 1768202310557,
+    "body": "Dear UPI user A/C X9970 debited by 33.74 on date 12Jan26 trf to STAR MOBILES Refno 101793158714 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 3374,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "STAR MOBILES",
+      "upiRef": "101793158714",
+      "date": "2026-01-12",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1768060928367,
+    "body": "Dear UPI user A/C X9970 debited by 158.28 on date 10Jan26 trf to RAVI PILLAI Refno 599892136046 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 15828,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "RAVI PILLAI",
+      "upiRef": "599892136046",
+      "date": "2026-01-10",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1768033058615,
+    "body": "Dear UPI user A/C X9970 debited by 43.27 on date 10Jan26 trf to RAVI MEHTA Refno 949148123774 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 4327,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "RAVI MEHTA",
+      "upiRef": "949148123774",
+      "date": "2026-01-10",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1767624331655,
+    "body": "Dear UPI user A/C X9970 debited by 66.08 on date 05Jan26 trf to STAR MOBILES Refno 376918372075 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 6608,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "STAR MOBILES",
+      "upiRef": "376918372075",
+      "date": "2026-01-05",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1767623953074,
+    "body": "Dear UPI user A/C X9970 debited by 16.33 on date 05Jan26 trf to RAVI MEHTA Refno 928160005906 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 1633,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "RAVI MEHTA",
+      "upiRef": "928160005906",
+      "date": "2026-01-05",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JD-SBIUPI-S",
+    "receivedAt": 1767423881521,
+    "body": "Dear UPI user A/C X9970 debited by 134.03 on date 03Jan26 trf to SURESH REDDY Refno 486381439385 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 13403,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "SURESH REDDY",
+      "upiRef": "486381439385",
+      "date": "2026-01-03",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AD-SBIPSG-T",
+    "receivedAt": 1765798758799,
+    "body": "Dear Customer, Your a/c no. XXXXXXXX9970 is credited by Rs.1.55 on 15-12-25 by a/c linked to mobile 4BWMFUB071-VIKRAM PILLAI (IMPS Ref# 492077969754)-SBI",
+    "expected": {
+      "amountPaise": 155,
+      "direction": "credit",
+      "last4": "9970",
+      "payee": "VIKRAM PILLAI",
+      "upiRef": "492077969754",
+      "date": "2025-12-15",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1765624649215,
+    "body": "Dear UPI user A/C X9970 debited by 52.37 on date 13Dec25 trf to MEENA MEHTA Refno 846142295438 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 5237,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "MEENA MEHTA",
+      "upiRef": "846142295438",
+      "date": "2025-12-13",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JD-SBIUPI-S",
+    "receivedAt": 1765541601497,
+    "body": "Dear UPI user A/C X9970 debited by 18.86 on date 12Dec25 trf to ANNAPURNA HOTEL Refno 106327207754 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 1886,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "ANNAPURNA HOTEL",
+      "upiRef": "106327207754",
+      "date": "2025-12-12",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1765457736882,
+    "body": "Dear UPI user A/C X9970 debited by 127.27 on date 11Dec25 trf to ASHA NAIR Refno 969173009868 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 12727,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "ASHA NAIR",
+      "upiRef": "969173009868",
+      "date": "2025-12-11",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1765354644848,
+    "body": "Dear UPI user A/C X9970 debited by 47.36 on date 10Dec25 trf to RAJ FRUITS Refno 915324886966 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 4736,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "RAJ FRUITS",
+      "upiRef": "915324886966",
+      "date": "2025-12-10",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1765173500844,
+    "body": "Dear SBI User, your A/c X9970-credited by Rs.1363 on 08Dec25 transfer from RAHUL GUPTA Ref No 425161270850 -SBI",
+    "expected": {
+      "amountPaise": 136300,
+      "direction": "credit",
+      "last4": "9970",
+      "payee": "RAHUL GUPTA",
+      "upiRef": "425161270850",
+      "date": "2025-12-08",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "VA-SBIUPI-S",
+    "receivedAt": 1764357414437,
+    "body": "Dear SBI User, your A/c X9970-credited by Rs.1.38 on 29Nov25 transfer from Google Play Ref No 735081585500 -SBI",
+    "expected": {
+      "amountPaise": 138,
+      "direction": "credit",
+      "last4": "9970",
+      "payee": "Google Play",
+      "upiRef": "735081585500",
+      "date": "2025-11-29",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JD-SBIUPI-S",
+    "receivedAt": 1764320791150,
+    "body": "Dear UPI user A/C X9970 debited by 55.73 on date 28Nov25 trf to STAR MOBILES Refno 628392181021 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 5573,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "STAR MOBILES",
+      "upiRef": "628392181021",
+      "date": "2025-11-28",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JD-SBIUPI-S",
+    "receivedAt": 1764245215681,
+    "body": "Dear UPI user A/C X9970 debited by 25.81 on date 27Nov25 trf to RAVI PATEL Refno 111559330529 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 2581,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "RAVI PATEL",
+      "upiRef": "111559330529",
+      "date": "2025-11-27",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "VA-SBIUPI-S",
+    "receivedAt": 1764172813228,
+    "body": "Dear UPI user A/C X9970 debited by 31.20 on date 26Nov25 trf to RAVI MEHTA Refno 559591824678 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 3120,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "RAVI MEHTA",
+      "upiRef": "559591824678",
+      "date": "2025-11-26",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1764166724742,
+    "body": "Dear UPI user A/C X9970 debited by 43.78 on date 26Nov25 trf to STAR MOBILES Refno 357814745887 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 4378,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "STAR MOBILES",
+      "upiRef": "357814745887",
+      "date": "2025-11-26",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1764089113933,
+    "body": "Dear UPI user A/C X9970 debited by 116.57 on date 25Nov25 trf to SURESH SINGH Refno 110318356300 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 11657,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "SURESH SINGH",
+      "upiRef": "110318356300",
+      "date": "2025-11-25",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1763740508422,
+    "body": "Dear UPI user A/C X9970 debited by 36.49 on date 21Nov25 trf to STAR MOBILES Refno 933693897926 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 3649,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "STAR MOBILES",
+      "upiRef": "933693897926",
+      "date": "2025-11-21",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JD-SBIUPI-S",
+    "receivedAt": 1763671114299,
+    "body": "Dear UPI user A/C X9970 debited by 1.25 on date 21Nov25 trf to PRIYA KUMAR Refno 726746628980 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 125,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "PRIYA KUMAR",
+      "upiRef": "726746628980",
+      "date": "2025-11-21",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1763538765886,
+    "body": "Dear UPI user A/C X9970 debited by 38.90 on date 19Nov25 trf to RAVI MEHTA Refno 554468065528 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 3890,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "RAVI MEHTA",
+      "upiRef": "554468065528",
+      "date": "2025-11-19",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1763298382659,
+    "body": "Dear UPI user A/C X9970 debited by 8.44 on date 16Nov25 trf to ARJUN GUPTA Refno 814142154446 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 844,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "ARJUN GUPTA",
+      "upiRef": "814142154446",
+      "date": "2025-11-16",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AD-CBSSBI-S",
+    "receivedAt": 1763083313433,
+    "body": "Dear Customer, Your A/C XXXXX295563 has a debit by transfer of Rs 5,342.19 on 14/11/25. Avl Bal Rs 5,602.36.-SBI",
+    "expected": {
+      "amountPaise": 534219,
+      "direction": "debit",
+      "last4": "5563",
+      "payee": null,
+      "upiRef": null,
+      "date": "2025-11-14",
+      "balancePaise": 560236
+    }
+  },
+  {
+    "sender": "AD-SBIUPI-S",
+    "receivedAt": 1762589063712,
+    "body": "Dear UPI user A/C X9970 debited by 38.53 on date 08Nov25 trf to SURESH GUPTA Refno 570138366802 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 3853,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "SURESH GUPTA",
+      "upiRef": "570138366802",
+      "date": "2025-11-08",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AD-SBIUPI-S",
+    "receivedAt": 1762365654789,
+    "body": "Dear UPI user A/C X9970 debited by 184.33 on date 05Nov25 trf to ANNAPURNA HOTEL LIMITED Refno 758132445256 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 18433,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "ANNAPURNA HOTEL LIMITED",
+      "upiRef": "758132445256",
+      "date": "2025-11-05",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JD-SBIUPI-S",
+    "receivedAt": 1762322590280,
+    "body": "Dear UPI user A/C X9970 debited by 73.23 on date 05Nov25 trf to AMIT KUMAR Refno 122138608398 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 7323,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "AMIT KUMAR",
+      "upiRef": "122138608398",
+      "date": "2025-11-05",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1762098296675,
+    "body": "Dear UPI user A/C X9970 debited by 11.08 on date 02Nov25 trf to SURESH REDDY Refno 927125215511 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 1108,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "SURESH REDDY",
+      "upiRef": "927125215511",
+      "date": "2025-11-02",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AD-SBIUPI-S",
+    "receivedAt": 1761934144103,
+    "body": "Dear UPI user A/C X9970 debited by 343.91 on date 31Oct25 trf to ANITA BOSE Refno 938033175073 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 34391,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "ANITA BOSE",
+      "upiRef": "938033175073",
+      "date": "2025-10-31",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JD-SBIUPI-S",
+    "receivedAt": 1761828070521,
+    "body": "Dear UPI user A/C X9970 debited by 192.02 on date 30Oct25 trf to Annapurna Hotel Refno 257028539192 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 19202,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "Annapurna Hotel",
+      "upiRef": "257028539192",
+      "date": "2025-10-30",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1761816565464,
+    "body": "Dear UPI user A/C X9970 debited by 6.68 on date 30Oct25 trf to SANJAY JOSHI Refno 226861648991 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 668,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "SANJAY JOSHI",
+      "upiRef": "226861648991",
+      "date": "2025-10-30",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1761740224652,
+    "body": "Dear UPI user A/C X9970 debited by 5.30 on date 29Oct25 trf to SANJAY JOSHI Refno 869128300209 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 530,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "SANJAY JOSHI",
+      "upiRef": "869128300209",
+      "date": "2025-10-29",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1761733419485,
+    "body": "Dear UPI user A/C X9970 debited by 82.49 on date 29Oct25 trf to SANJAY JOSHI Refno 668584029016 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 8249,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "SANJAY JOSHI",
+      "upiRef": "668584029016",
+      "date": "2025-10-29",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1761468694205,
+    "body": "Dear UPI user A/C X9970 debited by 24.23 on date 26Oct25 trf to NEHA BOSE Refno 617540844871 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 2423,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "NEHA BOSE",
+      "upiRef": "617540844871",
+      "date": "2025-10-26",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1761382531215,
+    "body": "Dear UPI user A/C X9970 debited by 107.84 on date 25Oct25 trf to MANOJ DAS Refno 578805607484 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 10784,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "MANOJ DAS",
+      "upiRef": "578805607484",
+      "date": "2025-10-25",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1761197306564,
+    "body": "Dear UPI user A/C X9970 debited by 20.90 on date 23Oct25 trf to PRIYA GUPTA Refno 599728804673 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 2090,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "PRIYA GUPTA",
+      "upiRef": "599728804673",
+      "date": "2025-10-23",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1761133001926,
+    "body": "Dear UPI user A/C X9970 debited by 14.62 on date 22Oct25 trf to SANJAY JOSHI Refno 212889714698 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 1462,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "SANJAY JOSHI",
+      "upiRef": "212889714698",
+      "date": "2025-10-22",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1760683917452,
+    "body": "Dear UPI user A/C X9970 debited by 1357.53 on date 17Oct25 trf to ANITA BOSE Refno 188408723937 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 135753,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "ANITA BOSE",
+      "upiRef": "188408723937",
+      "date": "2025-10-17",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AD-CBSSBI-S",
+    "receivedAt": 1760491555623,
+    "body": "Dear Customer, Your A/C XXXXX295563 has a debit by transfer of Rs 3,022.57 on 15/10/25. Avl Bal Rs 872.40.-SBI",
+    "expected": {
+      "amountPaise": 302257,
+      "direction": "debit",
+      "last4": "5563",
+      "payee": null,
+      "upiRef": null,
+      "date": "2025-10-15",
+      "balancePaise": 87240
+    }
+  },
+  {
+    "sender": "JD-SBIUPI-S",
+    "receivedAt": 1760453384847,
+    "body": "Dear UPI user A/C X9970 debited by 71.06 on date 14Oct25 trf to DEEPA BOSE Refno 176678251320 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 7106,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "DEEPA BOSE",
+      "upiRef": "176678251320",
+      "date": "2025-10-14",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "VA-SBIUPI-S",
+    "receivedAt": 1760111053146,
+    "body": "Dear UPI user A/C X9970 debited by 5.27 on date 10Oct25 trf to ANITA SHARMA Refno 412404831055 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 527,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "ANITA SHARMA",
+      "upiRef": "412404831055",
+      "date": "2025-10-10",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1759999799480,
+    "body": "Dear UPI user A/C X9970 debited by 13.19 on date 09Oct25 trf to KIRAN NAIR Refno 242498515073 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 1319,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "KIRAN NAIR",
+      "upiRef": "242498515073",
+      "date": "2025-10-09",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-CBSSBI-S",
+    "receivedAt": 1759754115683,
+    "body": "Your A/C XXXXX295563 has credit for VERMA 13268963085 576946 05CZF7 of Rs 1.69 on 06/10/25. Avl Bal Rs 2,500.86.-SBI",
+    "expected": {
+      "amountPaise": 169,
+      "direction": "credit",
+      "last4": "5563",
+      "payee": null,
+      "upiRef": null,
+      "date": "2025-10-06",
+      "balancePaise": 250086
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1759385612662,
+    "body": "Dear UPI user A/C X9970 debited by 22.72 on date 02Oct25 trf to NEW BALAJI TEA Refno 515536644769 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 2272,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "NEW BALAJI TEA",
+      "upiRef": "515536644769",
+      "date": "2025-10-02",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AD-SBIPSG-T",
+    "receivedAt": 1759207828740,
+    "body": "Dear Customer, Your a/c no. XXXXXXXX9970 is credited by Rs.5582.48 on 30-09-25 by a/c linked to mobile 0UGYFNC808-NEHA PATEL (IMPS Ref# 400038879333)-SBI",
+    "expected": {
+      "amountPaise": 558248,
+      "direction": "credit",
+      "last4": "9970",
+      "payee": "NEHA PATEL",
+      "upiRef": "400038879333",
+      "date": "2025-09-30",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JD-SBIUPI-S",
+    "receivedAt": 1758859554924,
+    "body": "Dear UPI user A/C X9970 debited by 189.90 on date 26Sep25 trf to Google Play Refno 148223979339 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 18990,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "Google Play",
+      "upiRef": "148223979339",
+      "date": "2025-09-26",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AD-SBIUPI-S",
+    "receivedAt": 1758786812692,
+    "body": "Dear UPI user A/C X9970 debited by 6.70 on date 25Sep25 trf to DEEPA REDDY Refno 863711570542 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 670,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "DEEPA REDDY",
+      "upiRef": "863711570542",
+      "date": "2025-09-25",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1758786795198,
+    "body": "Dear UPI user A/C X9970 debited by 7.06 on date 25Sep25 trf to DEEPA REDDY Refno 881690795105 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 706,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "DEEPA REDDY",
+      "upiRef": "881690795105",
+      "date": "2025-09-25",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JD-SBIUPI-S",
+    "receivedAt": 1758634909776,
+    "body": "Dear UPI user A/C X9970 debited by 19.58 on date 23Sep25 trf to KAVYA NAIR Refno 721669203337 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 1958,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "KAVYA NAIR",
+      "upiRef": "721669203337",
+      "date": "2025-09-23",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-CBSSBI-S",
+    "receivedAt": 1757571588439,
+    "body": "Your A/C XXXXX295563 has credit for C0931836401427902013842DM of Rs 2.78 on 11/09/25. Avl Bal Rs 7,334.59.-SBI",
+    "expected": {
+      "amountPaise": 278,
+      "direction": "credit",
+      "last4": "5563",
+      "payee": null,
+      "upiRef": null,
+      "date": "2025-09-11",
+      "balancePaise": 733459
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1757250189354,
+    "body": "Dear UPI user A/C X9970 debited by 63.56 on date 07Sep25 trf to SANJAY PATEL Refno 192458759482 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 6356,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "SANJAY PATEL",
+      "upiRef": "192458759482",
+      "date": "2025-09-07",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1756903293707,
+    "body": "Dear UPI user A/C X9970 debited by 71.87 on date 03Sep25 trf to ANITA KUMAR Refno 783671671555 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 7187,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "ANITA KUMAR",
+      "upiRef": "783671671555",
+      "date": "2025-09-03",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1756308610506,
+    "body": "Dear UPI user A/C X9970 debited by 22.42 on date 27Aug25 trf to DEEPA REDDY Refno 683136310498 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 2242,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "DEEPA REDDY",
+      "upiRef": "683136310498",
+      "date": "2025-08-27",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-CBSSBI-S",
+    "receivedAt": 1755164266294,
+    "body": "Your A/C XXXXX295563 has credit for UPI/DAS/360150340388/6453 of Rs 1.12 on 14/08/25. Avl Bal Rs 27,955.10.-SBI",
+    "expected": {
+      "amountPaise": 112,
+      "direction": "credit",
+      "last4": "5563",
+      "payee": "DAS",
+      "upiRef": "360150340388",
+      "date": "2025-08-14",
+      "balancePaise": 2795510
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1755014510614,
+    "body": "Dear UPI user A/C X9970 debited by 261.23 on date 12Aug25 trf to KAVYA MEHTA Refno 179730917988 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 26123,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "KAVYA MEHTA",
+      "upiRef": "179730917988",
+      "date": "2025-08-12",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "VA-SBIPSG-T",
+    "receivedAt": 1754392200239,
+    "body": "Dear Customer, Your a/c no. XXXXXXXX9970 is credited by Rs.1.33 on 05-08-25 by a/c linked to mobile 6WODGXC260-VIKRAM IYER (IMPS Ref# 717561451392)-SBI",
+    "expected": {
+      "amountPaise": 133,
+      "direction": "credit",
+      "last4": "9970",
+      "payee": "VIKRAM IYER",
+      "upiRef": "717561451392",
+      "date": "2025-08-05",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "VA-SBIUPI-S",
+    "receivedAt": 1754390607202,
+    "body": "Dear UPI user A/C X9970 debited by 16.67 on date 05Aug25 trf to ANNAPURNA HOTEL Refno 515054131410 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 1667,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "ANNAPURNA HOTEL",
+      "upiRef": "515054131410",
+      "date": "2025-08-05",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-CBSSBI-S",
+    "receivedAt": 1753272661817,
+    "body": "Your A/C XXXXX295563 has credit for J6468766744683596377639BR of Rs 23.07 on 23/07/25. Avl Bal Rs 33,981.45.-SBI",
+    "expected": {
+      "amountPaise": 2307,
+      "direction": "credit",
+      "last4": "5563",
+      "payee": null,
+      "upiRef": null,
+      "date": "2025-07-23",
+      "balancePaise": 3398145
+    }
+  },
+  {
+    "sender": "AX-SBIPSG-T",
+    "receivedAt": 1753203569007,
+    "body": "Dear Customer, Your a/c no. XXXXXXXX9970 is credited by Rs.61.31 on 22-07-25 by a/c linked to mobile 7GRTDFQ408-SHARMA STORES (IMPS Ref# 380455859001)-SBI",
+    "expected": {
+      "amountPaise": 6131,
+      "direction": "credit",
+      "last4": "9970",
+      "payee": "SHARMA STORES",
+      "upiRef": "380455859001",
+      "date": "2025-07-22",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-CBSSBI-S",
+    "receivedAt": 1752546232837,
+    "body": "Dear Customer, Your A/C XXXXX295563 has a debit by transfer of Rs 4,211.13 on 15/07/25. Avl Bal Rs 73,257.34.-SBI",
+    "expected": {
+      "amountPaise": 421113,
+      "direction": "debit",
+      "last4": "5563",
+      "payee": null,
+      "upiRef": null,
+      "date": "2025-07-15",
+      "balancePaise": 7325734
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1751817317394,
+    "body": "Dear UPI user A/C X9970 debited by 252.04 on date 06Jul25 trf to KIRAN REDDY Refno 902243618617 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 25204,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "KIRAN REDDY",
+      "upiRef": "902243618617",
+      "date": "2025-07-06",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-SBIUPI-S",
+    "receivedAt": 1751790507255,
+    "body": "Dear UPI user A/C X9970 debited by 127.27 on date 06Jul25 trf to ANNAPURNA HOTEL Refno 705104121363 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 12727,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "ANNAPURNA HOTEL",
+      "upiRef": "705104121363",
+      "date": "2025-07-06",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JD-SBIUPI-S",
+    "receivedAt": 1751729906338,
+    "body": "Dear UPI user A/C X9970 debited by 217.70 on date 05Jul25 trf to LATA NAIR Refno 522266784450 If not u? call-5225351794 for other services-37274397-SBI",
+    "expected": {
+      "amountPaise": 21770,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "LATA NAIR",
+      "upiRef": "522266784450",
+      "date": "2025-07-05",
+      "balancePaise": null
+    }
+  }
+]
