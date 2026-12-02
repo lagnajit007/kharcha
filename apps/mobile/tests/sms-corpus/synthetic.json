@@ -58,7 +58,8 @@
       "upiRef": null,
       "date": null,
       "balancePaise": null,
-      "kind": "card_bill"
+      "kind": "card_bill",
+      "card": true
     }
   },
   {
