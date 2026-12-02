@@ -1,7 +1,11 @@
 import { Alert, Pressable, ScrollView, Switch, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
+import { deleteEverything, exportPaymentsCsv } from "@/db/backup";
 import { getSetting, setSetting } from "@/db/repo";
+import { istDayKey } from "@/lib/days";
+import { filesAvailable, saveDocumentFile } from "@/lib/files";
+import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { TIMEOUT_CHOICES, useLock } from "@/lock/lock";
 import { useCapture } from "@/capture/capture-provider";
 import { LOGO_DISCOVERY_SETTING } from "@/merchants/discovery/queue";
@@ -36,18 +40,47 @@ function Row({
   );
 }
 
-const LATER: [string, string][] = [
-  ["Backup and restore", "Phase F"],
-  ["Export to CSV", "Phase F"],
-  ["Delete everything", "Phase F"],
-];
-
-/** Settings (PRD §7). Phase A: app lock, categories and items; the rest says when it arrives. */
+/** Settings (PRD §7): app lock, capture, prompts & rules, shops, items, backup, CSV export & wipe. */
 export default function Settings() {
-  const { mutate } = useDb();
+  const { db, mutate } = useDb();
+  const { notify } = usePaymentsUi();
   const lock = useLock();
   const capture = useCapture();
   const logosEnabled = useQuery((db) => getSetting(db, LOGO_DISCOVERY_SETTING, "0") === "1");
+
+  async function handleExportCsv() {
+    if (!filesAvailable()) {
+      notify("CSV export requires the Android native build");
+      return;
+    }
+    try {
+      const csv = exportPaymentsCsv(db);
+      const saved = await saveDocumentFile(`kharcha-payments-${istDayKey(Date.now())}.csv`, "text/csv", csv);
+      if (saved) notify("Saved CSV export");
+    } catch {
+      notify("Couldn't save CSV file");
+    }
+  }
+
+  function confirmDeleteAll() {
+    Alert.alert(
+      "Delete everything?",
+      "All payments, shops, rules, goals, and captured messages on this phone will be erased. Save an encrypted backup first if you want a copy.",
+      [
+        { text: "Keep my data", style: "cancel" },
+        {
+          text: "Delete everything",
+          style: "destructive",
+          onPress: async () => {
+            mutate((d) => deleteEverything(d));
+            if (lock.settings.enabled) await lock.disable();
+            notify("All data erased");
+            router.replace("/");
+          },
+        },
+      ],
+    );
+  }
 
   const toggleLock = (on: boolean) => {
     if (on) return router.push("/lock-setup");
@@ -138,12 +171,20 @@ export default function Settings() {
             hint="Add, rename, merge or archive"
             onPress={() => router.push("/manage-items")}
           />
+          <Row
+            label="Backup and restore"
+            hint="Save or restore a password-locked .kharcha file"
+            onPress={() => router.push("/backup")}
+          />
+          <Row label="Export to CSV" hint="Spreadsheet copy of every payment" onPress={handleExportCsv} />
         </Section>
 
-        <Section title="Coming later">
-          {LATER.map(([label, hint]) => (
-            <Row key={label} label={label} hint={hint} />
-          ))}
+        <Section title="Danger zone">
+          <Row
+            label="Delete everything"
+            hint="Erase all payments and reset this phone's copy"
+            onPress={confirmDeleteAll}
+          />
         </Section>
 
         <Text variant="caption" className="text-center">

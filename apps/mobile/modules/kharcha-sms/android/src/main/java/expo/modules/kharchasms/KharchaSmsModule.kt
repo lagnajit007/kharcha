@@ -1,6 +1,7 @@
 package expo.modules.kharchasms
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,6 +12,7 @@ import android.provider.Settings
 import android.provider.Telephony
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -23,6 +25,9 @@ import java.lang.ref.WeakReference
 class KharchaSmsModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.AppContextLost()
+
+  private var pendingSave: Pair<Promise, String>? = null
+  private var pendingPick: Promise? = null
 
   override fun definition() = ModuleDefinition {
     Name("KharchaSms")
@@ -121,6 +126,73 @@ class KharchaSmsModule : Module() {
     AsyncFunction("drainTagActions") {
       TagPromptReceiver.drain(context)
     }
+
+    AsyncFunction("saveTextFile") { filename: String, mimeType: String, content: String, promise: Promise ->
+      pendingSave?.first?.resolve(false)
+      pendingSave = promise to content
+      val intent =
+        Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+          addCategory(Intent.CATEGORY_OPENABLE)
+          type = mimeType
+          putExtra(Intent.EXTRA_TITLE, filename)
+        }
+      runCatching { appContext.throwingActivity.startActivityForResult(intent, REQ_SAVE_FILE) }.onFailure { err ->
+        pendingSave = null
+        promise.reject("E_FILE_SAVE", err.message, err)
+      }
+    }
+
+    AsyncFunction("pickTextFile") { mimeType: String, promise: Promise ->
+      pendingPick?.resolve(null)
+      pendingPick = promise
+      val intent =
+        Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+          addCategory(Intent.CATEGORY_OPENABLE)
+          type = mimeType
+        }
+      runCatching { appContext.throwingActivity.startActivityForResult(intent, REQ_PICK_FILE) }.onFailure { err ->
+        pendingPick = null
+        promise.reject("E_FILE_PICK", err.message, err)
+      }
+    }
+
+    OnActivityResult { _, payload ->
+      when (payload.requestCode) {
+        REQ_SAVE_FILE -> {
+          val pending = pendingSave ?: return@OnActivityResult
+          pendingSave = null
+          val (promise, content) = pending
+          val uri = if (payload.resultCode == Activity.RESULT_OK) payload.data?.data else null
+          if (uri == null) {
+            promise.resolve(false)
+            return@OnActivityResult
+          }
+          runCatching {
+            context.contentResolver.openOutputStream(uri, "wt")?.use { stream ->
+              stream.write(content.toByteArray(Charsets.UTF_8))
+              stream.flush()
+            } ?: error("Cannot open output stream")
+          }
+            .onSuccess { promise.resolve(true) }
+            .onFailure { err -> promise.reject("E_FILE_WRITE", err.message, err) }
+        }
+        REQ_PICK_FILE -> {
+          val promise = pendingPick ?: return@OnActivityResult
+          pendingPick = null
+          val uri = if (payload.resultCode == Activity.RESULT_OK) payload.data?.data else null
+          if (uri == null) {
+            promise.resolve(null)
+            return@OnActivityResult
+          }
+          runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+              ?: error("Cannot open input stream")
+          }
+            .onSuccess { text -> promise.resolve(text) }
+            .onFailure { err -> promise.reject("E_FILE_READ", err.message, err) }
+        }
+      }
+    }
   }
 
   private fun granted(permission: String) =
@@ -143,6 +215,8 @@ class KharchaSmsModule : Module() {
     const val EVENT_SMS = "onSms"
     const val EVENT_NOTIFICATION = "onNotification"
     const val EVENT_TAG_ACTION = "onTagAction"
+    private const val REQ_SAVE_FILE = 4041
+    private const val REQ_PICK_FILE = 4042
 
     /** The live module while the app is running; null when it isn't (back-fill covers that). */
     @Volatile
