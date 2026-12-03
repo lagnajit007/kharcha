@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
-import { createTestDb, migrationFiles } from "./test-db";
+import { applyMigration, createTestDb, migrationFiles } from "./test-db";
 import type { Db } from "./types";
-import { autoRule, goal, payment, sourceEvent } from "./schema";
+import { autoRule, goal, itemLine, merchantLogo, payment, shop, shopItemStat, shopItemStatCredit, sourceEvent } from "./schema";
 import {
   InputError,
   addItem,
@@ -35,6 +35,8 @@ import {
   monthSummary,
   monthlyRecap,
   renameItem,
+  renameShop,
+  resolveShop,
   savePayment,
   searchPaymentIds,
   seedStarter,
@@ -77,9 +79,109 @@ describe("migrations and starter data (A2, A7)", () => {
     const tables = raw
       .exec("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'")[0]
       .values.map((r) => r[0]);
-    for (const t of ["category", "item", "shop", "payment", "item_line", "shop_item_stat", "setting", "payment_fts"]) {
+    for (const t of ["category", "item", "shop", "payment", "item_line", "shop_item_stat", "shop_item_stat_credit", "setting", "payment_fts"]) {
       expect(tables).toContain(t);
     }
+    expect(raw.exec("select name from sqlite_master where type = 'index' and name = 'payment_idempotency_key_key'"))
+      .toHaveLength(1);
+  });
+
+  it("adds the submission key to an existing database without changing payment data", async () => {
+    const { db, raw } = await createTestDb({ throughMigration: "0007_brainy_mandarin.sql" });
+    seedStarter(db);
+    const shopId = resolveShop(db, "Migration check");
+    const chaiId = itemId(db, "Chai");
+    raw.run("insert into account (bank, last4, label) values ('Test Bank', '4321', 'Primary')");
+    const accountId = Number(raw.exec("select last_insert_rowid()")[0].values[0][0]);
+    const insertPayment = (amount: number, occurredAt: number, account: number | null = null) => {
+      raw.run(
+        `insert into payment
+          (amount_paise, direction, occurred_at, shop_id, upi_app, account_id, status, kind, source, discount_paise, created_at, updated_at)
+         values (?, 'debit', ?, ?, 'gpay', ?, 'tagged', 'spend', 'manual', 0, ?, ?)`,
+        [amount, occurredAt, shopId, account, NOW, NOW],
+      );
+      return Number(raw.exec("select last_insert_rowid()")[0].values[0][0]);
+    };
+    const id = insertPayment(2000, NOW, accountId);
+    const secondId = insertPayment(3500, NOW + 1000);
+    raw.run("insert into item_line (payment_id, item_id, qty, amount_paise) values (?, ?, 2, 2000)", [id, chaiId]);
+    raw.run("insert into item_line (payment_id, item_id, qty, amount_paise) values (?, ?, 1, 3500)", [secondId, chaiId]);
+    const paymentsBefore = raw.exec("select * from payment order by id")[0].values;
+    const linesBefore = raw.exec("select * from item_line order by id")[0].values;
+    const paymentCountBefore = Number(raw.exec("select count(*) from payment")[0].values[0][0]);
+    applyMigration(raw, "0008_cold_red_hulk.sql");
+    const after = db.select().from(payment).where(eq(payment.id, id)).get();
+    expect(after?.idempotencyKey).toBeNull();
+    const migratedPayments = raw.exec("select * from payment order by id")[0].values;
+    expect(migratedPayments.map((row) => row.slice(0, paymentsBefore[0].length))).toEqual(paymentsBefore);
+    expect(migratedPayments.map((row) => row.at(-1))).toEqual([null, null]);
+    expect(raw.exec("select * from item_line order by id")[0].values).toEqual(linesBefore);
+    expect(Number(raw.exec("select count(*) from payment")[0].values[0][0])).toBe(paymentCountBefore);
+    expect(Number(raw.exec("select count(*) from item_line")[0].values[0][0])).toBe(2);
+    expect(raw.exec("select account_id from payment where id = " + id)[0].values[0][0]).toBe(accountId);
+    expect(raw.exec("select name from sqlite_master where type = 'index' and name = 'payment_idempotency_key_key'")).toHaveLength(1);
+    const idempotencyColumn = raw.exec("pragma table_info('payment')")[0].values.find((row) => row[1] === "idempotency_key");
+    expect(idempotencyColumn?.[3]).toBe(0); // nullable
+
+    // Old rows stay NULL, multiple new NULLs remain valid, and duplicate non-NULL keys fail.
+    insertPayment(4100, NOW + 2000);
+    insertPayment(4200, NOW + 3000);
+    expect(raw.exec("select count(*) from payment where idempotency_key is null")[0].values[0][0]).toBe(4);
+    raw.run("update payment set idempotency_key = '00000000-0000-4000-8000-000000000001' where id = ?", [id]);
+    expect(() =>
+      raw.run("update payment set idempotency_key = '00000000-0000-4000-8000-000000000001' where id = ?", [secondId]),
+    ).toThrow();
+    expect(raw.exec("select idempotency_key from payment where id = " + secondId)[0].values[0][0]).toBeNull();
+  });
+
+  it("applies 0008 and 0009 sequentially from pre-0008 with integrity checks and zero fabricated historical credits", async () => {
+    const { db, raw } = await createTestDb({ throughMigration: "0007_brainy_mandarin.sql" });
+    seedStarter(db);
+    const shopId = resolveShop(db, "Legacy Shop");
+    const chaiId = itemId(db, "Chai");
+    raw.run(
+      `insert into payment
+        (amount_paise, direction, occurred_at, shop_id, upi_app, status, kind, source, discount_paise, created_at, updated_at)
+       values (2000, 'debit', ?, ?, 'gpay', 'tagged', 'spend', 'manual', 0, ?, ?)`,
+      [NOW - 5000, shopId, NOW - 5000, NOW - 5000],
+    );
+    const legacyId = Number(raw.exec("select last_insert_rowid()")[0].values[0][0]);
+    raw.run("insert into item_line (payment_id, item_id, qty, amount_paise) values (?, ?, 1, 2000)", [legacyId, chaiId]);
+    raw.run(
+      "insert into shop_item_stat (shop_id, item_id, amount_bucket, times_chosen, last_chosen_at) values (?, ?, 2000, 3, ?)",
+      [shopId, chaiId, NOW - 5000],
+    );
+
+    applyMigration(raw, "0008_cold_red_hulk.sql");
+    applyMigration(raw, "0009_demonic_talkback.sql");
+
+    expect(raw.exec("pragma integrity_check")[0].values).toEqual([["ok"]]);
+    expect(raw.exec("pragma foreign_key_check")).toEqual([]);
+    expect(db.select().from(shopItemStatCredit).all()).toEqual([]);
+
+    // Deleting a pre-0009 legacy payment never invents attribution or decrements legacy stats
+    deletePayment(db, legacyId);
+    expect(db.select().from(shopItemStat).all()).toMatchObject([
+      { shopId, itemId: chaiId, amountBucket: 2000, timesChosen: 3 },
+    ]);
+
+    // Post-0009 manual save records attribution and revokes cleanly on delete
+    const postId = savePayment(
+      db,
+      { amountPaise: 2000, shopName: "Legacy Shop", upiApp: "gpay", lines: [{ itemId: chaiId, amountPaise: 2000 }] },
+      NOW,
+    );
+    expect(db.select().from(shopItemStat).all()).toMatchObject([
+      { shopId, itemId: chaiId, amountBucket: 2000, timesChosen: 4 },
+    ]);
+    expect(db.select().from(shopItemStatCredit).all()).toEqual([
+      { paymentId: postId, shopId, itemId: chaiId, amountBucket: 2000, credits: 1 },
+    ]);
+    deletePayment(db, postId);
+    expect(db.select().from(shopItemStat).all()).toMatchObject([
+      { shopId, itemId: chaiId, amountBucket: 2000, timesChosen: 3 },
+    ]);
+    expect(db.select().from(shopItemStatCredit).all()).toEqual([]);
   });
 
   it("seeds about 30 starter items in starter categories, once", async () => {
@@ -96,6 +198,73 @@ describe("migrations and starter data (A2, A7)", () => {
 });
 
 describe("savePayment (A4)", () => {
+  it("returns the original payment for a retried submission key without repeating side effects", async () => {
+    const { db, raw } = await fresh();
+    const input = {
+      amountPaise: 2000,
+      shopName: "Idempotent stall",
+      upiApp: "gpay",
+      idempotencyKey: "00000000-0000-4000-8000-000000000001",
+      lines: [{ itemName: "Chai", amountPaise: 2000 }],
+    };
+    const id = savePayment(db, input, NOW);
+    const before = {
+      payments: db.select().from(payment).all(),
+      lines: db.select().from(itemLine).all(),
+      memory: db.select().from(shopItemStat).all(),
+      search: raw.exec("select docid, body from payment_fts order by docid"),
+    };
+
+    expect(savePayment(db, input, NOW + 1000)).toBe(id);
+    // Delayed retry >= 120s later with omitted occurredAt returns the original payment
+    expect(savePayment(db, input, NOW + 125_000)).toBe(id);
+    expect(() =>
+      savePayment(
+        db,
+        { ...input, amountPaise: 9900, lines: [{ itemName: "Chai", amountPaise: 9900 }] },
+        NOW + 125_000,
+      ),
+    ).toThrow(/already used/);
+    expect(() =>
+      savePayment(
+        db,
+        { ...input, amountPaise: 1, shopName: "Changed after submit", lines: [{ itemName: "", amountPaise: -1 }] },
+        NOW + 1000,
+      ),
+    ).toThrow(InputError);
+    expect({
+      payments: db.select().from(payment).all(),
+      lines: db.select().from(itemLine).all(),
+      memory: db.select().from(shopItemStat).all(),
+      search: raw.exec("select docid, body from payment_fts order by docid"),
+    }).toEqual(before);
+
+    // Delayed retry >= 120s later retaining an explicit submission timestamp succeeds,
+    // while changing the explicit occurredAt with the same key is rejected
+    const explicitKey = "00000000-0000-4000-8000-000000000011";
+    const explicitId = savePayment(db, { ...input, idempotencyKey: explicitKey, occurredAt: NOW }, NOW);
+    expect(savePayment(db, { ...input, idempotencyKey: explicitKey, occurredAt: NOW }, NOW + 180_000)).toBe(
+      explicitId,
+    );
+    expect(() =>
+      savePayment(
+        db,
+        { ...input, idempotencyKey: explicitKey, occurredAt: NOW - 86_400_000 },
+        NOW + 180_000,
+      ),
+    ).toThrow(/already used/);
+  });
+
+  it("treats a new submission key as an intentional duplicate action", async () => {
+    const { db } = await fresh();
+    const base = { amountPaise: 2000, shopName: "Repeat stall", upiApp: "gpay", lines: [{ itemName: "Chai", amountPaise: 2000 }] };
+    const first = savePayment(db, { ...base, idempotencyKey: "00000000-0000-4000-8000-000000000002" }, NOW);
+    const second = savePayment(db, { ...base, idempotencyKey: "00000000-0000-4000-8000-000000000003" }, NOW + 1);
+    expect(second).not.toBe(first);
+    expect(db.select().from(payment).all()).toHaveLength(2);
+    expect(db.select().from(shopItemStat).all()[0].timesChosen).toBe(2);
+  });
+
   it("saves amount, shop, app, note and items, and marks it tagged", async () => {
     const { db } = await fresh();
     const id = savePayment(
@@ -259,6 +428,53 @@ describe("updatePayment / deletePayment (A5)", () => {
     expect(p.lines[0].qty).toBe(2);
   });
 
+  it("preserves custom allocations and unlinked receipt lines when editing", async () => {
+    const { db } = await fresh();
+    const milk = itemId(db, "Milk");
+    const bread = addItem(db, "Bread");
+    const id = savePayment(
+      db,
+      {
+        amountPaise: 10000,
+        shopName: "Receipt shop",
+        upiApp: "gpay",
+        lines: [
+          { itemId: milk, qty: 2, amountPaise: 2500 },
+          { itemId: bread, qty: 1, amountPaise: 3000 },
+          { unlinked: true, qty: 3, amountPaise: 4500 },
+        ],
+      },
+      NOW,
+    );
+    const before = db.select().from(itemLine).where(eq(itemLine.paymentId, id)).all();
+    expect(before.map(({ itemId, qty, amountPaise }) => ({ itemId, qty, amountPaise }))).toEqual([
+      { itemId: milk, qty: 2, amountPaise: 2500 },
+      { itemId: bread, qty: 1, amountPaise: 3000 },
+      { itemId: null, qty: 3, amountPaise: 4500 },
+    ]);
+
+    updatePayment(
+      db,
+      id,
+      {
+        amountPaise: 10000,
+        shopName: "Receipt shop",
+        upiApp: "gpay",
+        lines: [
+          { itemId: milk, qty: 2, amountPaise: 2500 },
+          { itemId: bread, qty: 1, amountPaise: 3000 },
+          { unlinked: true, qty: 3, amountPaise: 4500 },
+        ],
+      },
+      NOW + 1000,
+    );
+    const after = db.select().from(itemLine).where(eq(itemLine.paymentId, id)).all();
+    expect(after.map(({ itemId, qty, amountPaise }) => ({ itemId, qty, amountPaise }))).toEqual(
+      before.map(({ itemId, qty, amountPaise }) => ({ itemId, qty, amountPaise })),
+    );
+    expect(getPayment(db, id)?.status).toBe("tagged");
+  });
+
   it("rejects an edit that doesn't add up and changes nothing", async () => {
     const { db } = await fresh();
     const id = savePayment(
@@ -292,6 +508,18 @@ describe("updatePayment / deletePayment (A5)", () => {
 });
 
 describe("rename, merge, archive keep history (A7, edge case 19)", () => {
+  it("rejects a shop rename collision without changing either shop or its payments", async () => {
+    const { db } = await fresh();
+    const first = savePayment(db, { amountPaise: 1000, shopName: "First shop", upiApp: "gpay", lines: [] }, NOW);
+    const second = savePayment(db, { amountPaise: 2000, shopName: "Second shop", upiApp: "gpay", lines: [] }, NOW);
+    const beforeShops = listShopDetails(db);
+    const beforePayments = [getPayment(db, first), getPayment(db, second)];
+
+    expect(() => renameShop(db, getPayment(db, first)!.shopId!, "Second shop")).toThrow(/already exists/);
+    expect(listShopDetails(db)).toEqual(beforeShops);
+    expect([getPayment(db, first), getPayment(db, second)]).toEqual(beforePayments);
+  });
+
   it("renaming an item updates past payments and search", async () => {
     const { db } = await fresh();
     const id = savePayment(
@@ -330,6 +558,34 @@ describe("rename, merge, archive keep history (A7, edge case 19)", () => {
     const shopId = getPayment(db, a)!.shopId!;
     expect(suggestItems(db, shopId, 2000)[0]).toMatchObject({ itemId: itemId(db, "Chai"), timesChosen: 2 });
     expect(monthSummary(db, NOW).thisMonthPaise).toBe(before);
+  });
+
+  it("keeps the target goal limit when item merges collide", async () => {
+    const { db } = await fresh();
+    const sourceItemId = itemId(db, "Chai");
+    const targetItemId = itemId(db, "Coffee");
+    const sourcePayment = savePayment(
+      db,
+      { amountPaise: 2000, shopName: "Tea shop", upiApp: "gpay", lines: [{ itemId: sourceItemId, amountPaise: 2000 }] },
+      NOW,
+    );
+    const targetPayment = savePayment(
+      db,
+      { amountPaise: 3000, shopName: "Coffee shop", upiApp: "gpay", lines: [{ itemId: targetItemId, amountPaise: 3000 }] },
+      NOW,
+    );
+    upsertGoal(db, { itemId: sourceItemId, limitPaise: 50000, limitCount: 20 }, NOW);
+    const targetGoalId = upsertGoal(db, { itemId: targetItemId, limitPaise: 30000, limitCount: 10 }, NOW);
+    const beforeSpend = monthSummary(db, NOW).thisMonthPaise;
+
+    mergeItems(db, sourceItemId, targetItemId);
+
+    expect(db.select().from(goal).all()).toEqual([
+      expect.objectContaining({ id: targetGoalId, itemId: targetItemId, limitPaise: 30000, limitCount: 10 }),
+    ]);
+    expect(getPayment(db, sourcePayment)?.lines[0]).toMatchObject({ itemId: targetItemId, amountPaise: 2000 });
+    expect(getPayment(db, targetPayment)?.lines[0]).toMatchObject({ itemId: targetItemId, amountPaise: 3000 });
+    expect(monthSummary(db, NOW).thisMonthPaise).toBe(beforeSpend);
   });
 
   it("archived items keep their history but leave the picker", async () => {
@@ -729,7 +985,7 @@ describe("Phase E (item breakdowns, item detail, habit goals, monthly recap)", (
 });
 
 describe("Phase D (receipt candidate matching & exact sum attach)", () => {
-  it("returns candidate payments prioritized by UPI ref & refuses mismatched line sums without rescaling", async () => {
+  it("returns amount/time candidates & refuses mismatched line sums without rescaling", async () => {
     const { db } = await fresh();
     const p1 = savePayment(
       db,
@@ -766,6 +1022,178 @@ describe("Phase D (receipt candidate matching & exact sum attach)", () => {
     expect(updated.status).toBe("tagged");
     expect(updated.lines).toHaveLength(3);
     expect(updated.lines.reduce((s, l) => s + l.amountPaise, 0)).toBe(10900);
+  });
+
+  it("ranks an exact UPI reference ahead of amount/time candidates", async () => {
+    const { db } = await fresh();
+    const amountTimeCandidate = savePayment(
+      db,
+      { amountPaise: 10900, shopName: "Zepto", upiApp: "gpay", occurredAt: NOW - 10 * 60_000, lines: [] },
+      NOW,
+    );
+    const exactReferenceCandidate = savePayment(
+      db,
+      {
+        amountPaise: 5000,
+        upiRef: "512345678901",
+        shopName: "Other shop",
+        upiApp: "gpay",
+        occurredAt: NOW - 48 * 60 * 60_000,
+        lines: [],
+      },
+      NOW,
+    );
+
+    const candidates = findMatchingPaymentsForReceipt(db, 10900, "Zepto", "512345678901", NOW);
+
+    expect(candidates.map((candidate) => candidate.id)).toEqual([exactReferenceCandidate, amountTimeCandidate]);
+  });
+
+  it("includes payments just inside and at the 24-hour boundary, but excludes one just outside", async () => {
+    const { db } = await fresh();
+    const windowMs = 24 * 60 * 60_000;
+    const justInside = savePayment(
+      db,
+      { amountPaise: 10900, shopName: "Zepto", upiApp: "gpay", occurredAt: NOW - windowMs + 1, lines: [] },
+      NOW,
+    );
+    const atBoundary = savePayment(
+      db,
+      { amountPaise: 10900, shopName: "Zepto", upiApp: "gpay", occurredAt: NOW - windowMs, lines: [] },
+      NOW,
+    );
+    const justOutside = savePayment(
+      db,
+      { amountPaise: 10900, shopName: "Zepto", upiApp: "gpay", occurredAt: NOW - windowMs - 1, lines: [] },
+      NOW,
+    );
+
+    const candidateIds = findMatchingPaymentsForReceipt(db, 10900, "Zepto", null, NOW).map((candidate) => candidate.id);
+
+    expect(candidateIds).toContain(justInside);
+    expect(candidateIds).toContain(atBoundary);
+    expect(candidateIds).not.toContain(justOutside);
+  });
+
+  it("rejects mismatched attachment totals without changing the existing payment or lines", async () => {
+    const { db } = await fresh();
+    const paymentId = savePayment(
+      db,
+      {
+        amountPaise: 10000,
+        shopName: "Zepto",
+        upiApp: "gpay",
+        occurredAt: NOW,
+        lines: [{ itemName: "Original item", qty: 1, amountPaise: 10000 }],
+      },
+      NOW,
+    );
+    const beforePayment = getPayment(db, paymentId);
+    const beforePaymentCount = db.select().from(payment).all().length;
+    const beforeLines = db.select().from(itemLine).all();
+
+    expect(() =>
+      attachReceiptToPayment(db, paymentId, [{ name: "Incorrect item", qty: 1, amountPaise: 9900 }], NOW + 1),
+    ).toThrow(InputError);
+
+    expect(getPayment(db, paymentId)).toEqual(beforePayment);
+    expect(db.select().from(payment).all()).toHaveLength(beforePaymentCount);
+    expect(db.select().from(itemLine).all()).toEqual(beforeLines);
+  });
+
+  it("attaches receipt lines to the selected payment without creating another payment", async () => {
+    const { db } = await fresh();
+    const paymentId = savePayment(
+      db,
+      { amountPaise: 10900, shopName: "Zepto", upiApp: "gpay", occurredAt: NOW, lines: [] },
+      NOW,
+    );
+    const beforePaymentCount = db.select().from(payment).all().length;
+
+    attachReceiptToPayment(
+      db,
+      paymentId,
+      [
+        { name: "Milk", qty: 2, amountPaise: 5400 },
+        { name: "Bread", qty: 1, amountPaise: 4000 },
+        { name: "Delivery fee", qty: 1, amountPaise: 1500 },
+      ],
+      NOW + 1,
+    );
+
+    expect(db.select().from(payment).all()).toHaveLength(beforePaymentCount);
+    expect(getPayment(db, paymentId)?.lines).toHaveLength(3);
+    expect(getPayment(db, paymentId)?.lines.reduce((sum, line) => sum + line.amountPaise, 0)).toBe(10900);
+  });
+
+  it("repeated attachment replaces prior lines instead of appending duplicates", async () => {
+    const { db } = await fresh();
+    const paymentId = savePayment(
+      db,
+      { amountPaise: 10900, shopName: "Zepto", upiApp: "gpay", occurredAt: NOW, lines: [] },
+      NOW,
+    );
+    const paymentCount = db.select().from(payment).all().length;
+
+    attachReceiptToPayment(
+      db,
+      paymentId,
+      [
+        { name: "Milk", qty: 2, amountPaise: 5400 },
+        { name: "Bread", qty: 1, amountPaise: 5500 },
+      ],
+      NOW + 1,
+    );
+    attachReceiptToPayment(db, paymentId, [{ name: "Corrected basket", qty: 3, amountPaise: 10900 }], NOW + 2);
+
+    const saved = getPayment(db, paymentId)!;
+    expect(db.select().from(payment).all()).toHaveLength(paymentCount);
+    expect(saved.lines).toHaveLength(1);
+    expect(saved.lines[0]).toMatchObject({ itemName: "Corrected basket", qty: 3, amountPaise: 10900 });
+  });
+
+  it("keeps payment and line counts stable when a receipt save is retried with the same key", async () => {
+    const { db } = await fresh();
+    const input = {
+      amountPaise: 10900,
+      shopName: "Zepto",
+      upiApp: "other",
+      source: "share" as const,
+      occurredAt: NOW,
+      idempotencyKey: "00000000-0000-4000-8000-000000000021",
+      lines: [
+        { itemName: "Milk", qty: 2, amountPaise: 5400 },
+        { itemName: "Bread", qty: 1, amountPaise: 5500 },
+      ],
+    };
+    const firstId = savePayment(db, input, NOW);
+    const paymentCount = db.select().from(payment).all().length;
+    const lineCount = db.select().from(itemLine).all().length;
+
+    const retriedId = savePayment(db, input, NOW + 125_000);
+
+    expect(retriedId).toBe(firstId);
+    expect(db.select().from(payment).all()).toHaveLength(paymentCount);
+    expect(db.select().from(itemLine).all()).toHaveLength(lineCount);
+  });
+
+  it("returns multiple legitimate payments with the same amount and nearby timestamps", async () => {
+    const { db } = await fresh();
+    const first = savePayment(
+      db,
+      { amountPaise: 10900, shopName: "Zepto", upiApp: "gpay", occurredAt: NOW - 2 * 60_000, lines: [] },
+      NOW,
+    );
+    const second = savePayment(
+      db,
+      { amountPaise: 10900, shopName: "Zepto", upiApp: "gpay", occurredAt: NOW - 60_000, lines: [] },
+      NOW,
+    );
+
+    const candidateIds = findMatchingPaymentsForReceipt(db, 10900, "Zepto", null, NOW).map((candidate) => candidate.id);
+
+    expect(candidateIds).toEqual([second, first]);
+    expect(db.select().from(payment).all()).toHaveLength(2);
   });
 
   it("saves discounted receipts verbatim with upiRef & share source, and matches upiRef strictly", async () => {
@@ -866,6 +1294,126 @@ describe("Step 3 Phase B (payment lifecycle & DB cascade integrity)", () => {
     expect(listAutoRules(db)).toHaveLength(1);
   });
 
+  it("resolves shop merge collisions and remaps rule references and merchant metadata", async () => {
+    const { db } = await fresh();
+    const chai = itemId(db, "Chai");
+    const milk = itemId(db, "Milk");
+    const sourcePayment = savePayment(
+      db,
+      { amountPaise: 2000, shopName: "Legacy shop", upiApp: "gpay", lines: [{ itemId: chai, amountPaise: 2000 }] },
+      NOW,
+    );
+    const targetPayment = savePayment(
+      db,
+      { amountPaise: 2000, shopName: "Primary shop", upiApp: "gpay", lines: [{ itemId: milk, amountPaise: 2000 }] },
+      NOW,
+    );
+    const sourceShopId = getPayment(db, sourcePayment)!.shopId!;
+    const targetShopId = getPayment(db, targetPayment)!.shopId!;
+    const sourceRuleId = createAutoRule(db, sourceShopId, 2000, chai, NOW);
+    const targetRuleId = createAutoRule(db, targetShopId, 2000, milk, NOW);
+    db.update(payment).set({ autoRuleId: sourceRuleId }).where(eq(payment.id, sourcePayment)).run();
+    db.update(payment).set({ autoRuleId: targetRuleId }).where(eq(payment.id, targetPayment)).run();
+    db.update(shop)
+      .set({
+        aliases: ["Old legacy alias"],
+        upiIds: ["legacy@upi"],
+        merchantKind: "business",
+        verifiedDomain: "legacy.example",
+        resolutionConfidence: 0.9,
+        resolutionSource: "bundled",
+      })
+      .where(eq(shop.id, sourceShopId))
+      .run();
+    db.update(shop)
+      .set({ aliases: ["Preferred alias"], merchantKind: "unknown", resolutionConfidence: 0 })
+      .where(eq(shop.id, targetShopId))
+      .run();
+    db.insert(merchantLogo)
+      .values({
+        shopId: sourceShopId,
+        status: "resolved",
+        provider: "favicon",
+        localPath: "legacy-logo.png",
+        contentHash: "legacy-hash",
+        mimeType: "image/png",
+        width: 64,
+        height: 48,
+        confidence: 0.95,
+        attempts: 2,
+        lastCheckedAt: NOW - 1000,
+        updatedAt: NOW,
+      })
+      .onConflictDoUpdate({
+        target: merchantLogo.shopId,
+        set: {
+          status: "resolved",
+          provider: "favicon",
+          localPath: "legacy-logo.png",
+          contentHash: "legacy-hash",
+          mimeType: "image/png",
+          width: 64,
+          height: 48,
+          confidence: 0.95,
+          attempts: 2,
+          lastCheckedAt: NOW - 1000,
+          updatedAt: NOW,
+        },
+      })
+      .run();
+    db.insert(merchantLogo)
+      .values({ shopId: targetShopId, status: "pending", confidence: 0, attempts: 1, updatedAt: NOW })
+      .onConflictDoUpdate({
+        target: merchantLogo.shopId,
+        set: { status: "pending", confidence: 0, attempts: 1, updatedAt: NOW },
+      })
+      .run();
+    const before = {
+      payments: db.select().from(payment).all(),
+      rules: db.select().from(autoRule).all(),
+      aliases: db.select().from(shop).where(eq(shop.id, sourceShopId)).get(),
+      sourceLogo: db.select().from(merchantLogo).where(eq(merchantLogo.shopId, sourceShopId)).get(),
+    };
+
+    mergeShops(db, sourceShopId, targetShopId);
+
+    expect(db.select().from(payment).all()).toEqual(
+      before.payments.map((p) => ({
+        ...p,
+        shopId: targetShopId,
+        autoRuleId: p.id === sourcePayment ? targetRuleId : p.autoRuleId,
+      })),
+    );
+    expect(db.select().from(autoRule).all()).toEqual([
+      expect.objectContaining({ id: targetRuleId, shopId: targetShopId, itemId: milk, amountPaise: 2000 }),
+    ]);
+    expect(listShopDetails(db).find((s) => s.id === sourceShopId)).toBeUndefined();
+    const target = db.select().from(shop).where(eq(shop.id, targetShopId)).get();
+    expect(target).toMatchObject({
+      displayName: "Primary shop",
+      aliases: expect.arrayContaining(["Legacy shop", "Old legacy alias", "Preferred alias"]),
+      upiIds: ["legacy@upi"],
+      merchantKind: "business",
+      verifiedDomain: "legacy.example",
+      resolutionConfidence: 0.9,
+      resolutionSource: "bundled",
+      userConfirmed: true,
+    });
+    expect(db.select().from(merchantLogo).where(eq(merchantLogo.shopId, targetShopId)).get()).toMatchObject({
+      status: "resolved",
+      localPath: "legacy-logo.png",
+      contentHash: "legacy-hash",
+      mimeType: "image/png",
+      width: 64,
+      height: 48,
+      attempts: 2,
+    });
+    expect(db.select().from(merchantLogo).where(eq(merchantLogo.shopId, sourceShopId)).get()).toBeUndefined();
+    expect(before.rules).toHaveLength(2);
+    expect(before.aliases?.displayName).toBe("Legacy shop");
+    expect(before.sourceLogo?.localPath).toBe("legacy-logo.png");
+  });
+
   it("enforces duplicate upiRef protection, cleans linked/peer/source references on delete, and keeps split status accurate", async () => {
     const { db } = await fresh();
     const id = savePayment(
@@ -893,6 +1441,29 @@ describe("Step 3 Phase B (payment lifecycle & DB cascade integrity)", () => {
         NOW,
       ),
     ).toThrow(InputError);
+
+    const otherPayment = savePayment(
+      db,
+      { amountPaise: 5000, shopName: "Other", upiApp: "gpay", lines: [] },
+      NOW,
+    );
+    const beforeDuplicateAttach = {
+      payment: db.select().from(payment).where(eq(payment.id, otherPayment)).get(),
+      lines: db.select().from(itemLine).all(),
+    };
+    expect(() =>
+      attachReceiptToPayment(
+        db,
+        otherPayment,
+        [{ name: "Milk", qty: 1, amountPaise: 6500 }],
+        NOW,
+        { discountPaise: 1500, upiRef: "512345678950" },
+      ),
+    ).toThrow(/already recorded/);
+    expect({
+      payment: db.select().from(payment).where(eq(payment.id, otherPayment)).get(),
+      lines: db.select().from(itemLine).all(),
+    }).toEqual(beforeDuplicateAttach);
 
     // Updating a discounted payment preserves explicit discountPaise and clears stale status cleanly
     updatePayment(
@@ -951,7 +1522,190 @@ describe("Step 3 Phase B (payment lifecycle & DB cascade integrity)", () => {
       status: "ignored",
       reason: "deleted_payment",
     });
-    expect(monthSummary(db, NOW).thisMonthPaise).toBe(5000);
+    expect(monthSummary(db, NOW).thisMonthPaise).toBe(10000);
+  });
+
+  it("clears non-zero discount and non-null autoRuleId on tagPayment and guards receipt attachment metadata/upiRef conflicts", async () => {
+    const { db } = await fresh();
+    const chai = itemId(db, "Chai");
+    const milk = itemId(db, "Milk");
+    const targetId = savePayment(
+      db,
+      {
+        amountPaise: 6000,
+        discountPaise: 1000,
+        upiRef: "512345678950",
+        shopName: "Direct Retag Shop",
+        upiApp: "gpay",
+        lines: [{ itemId: chai, amountPaise: 7000 }],
+      },
+      NOW - 2500,
+    );
+    const retagShopId = getPayment(db, targetId)!.shopId!;
+    const directRuleId = createAutoRule(db, retagShopId, 6000, chai, NOW - 2500);
+    db.update(payment).set({ autoRuleId: directRuleId }).where(eq(payment.id, targetId)).run();
+    expect(getPayment(db, targetId)).toMatchObject({ discountPaise: 1000, autoRuleId: directRuleId });
+
+    tagPayment(db, targetId, [milk], NOW - 2000);
+    expect(getPayment(db, targetId)).toMatchObject({
+      status: "tagged",
+      discountPaise: 0,
+      autoRuleId: null,
+      lines: [{ itemId: milk, amountPaise: 6000 }],
+    });
+
+    // Receipt attachment rejects conflicting UPI Ref on existing payment & preserves prior state
+    expect(() =>
+      attachReceiptToPayment(
+        db,
+        targetId,
+        [{ name: "Milk", qty: 1, amountPaise: 6000 }],
+        NOW - 1800,
+        { upiRef: "999999999999" },
+      ),
+    ).toThrow(/different UPI Ref/);
+    expect(getPayment(db, targetId)).toMatchObject({ upiRef: "512345678950", status: "tagged" });
+  });
+
+  it("keeps a surviving self-transfer classified as a self-transfer when its peer is deleted", async () => {
+    const { db } = await fresh();
+    const deleted = savePayment(db, { amountPaise: 5000, shopName: "Transfer out", upiApp: "other", lines: [] }, NOW);
+    const survivor = savePayment(db, { amountPaise: 5000, shopName: "Transfer in", upiApp: "other", lines: [] }, NOW);
+    db.update(payment)
+      .set({ kind: "self_transfer", transferPeerId: survivor })
+      .where(eq(payment.id, deleted))
+      .run();
+    db.update(payment)
+      .set({ kind: "self_transfer", transferPeerId: deleted })
+      .where(eq(payment.id, survivor))
+      .run();
+
+    deletePayment(db, deleted);
+    expect(getPayment(db, survivor)).toMatchObject({ kind: "self_transfer", transferPeerId: null });
+  });
+
+  it("clears stale discount and autoRuleId on untagPayment and attachReceiptToPayment, clears references on deleteAutoRule, rejects 0-line discounts, keeps ignored status on split, and updates shop_item_stat on delete", async () => {
+    const { db } = await fresh();
+    const chai = itemId(db, "Chai");
+    const milk = itemId(db, "Milk");
+
+    // Zero-line orphaned discount is rejected at both save and update
+    expect(() =>
+      savePayment(
+        db,
+        { amountPaise: 5000, discountPaise: 500, shopName: "Zepto", upiApp: "other", lines: [] },
+        NOW,
+      ),
+    ).toThrow(InputError);
+
+    // 1. untagPayment clears discountPaise & autoRuleId while pruning zeroed shop_item_stat
+    const discId = savePayment(
+      db,
+      {
+        amountPaise: 10000,
+        discountPaise: 1500,
+        shopName: "Zepto",
+        upiApp: "gpay",
+        lines: [{ itemId: milk, amountPaise: 11500 }],
+      },
+      NOW - 5000,
+    );
+    const zeptoId = getPayment(db, discId)!.shopId!;
+    const ruleId = createAutoRule(db, zeptoId, 10000, milk, NOW - 5000);
+    db.update(payment).set({ autoRuleId: ruleId }).where(eq(payment.id, discId)).run();
+    const beforeUntag = {
+      payment: getPayment(db, discId),
+      stats: db.select().from(shopItemStat).all(),
+    };
+    expect(beforeUntag.payment?.discountPaise).toBe(1500);
+    expect(beforeUntag.payment?.autoRuleId).toBe(ruleId);
+    expect(beforeUntag.stats).toHaveLength(1);
+
+    untagPayment(db, discId, NOW - 4000);
+    expect(getPayment(db, discId)).toMatchObject({
+      status: "untagged",
+      discountPaise: 0,
+      autoRuleId: null,
+      lines: [],
+    });
+    expect(db.select().from(shopItemStat).all()).toEqual([]);
+
+    // 2. attachReceiptToPayment clears prior autoRuleId
+    const autoId = savePayment(
+      db,
+      { amountPaise: 10000, shopName: "Zepto", upiApp: "gpay", lines: [] },
+      NOW - 3500,
+    );
+    db.update(payment).set({ autoRuleId: ruleId, status: "tagged" }).where(eq(payment.id, autoId)).run();
+    attachReceiptToPayment(
+      db,
+      autoId,
+      [{ name: "Milk", qty: 1, amountPaise: 11000 }],
+      NOW - 3000,
+      { discountPaise: 1000 },
+    );
+    expect(getPayment(db, autoId)).toMatchObject({
+      status: "tagged",
+      discountPaise: 1000,
+      autoRuleId: null,
+    });
+
+    // Updating a discounted payment to 0 lines with non-zero discount is rejected and leaves prior state untouched
+    expect(() =>
+      updatePayment(db, autoId, { amountPaise: 10000, discountPaise: 1000, shopName: "Zepto", upiApp: "gpay", lines: [] }, NOW),
+    ).toThrow(InputError);
+    expect(getPayment(db, autoId)?.discountPaise).toBe(1000);
+    expect(getPayment(db, autoId)?.lines).toHaveLength(1);
+
+    // 3. deleteAutoRule clears dangling payment.autoRuleId references
+    const refId = savePayment(db, { amountPaise: 10000, shopName: "Zepto", upiApp: "gpay", lines: [{ itemId: milk, amountPaise: 10000 }] }, NOW - 2500);
+    db.update(payment).set({ autoRuleId: ruleId }).where(eq(payment.id, refId)).run();
+    deleteAutoRule(db, ruleId);
+    expect(listAutoRules(db)).toHaveLength(0);
+    expect(getPayment(db, refId)?.autoRuleId).toBeNull();
+    expect(getPayment(db, refId)?.lines).toHaveLength(1);
+
+    // 4. markPaidForOther preserves "ignored" status on 0-line or multi-line split
+    const ignoredZero = savePayment(db, { amountPaise: 4000, shopName: "Cafe", upiApp: "gpay", lines: [] }, NOW - 2000);
+    skipPayment(db, ignoredZero, NOW - 1900);
+    markPaidForOther(db, ignoredZero, { kind: "paid_for_other", personName: "Riya", mySharePaise: 2000 }, NOW - 1800);
+    expect(getPayment(db, ignoredZero)?.status).toBe("ignored");
+
+    const ignoredMulti = savePayment(
+      db,
+      {
+        amountPaise: 4000,
+        shopName: "Cafe",
+        upiApp: "gpay",
+        lines: [
+          { itemId: chai, amountPaise: 2000 },
+          { itemId: milk, amountPaise: 2000 },
+        ],
+      },
+      NOW - 1700,
+    );
+    skipPayment(db, ignoredMulti, NOW - 1600);
+    markPaidForOther(db, ignoredMulti, { kind: "reimbursable", personName: "Office", mySharePaise: 1500 }, NOW - 1500);
+    expect(getPayment(db, ignoredMulti)).toMatchObject({ status: "ignored", amountPaise: 1500, lines: [] });
+
+    // 5. deletePayment updates shop_item_stat for user-picked items while preserving auto-tagged counts
+    const tapriId = resolveShop(db, "Tapri Mem");
+    const m1 = savePayment(db, { amountPaise: 2000, shopName: "Tapri Mem", upiApp: "gpay", lines: [{ itemId: chai, amountPaise: 2000 }] }, NOW - 1000);
+    const m2 = savePayment(db, { amountPaise: 2000, shopName: "Tapri Mem", upiApp: "gpay", lines: [{ itemId: chai, amountPaise: 2000 }] }, NOW - 900);
+    const tapriRule = createAutoRule(db, tapriId, 2000, chai, NOW - 800);
+    const autoTapri = savePayment(db, { amountPaise: 2000, shopName: "Tapri Mem", upiApp: "gpay", lines: [] }, NOW - 700);
+    db.update(payment).set({ autoRuleId: tapriRule, status: "tagged" }).where(eq(payment.id, autoTapri)).run();
+    db.insert(itemLine).values({ paymentId: autoTapri, itemId: chai, qty: 1, amountPaise: 2000 }).run();
+
+    expect(suggestItems(db, tapriId, 2000)[0]?.timesChosen).toBe(2);
+    // Deleting auto-tagged payment does not decrement user-picked count
+    deletePayment(db, autoTapri);
+    expect(suggestItems(db, tapriId, 2000)[0]?.timesChosen).toBe(2);
+    // Deleting manual payments decrements accurately down to 0 and cleans shop_item_stat row
+    deletePayment(db, m1);
+    expect(suggestItems(db, tapriId, 2000)[0]?.timesChosen).toBe(1);
+    deletePayment(db, m2);
+    expect(db.select().from(shopItemStat).where(eq(shopItemStat.shopId, tapriId)).all()).toEqual([]);
   });
 
   it("searches paidForName, upiRef, rawPayee & upiApp, paginates cleanly past 500 rows, and enforces item deletion bounds", async () => {
@@ -1003,5 +1757,135 @@ describe("Step 3 Phase B (payment lifecycle & DB cascade integrity)", () => {
     expect(new Set(combinedIds).size).toBe(552);
     // Same-ms rows sort by desc(id)
     expect(page1[0].id).toBe(createdIds[549]);
+  });
+
+  it("tracks exact per-payment shop_item_stat credits across auto-rule removal, receipt attach, edits, duplicate lines, repeated tagging, and merges", async () => {
+    const { db } = await fresh();
+    const chai = itemId(db, "Chai");
+    const milk = itemId(db, "Milk");
+    const coffee = itemId(db, "Coffee");
+    const bread = addItem(db, "Bread");
+
+    // 1. Auto-tagged payment -> deleteAutoRule -> deletePayment never decrements manual stats
+    const stallId = resolveShop(db, "Corner Chai");
+    for (let i = 0; i < 5; i++) {
+      savePayment(
+        db,
+        { amountPaise: 2000, shopName: "Corner Chai", upiApp: "gpay", lines: [{ itemId: chai, amountPaise: 2000 }] },
+        NOW - 10_000 + i,
+      );
+    }
+    const ruleId = createAutoRule(db, stallId, 2000, chai, NOW - 9000);
+    const autoId = savePayment(db, { amountPaise: 2000, shopName: "Corner Chai", upiApp: "gpay", lines: [] }, NOW - 8000);
+    db.update(payment).set({ autoRuleId: ruleId, status: "tagged" }).where(eq(payment.id, autoId)).run();
+    db.insert(itemLine).values({ paymentId: autoId, itemId: chai, qty: 1, amountPaise: 2000 }).run();
+
+    deleteAutoRule(db, ruleId);
+    expect(getPayment(db, autoId)?.autoRuleId).toBeNull();
+    deletePayment(db, autoId);
+    expect(suggestItems(db, stallId, 2000)[0]?.timesChosen).toBe(5);
+
+    // 2. Untagged payment -> attachReceiptToPayment -> deletePayment preserves manual stats
+    const zeptoId = resolveShop(db, "Zepto Credit");
+    savePayment(
+      db,
+      { amountPaise: 10000, shopName: "Zepto Credit", upiApp: "gpay", lines: [{ itemId: milk, amountPaise: 10000 }] },
+      NOW - 7000,
+    );
+    const unattachedId = savePayment(
+      db,
+      { amountPaise: 10000, shopName: "Zepto Credit", upiApp: "gpay", lines: [] },
+      NOW - 6500,
+    );
+    attachReceiptToPayment(db, unattachedId, [{ name: "Milk", qty: 1, amountPaise: 10000 }], NOW - 6000);
+    deletePayment(db, unattachedId);
+    expect(suggestItems(db, zeptoId, 10000)[0]?.timesChosen).toBe(1);
+
+    // 3. Editing shop, amount bucket, or items before deletion revokes exact original credits and skips uncredited edits
+    const shopBId = resolveShop(db, "Roastery B");
+    savePayment(
+      db,
+      { amountPaise: 50000, shopName: "Roastery B", upiApp: "gpay", lines: [{ itemId: coffee, amountPaise: 50000 }] },
+      NOW - 5500,
+    );
+    const editedManual = savePayment(
+      db,
+      { amountPaise: 2000, shopName: "Stall A", upiApp: "gpay", lines: [{ itemId: chai, amountPaise: 2000 }] },
+      NOW - 5000,
+    );
+    const shopAId = getPayment(db, editedManual)!.shopId!;
+    updatePayment(
+      db,
+      editedManual,
+      { amountPaise: 50000, shopName: "Roastery B", upiApp: "gpay", lines: [{ itemId: coffee, amountPaise: 50000 }] },
+      NOW - 4500,
+    );
+    const editedUntagged = savePayment(db, { amountPaise: 2000, shopName: "Stall A", upiApp: "gpay", lines: [] }, NOW - 4400);
+    updatePayment(
+      db,
+      editedUntagged,
+      { amountPaise: 50000, shopName: "Roastery B", upiApp: "gpay", lines: [{ itemId: coffee, amountPaise: 50000 }] },
+      NOW - 4300,
+    );
+    deletePayment(db, editedManual);
+    deletePayment(db, editedUntagged);
+    // Original Stall A stat was revoked cleanly; Roastery B's separate manual pick remains 1
+    expect(db.select().from(shopItemStat).where(eq(shopItemStat.shopId, shopAId)).all()).toEqual([]);
+    expect(suggestItems(db, shopBId, 50000)[0]?.timesChosen).toBe(1);
+
+    // 4. Duplicate item lines & qty semantics + repeated deletion idempotency
+    const dupLineId = savePayment(
+      db,
+      {
+        amountPaise: 6000,
+        shopName: "Dup Line Dairy",
+        upiApp: "gpay",
+        lines: [
+          { itemId: milk, qty: 2, amountPaise: 3000 },
+          { itemId: milk, qty: 1, amountPaise: 3000 },
+        ],
+      },
+      NOW - 3500,
+    );
+    const dupDairyId = getPayment(db, dupLineId)!.shopId!;
+    expect(suggestItems(db, dupDairyId, 6000)[0]?.timesChosen).toBe(2);
+    expect(db.select().from(shopItemStatCredit).where(eq(shopItemStatCredit.paymentId, dupLineId)).all()).toEqual([
+      { paymentId: dupLineId, shopId: dupDairyId, itemId: milk, amountBucket: 6000, credits: 2 },
+    ]);
+    deletePayment(db, dupLineId);
+    deletePayment(db, dupLineId); // repeated deletion is a no-op
+    expect(db.select().from(shopItemStat).where(eq(shopItemStat.shopId, dupDairyId)).all()).toEqual([]);
+
+    // 5. Repeated tagPayment swaps credits without double counting
+    const retagId = savePayment(db, { amountPaise: 4000, shopName: "Retag Cafe", upiApp: "gpay", lines: [] }, NOW - 3000);
+    const retagShopId = getPayment(db, retagId)!.shopId!;
+    tagPayment(db, retagId, [chai], NOW - 2900);
+    tagPayment(db, retagId, [coffee], NOW - 2800);
+    expect(suggestItems(db, retagShopId, 4000)).toMatchObject([{ itemId: coffee, timesChosen: 1 }]);
+    deletePayment(db, retagId);
+    expect(db.select().from(shopItemStat).where(eq(shopItemStat.shopId, retagShopId)).all()).toEqual([]);
+
+    // 6. Item merge sums credits on same payment; shop merge moves credits without dropping counts
+    const mergePayId = savePayment(
+      db,
+      {
+        amountPaise: 8000,
+        shopName: "Merge Mart Old",
+        upiApp: "gpay",
+        lines: [
+          { itemId: bread, amountPaise: 4000 },
+          { itemId: milk, amountPaise: 4000 },
+        ],
+      },
+      NOW - 2000,
+    );
+    const mergeOldShop = getPayment(db, mergePayId)!.shopId!;
+    const mergeNewShop = resolveShop(db, "Merge Mart New");
+    mergeItems(db, bread, milk);
+    mergeShops(db, mergeOldShop, mergeNewShop);
+    expect(suggestItems(db, mergeNewShop, 8000)[0]).toMatchObject({ itemId: milk, timesChosen: 2 });
+    deletePayment(db, mergePayId);
+    expect(db.select().from(shopItemStat).where(eq(shopItemStat.shopId, mergeNewShop)).all()).toEqual([]);
+    expect(db.select().from(shopItemStatCredit).where(eq(shopItemStatCredit.paymentId, mergePayId)).all()).toEqual([]);
   });
 });

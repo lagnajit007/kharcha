@@ -57,6 +57,20 @@
       "when": 1796228505285,
       "tag": "0007_brainy_mandarin",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796244096933,
+      "tag": "0008_cold_red_hulk",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796254180135,
+      "tag": "0009_demonic_talkback",
+      "breakpoints": true
     }
   ]
 }

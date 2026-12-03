@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
+import * as Crypto from "expo-crypto";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Image as ExpoImage } from "expo-image";
 import * as Haptics from "expo-haptics";
@@ -89,6 +90,8 @@ export default function ShareReceiptScreen() {
   const [manualEdited, setManualEdited] = useState(false);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const [submissionKey, setSubmissionKey] = useState(() => Crypto.randomUUID());
+  const submissionTimestampRef = useRef<number | null>(null);
   const savingRef = useRef(false);
   const imagePathRef = useRef(imagePath);
 
@@ -137,6 +140,10 @@ export default function ShareReceiptScreen() {
       setImagePath(params.imagePath ?? "");
       setOcrError(params.ocrError === "1");
       setSourceBadge(params.hadImage === "1" ? "ocr" : "none");
+      setSubmissionKey(Crypto.randomUUID());
+      submissionTimestampRef.current = null;
+      savingRef.current = false;
+      setSaving(false);
       applyParsed(parseReceiptText(incoming));
     }, 0);
     return () => clearTimeout(t);
@@ -184,6 +191,8 @@ export default function ShareReceiptScreen() {
       setOcrError(Boolean(res.ocrError));
       setSourceBadge("ocr");
       setRawText(res.text);
+      setSubmissionKey(Crypto.randomUUID());
+      submissionTimestampRef.current = null;
       applyParsed(parseReceiptText(res.text));
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     } catch {
@@ -338,6 +347,7 @@ export default function ShareReceiptScreen() {
         return;
       }
 
+      const submittedAt = (submissionTimestampRef.current ??= writeNow);
       mutate((d) => {
         savePayment(
           d,
@@ -345,10 +355,11 @@ export default function ShareReceiptScreen() {
             amountPaise: grandTotalPaise,
             discountPaise,
             upiRef,
+            idempotencyKey: submissionKey,
             source: "share",
             shopName: shopDraft.trim(),
             upiApp: "other",
-            occurredAt: writeNow,
+            occurredAt: submittedAt,
             lines: parsedLines.map((l) => ({ itemName: l.name, qty: l.qty, amountPaise: l.amountPaise })),
             note: upiRef ? `UTR ${upiRef}` : undefined,
           },
@@ -362,10 +373,9 @@ export default function ShareReceiptScreen() {
       notify(`Saved ${formatINR(grandTotalPaise)} at ${shopDraft.trim()}`);
       router.replace("/");
     } catch (e) {
-      setError(e instanceof InputError ? e.message : "Could not save this receipt.");
-    } finally {
       savingRef.current = false;
       setSaving(false);
+      setError(e instanceof InputError ? e.message : "Could not save this receipt.");
     }
   }
 

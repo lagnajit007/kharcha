@@ -19,16 +19,21 @@ export function migrationFiles() {
     .sort();
 }
 
-export async function createTestDb(): Promise<{ db: Db; raw: Database }> {
+export function applyMigration(raw: Database, file: string) {
+  const text = readFileSync(join(MIGRATIONS, file), "utf8");
+  for (const statement of text.split("--> statement-breakpoint")) {
+    const sql = statement.replace(/^\s*--.*$/gm, "").trim();
+    if (sql) raw.run(sql);
+  }
+}
+
+export async function createTestDb(opts: { throughMigration?: string } = {}): Promise<{ db: Db; raw: Database }> {
   SQL ??= await initSqlJs();
   const raw = new SQL.Database();
   raw.run("PRAGMA foreign_keys = ON");
   for (const file of migrationFiles()) {
-    const text = readFileSync(join(MIGRATIONS, file), "utf8");
-    for (const statement of text.split("--> statement-breakpoint")) {
-      const sql = statement.replace(/^\s*--.*$/gm, "").trim();
-      if (sql) raw.run(sql);
-    }
+    if (opts.throughMigration && file > opts.throughMigration) break;
+    applyMigration(raw, file);
   }
   return { db: drizzle(raw, { schema }) as unknown as Db, raw };
 }

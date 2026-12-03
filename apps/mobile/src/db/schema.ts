@@ -141,6 +141,7 @@ export const payment = sqliteTable(
     upiApp: text("upi_app"),
     accountId: integer("account_id"),
     upiRef: text("upi_ref"),
+    idempotencyKey: text("idempotency_key"),
     status: text("status", { enum: STATUSES }).notNull().default("untagged"),
     kind: text("kind", { enum: KINDS }).notNull().default("spend"),
     paidForName: text("paid_for_name"),
@@ -163,6 +164,7 @@ export const payment = sqliteTable(
     index("payment_occurred_at_idx").on(t.occurredAt),
     index("payment_shop_idx").on(t.shopId),
     index("payment_upi_ref_idx").on(t.upiRef),
+    uniqueIndex("payment_idempotency_key_key").on(t.idempotencyKey),
     index("payment_status_dir_kind_idx").on(t.status, t.direction, t.kind, t.occurredAt),
   ],
 );
@@ -230,6 +232,30 @@ export const shopItemStat = sqliteTable(
     lastChosenAt: integer("last_chosen_at").notNull(),
   },
   (t) => [primaryKey({ columns: [t.shopId, t.itemId, t.amountBucket] })],
+);
+
+/** Per-payment attribution for `shop_item_stat.times_chosen` increments (prevents false decrements). */
+export const shopItemStatCredit = sqliteTable(
+  "shop_item_stat_credit",
+  {
+    paymentId: integer("payment_id")
+      .notNull()
+      .references(() => payment.id, { onDelete: "cascade" }),
+    shopId: integer("shop_id")
+      .notNull()
+      .references(() => shop.id, { onDelete: "cascade" }),
+    itemId: integer("item_id")
+      .notNull()
+      .references(() => item.id, { onDelete: "cascade" }),
+    amountBucket: integer("amount_bucket").notNull(),
+    credits: integer("credits").notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.paymentId, t.shopId, t.itemId, t.amountBucket] }),
+    check("shop_item_stat_credit_positive", sql`${t.credits} > 0`),
+    index("shop_item_stat_credit_shop_idx").on(t.shopId),
+    index("shop_item_stat_credit_item_idx").on(t.itemId),
+  ],
 );
 
 /** Auto-tag rule (PRD C3): after repeated picks at a shop and amount, future debits tag themselves. */

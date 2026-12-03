@@ -10,6 +10,7 @@ export type FormItem = { key: string; label: string };
 
 export const keyForItem = (id: number) => `id:${id}`;
 export const keyForNew = (name: string) => `new:${name.trim().replace(/\s+/g, " ")}`;
+export const keyForUnlinked = (id: number) => `unlinked:${id}`;
 
 const paiseToInput = (paise: number) => (paise / 100).toFixed(2).replace(/\.00$/, "");
 
@@ -22,17 +23,25 @@ export function hydrateEditingLines(
   splitText: Record<string, string>;
   qtyByKey: Record<string, number>;
   newItems: string[];
+  unlinkedKeys: string[];
 } {
   const selected: string[] = [];
   const amounts = new Map<string, number>();
   const qtys = new Map<string, number>();
   const newItems: string[] = [];
+  const unlinkedKeys: string[] = [];
 
   for (const l of lines) {
-    const key = l.itemId ? keyForItem(l.itemId) : keyForNew(l.itemName?.trim() || "Other");
-    if (!l.itemId) {
-      const label = l.itemName?.trim() || "Other";
+    let key: string;
+    if (l.itemId) {
+      key = keyForItem(l.itemId);
+    } else if (l.itemName?.trim()) {
+      key = keyForNew(l.itemName.trim());
+      const label = l.itemName.trim();
       if (!newItems.some((n) => n.toLowerCase() === label.toLowerCase())) newItems.push(label);
+    } else {
+      key = keyForUnlinked(l.id);
+      unlinkedKeys.push(key);
     }
     if (!amounts.has(key)) selected.push(key);
     amounts.set(key, (amounts.get(key) ?? 0) + l.amountPaise);
@@ -44,7 +53,7 @@ export function hydrateEditingLines(
     ? Object.fromEntries(selected.map((k) => [k, paiseToInput(amounts.get(k) ?? 0)]))
     : {};
   const qtyByKey = Object.fromEntries(selected.map((k) => [k, qtys.get(k) ?? 1]));
-  return { selected, splitText, qtyByKey, newItems };
+  return { selected, splitText, qtyByKey, newItems, unlinkedKeys };
 }
 
 /** Even split whenever the total or the chosen items change; 0–1 items with no discount need no split. */
@@ -52,6 +61,44 @@ export function evenSplit(totalPaise: number | null, keys: string[], discountPai
   if (!totalPaise || (keys.length < 2 && discountPaise <= 0)) return {};
   const parts = splitEvenly(totalPaise + discountPaise, keys.length);
   return Object.fromEntries(keys.map((k, i) => [k, paiseToInput(parts[i])]));
+}
+
+/**
+ * Updates `splitText` when selected items change while preserving existing custom split amounts.
+ * Remaining unallocated amount is split evenly across newly added items.
+ */
+export function updateSplitForSelection(
+  totalPaise: number | null,
+  prevSelected: string[],
+  nextSelected: string[],
+  prevSplit: Record<string, string>,
+  discountPaise = 0,
+): Record<string, string> {
+  if (!totalPaise || (nextSelected.length < 2 && discountPaise <= 0)) return {};
+  if (prevSelected.length === 0 || (prevSelected.length === 1 && discountPaise <= 0)) {
+    return evenSplit(totalPaise, nextSelected, discountPaise);
+  }
+  const kept = nextSelected.filter((k) => prevSelected.includes(k));
+  const added = nextSelected.filter((k) => !prevSelected.includes(k));
+  const hasKeptValues = kept.some((k) => (prevSplit[k] ?? "").trim().length > 0);
+  if (!hasKeptValues) {
+    return evenSplit(totalPaise, nextSelected, discountPaise);
+  }
+  const next: Record<string, string> = {};
+  let keptSum = 0;
+  for (const k of kept) {
+    const val = prevSplit[k] ?? "";
+    next[k] = val;
+    keptSum += parseRupees(val) ?? 0;
+  }
+  if (added.length > 0) {
+    const remaining = Math.max(0, totalPaise + discountPaise - keptSum);
+    const parts = remaining > 0 ? splitEvenly(remaining, added.length) : added.map(() => 0);
+    added.forEach((k, i) => {
+      next[k] = paiseToInput(parts[i]);
+    });
+  }
+  return next;
 }
 
 export function formStatus(
@@ -79,6 +126,7 @@ export function buildInput(form: {
   selected: string[];
   splitText: Record<string, string>;
   qtyByKey?: Record<string, number>;
+  unlinkedKeys?: string[];
 }): { ok: true; input: PaymentInput } | { ok: false; error: string } {
   const total = parseRupees(form.amountText);
   if (!total) return { ok: false, error: "Enter the amount" };
@@ -91,11 +139,9 @@ export function buildInput(form: {
     if (!amountPaise) return { ok: false, error: "Give every item an amount" };
     const rawQty = form.qtyByKey?.[key];
     const qty = rawQty !== undefined ? Math.max(1, Math.round(rawQty)) : undefined;
-    lines.push(
-      key.startsWith("id:")
-        ? { itemId: Number(key.slice(3)), amountPaise, qty }
-        : { itemName: key.slice(4), amountPaise, qty },
-    );
+    if (form.unlinkedKeys?.includes(key)) lines.push({ unlinked: true, amountPaise, qty });
+    else if (key.startsWith("id:")) lines.push({ itemId: Number(key.slice(3)), amountPaise, qty });
+    else lines.push({ itemName: key.slice(4), amountPaise, qty });
   }
   const status = formStatus(form.amountText, form.selected, form.splitText, discountPaise);
   if (status && status.state !== "ok") return { ok: false, error: "Item amounts must add up to the total" };
@@ -103,7 +149,7 @@ export function buildInput(form: {
     ok: true,
     input: {
       amountPaise: total,
-      discountPaise,
+      discountPaise: lines.length > 0 ? discountPaise : 0,
       shopName: form.shopName,
       upiApp: form.upiApp,
       note: form.note,

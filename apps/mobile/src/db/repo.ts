@@ -15,6 +15,7 @@ import {
   setting,
   shop,
   shopItemStat,
+  shopItemStatCredit,
   sourceEvent,
 } from "./schema";
 import type { Db } from "./types";
@@ -34,7 +35,7 @@ const PRESELECT_AFTER = 3; // PRD A4/C2: after 3 tags at a shop and amount, pre-
 
 const cleanName = (s: string) => s.trim().replace(/\s+/g, " ");
 
-export type LineInput = { itemId?: number; itemName?: string; qty?: number; amountPaise: number };
+export type LineInput = { itemId?: number; itemName?: string; unlinked?: boolean; qty?: number; amountPaise: number };
 export type PaymentInput = {
   amountPaise: number;
   shopName: string;
@@ -43,6 +44,7 @@ export type PaymentInput = {
   occurredAt?: number;
   discountPaise?: number;
   upiRef?: string | null;
+  idempotencyKey?: string | null;
   source?: "manual" | "share";
   lines: LineInput[];
 };
@@ -71,8 +73,11 @@ function validate(input: PaymentInput, now: number) {
     if (!Number.isInteger(l.amountPaise) || l.amountPaise <= 0)
       throw new InputError("Each item needs an amount above zero");
     if (l.qty !== undefined && !(l.qty > 0)) throw new InputError("Quantity must be above zero");
-    if (!l.itemId && !cleanName(l.itemName ?? "")) throw new InputError("Each item needs a name");
+    if (!l.itemId && !l.unlinked && !cleanName(l.itemName ?? "")) throw new InputError("Each item needs a name");
     sum += l.amountPaise;
+  }
+  if (!input.lines.length && discountPaise > 0) {
+    throw new InputError("Add item lines or clear the discount before saving");
   }
   if (input.lines.length && sum - discountPaise !== amount) {
     throw new InputError(
@@ -173,6 +178,12 @@ export function searchPaymentIds(db: Db, query: string): number[] {
 
 function writeLines(db: Db, paymentId: number, lines: LineInput[], keepQty = new Map<number, number>()) {
   for (const l of lines) {
+    if (l.unlinked) {
+      db.insert(itemLine)
+        .values({ paymentId, itemId: null, qty: l.qty ?? 1, amountPaise: l.amountPaise })
+        .run();
+      continue;
+    }
     const itemId = resolveItem(db, l);
     db.insert(itemLine)
       .values({ paymentId, itemId, qty: l.qty ?? keepQty.get(itemId) ?? 1, amountPaise: l.amountPaise })
@@ -180,18 +191,93 @@ function writeLines(db: Db, paymentId: number, lines: LineInput[], keepQty = new
   }
 }
 
+function assertUpiRefAvailable(db: Db, upiRef: string, exceptPaymentId?: number) {
+  const duplicate = db
+    .select({ id: payment.id })
+    .from(payment)
+    .where(
+      exceptPaymentId === undefined
+        ? eq(payment.upiRef, upiRef)
+        : and(eq(payment.upiRef, upiRef), sql`${payment.id} <> ${exceptPaymentId}`),
+    )
+    .get();
+  if (duplicate) throw new InputError(`A payment with UPI Ref ${upiRef} is already recorded`);
+}
+
+function matchesExistingLines(
+  tx: Db,
+  paymentId: number,
+  lines: LineInput[],
+): boolean {
+  const existingLines = tx
+    .select({
+      itemId: itemLine.itemId,
+      itemName: item.name,
+      qty: itemLine.qty,
+      amountPaise: itemLine.amountPaise,
+    })
+    .from(itemLine)
+    .leftJoin(item, eq(item.id, itemLine.itemId))
+    .where(eq(itemLine.paymentId, paymentId))
+    .orderBy(itemLine.id)
+    .all();
+  if (existingLines.length !== lines.length) return false;
+  return lines.every((line, index) => {
+    const existing = existingLines[index];
+    if (!existing) return false;
+    if (line.amountPaise !== existing.amountPaise) return false;
+    if ((line.qty ?? 1) !== existing.qty) return false;
+    if (line.unlinked) return existing.itemId === null;
+    if (line.itemId !== undefined) return existing.itemId === line.itemId;
+    return cleanName(line.itemName ?? "").toLowerCase() === (existing.itemName ?? "").toLowerCase();
+  });
+}
+
 /** Quick add (A4): payment, item lines and shop memory, all or nothing. Returns the payment id. */
 export function savePayment(db: Db, input: PaymentInput, now = Date.now()): number {
+  const idempotencyKey = input.idempotencyKey?.trim() || null;
+  if (idempotencyKey && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+    throw new InputError("That payment submission key is invalid");
+  }
   const v = validate(input, now);
   return db.transaction((tx) => {
-    if (v.upiRef) {
-      const dup = tx
-        .select({ id: payment.id })
+    if (idempotencyKey) {
+      const existing = tx
+        .select({
+          id: payment.id,
+          amountPaise: payment.amountPaise,
+          discountPaise: payment.discountPaise,
+          rawPayee: payment.rawPayee,
+          upiApp: payment.upiApp,
+          upiRef: payment.upiRef,
+          note: payment.note,
+          source: payment.source,
+          occurredAt: payment.occurredAt,
+        })
         .from(payment)
-        .where(and(eq(payment.upiRef, v.upiRef), eq(payment.direction, "debit")))
+        .where(eq(payment.idempotencyKey, idempotencyKey))
         .get();
-      if (dup) throw new InputError(`A payment with UPI Ref ${v.upiRef} is already recorded`);
+      if (existing) {
+        const sameOccurredAt =
+          input.occurredAt === undefined || Math.abs(existing.occurredAt - v.occurredAt) <= 60_000;
+        const samePayload =
+          existing.amountPaise === v.amount &&
+          existing.discountPaise === v.discountPaise &&
+          (existing.rawPayee ? cleanName(existing.rawPayee).toLowerCase() === v.shopName.toLowerCase() : false) &&
+          (existing.upiApp ?? null) === (input.upiApp ?? null) &&
+          (existing.upiRef ?? null) === v.upiRef &&
+          (existing.note ?? null) === v.note &&
+          existing.source === (input.source ?? "manual") &&
+          sameOccurredAt &&
+          matchesExistingLines(tx, existing.id, input.lines);
+        if (!samePayload) {
+          throw new InputError("That submission key was already used for a different payment");
+        }
+        return existing.id;
+      }
     }
+
+    if (v.upiRef) assertUpiRefAvailable(tx, v.upiRef);
     const shopId = resolveShop(tx, v.shopName);
     const id = tx
       .insert(payment)
@@ -203,6 +289,7 @@ export function savePayment(db: Db, input: PaymentInput, now = Date.now()): numb
         upiApp: input.upiApp,
         rawPayee: v.shopName,
         upiRef: v.upiRef,
+        idempotencyKey,
         discountPaise: v.discountPaise,
         source: input.source ?? "manual",
         status: input.lines.length ? "tagged" : "untagged",
@@ -215,19 +302,14 @@ export function savePayment(db: Db, input: PaymentInput, now = Date.now()): numb
       .get().id;
     writeLines(tx, id, input.lines);
 
-    // Shop memory: count each chosen item at this shop and amount bucket.
-    const bucket = amountBucket(v.amount);
-    const chosen = tx.select({ itemId: itemLine.itemId }).from(itemLine).where(eq(itemLine.paymentId, id)).all();
-    for (const { itemId } of chosen) {
-      if (!itemId) continue;
-      tx.insert(shopItemStat)
-        .values({ shopId, itemId, amountBucket: bucket, timesChosen: 1, lastChosenAt: now })
-        .onConflictDoUpdate({
-          target: [shopItemStat.shopId, shopItemStat.itemId, shopItemStat.amountBucket],
-          set: { timesChosen: sql`${shopItemStat.timesChosen} + 1`, lastChosenAt: now },
-        })
-        .run();
-    }
+    // Shop memory: count each chosen item at this shop and amount bucket, and record exact per-payment credits.
+    const chosenIds = tx
+      .select({ itemId: itemLine.itemId })
+      .from(itemLine)
+      .where(eq(itemLine.paymentId, id))
+      .all()
+      .flatMap((l) => (l.itemId ? [l.itemId] : []));
+    recordPaymentStatCredits(tx, id, shopId, v.amount, chosenIds, now);
     refreshSearch(tx, [id]);
     return id;
   });
@@ -275,6 +357,7 @@ export function updatePayment(db: Db, id: number, input: PaymentInput, now = Dat
 
 export function deletePayment(db: Db, id: number) {
   db.transaction((tx) => {
+    revokePaymentStatCredits(tx, id);
     tx.update(payment).set({ transferPeerId: null }).where(eq(payment.transferPeerId, id)).run();
     tx.update(payment).set({ linkedPaymentId: null }).where(eq(payment.linkedPaymentId, id)).run();
     tx.update(sourceEvent)
@@ -329,12 +412,26 @@ export function mergeItems(db: Db, fromId: number, intoId: number) {
 
     const affected = paymentsWithItem(tx, fromId);
     tx.update(itemLine).set({ itemId: intoId }).where(eq(itemLine.itemId, fromId)).run();
-    tx.update(autoRule).set({ itemId: intoId }).where(eq(autoRule.itemId, fromId)).run();
+    const sourceRules = tx.select().from(autoRule).where(eq(autoRule.itemId, fromId)).all();
+    for (const rule of sourceRules) {
+      const targetRule = tx
+        .select({ id: autoRule.id })
+        .from(autoRule)
+        .where(and(eq(autoRule.shopId, rule.shopId), eq(autoRule.amountPaise, rule.amountPaise), eq(autoRule.itemId, intoId)))
+        .get();
+      if (targetRule) {
+        tx.update(payment).set({ autoRuleId: targetRule.id }).where(eq(payment.autoRuleId, rule.id)).run();
+        tx.delete(autoRule).where(eq(autoRule.id, rule.id)).run();
+      } else {
+        tx.update(autoRule).set({ itemId: intoId }).where(eq(autoRule.id, rule.id)).run();
+      }
+    }
 
     const intoGoal = tx.select({ id: goal.id }).from(goal).where(eq(goal.itemId, intoId)).get();
     if (!intoGoal) {
       tx.update(goal).set({ itemId: intoId }).where(eq(goal.itemId, fromId)).run();
     } else {
+      // When goals collide, the surviving target item's limits take precedence.
       tx.delete(goal).where(eq(goal.itemId, fromId)).run();
     }
 
@@ -345,6 +442,12 @@ export function mergeItems(db: Db, fromId: number, intoId: number) {
         times_chosen = shop_item_stat.times_chosen + excluded.times_chosen,
         last_chosen_at = max(shop_item_stat.last_chosen_at, excluded.last_chosen_at)`);
     tx.delete(shopItemStat).where(eq(shopItemStat.itemId, fromId)).run();
+    tx.run(sql`
+      insert into shop_item_stat_credit (payment_id, shop_id, item_id, amount_bucket, credits)
+      select payment_id, shop_id, ${intoId}, amount_bucket, credits from shop_item_stat_credit where item_id = ${fromId}
+      on conflict (payment_id, shop_id, item_id, amount_bucket) do update set
+        credits = shop_item_stat_credit.credits + excluded.credits`);
+    tx.delete(shopItemStatCredit).where(eq(shopItemStatCredit.itemId, fromId)).run();
     tx.delete(item).where(eq(item.id, fromId)).run();
     refreshSearch(tx, affected);
   });
@@ -382,6 +485,7 @@ export function deleteUnusedItem(db: Db, id: number) {
     if (usedRule || usedGoal) {
       throw new InputError("An auto-tag rule or goal uses this item — merge or remove that first");
     }
+    tx.delete(shopItemStatCredit).where(eq(shopItemStatCredit.itemId, id)).run();
     tx.delete(shopItemStat).where(eq(shopItemStat.itemId, id)).run();
     tx.delete(item).where(eq(item.id, id)).run();
   });
@@ -814,20 +918,41 @@ function mergeShopsTx(tx: Db, fromId: number, intoId: number) {
     on conflict (shop_id, item_id, amount_bucket) do update set
       times_chosen = times_chosen + excluded.times_chosen,
       last_chosen_at = max(last_chosen_at, excluded.last_chosen_at)`);
-  // Move non-colliding indexed aliases before deleting `from`
   tx.run(sql`
-    insert or ignore into merchant_alias (shop_id, alias_value, alias_norm, kind, source, confidence, created_at)
-    select ${intoId}, alias_value, alias_norm, kind, source, confidence, created_at
-    from merchant_alias where shop_id = ${fromId}`);
-  tx.run(sql`
-    insert or ignore into auto_rule (shop_id, amount_paise, item_id, enabled, created_at)
-    select ${intoId}, amount_paise, item_id, enabled, created_at
-    from auto_rule where shop_id = ${fromId}`);
+    insert into shop_item_stat_credit (payment_id, shop_id, item_id, amount_bucket, credits)
+    select payment_id, ${intoId}, item_id, amount_bucket, credits from shop_item_stat_credit where shop_id = ${fromId}
+    on conflict (payment_id, shop_id, item_id, amount_bucket) do update set
+      credits = shop_item_stat_credit.credits + excluded.credits`);
+  tx.delete(shopItemStatCredit).where(eq(shopItemStatCredit.shopId, fromId)).run();
+  const sourceAliases = tx.select().from(merchantAlias).where(eq(merchantAlias.shopId, fromId)).all();
+  for (const alias of sourceAliases) {
+    const collision = tx
+      .select({ id: merchantAlias.id })
+      .from(merchantAlias)
+      .where(and(eq(merchantAlias.aliasNorm, alias.aliasNorm), eq(merchantAlias.kind, alias.kind), eq(merchantAlias.shopId, intoId)))
+      .get();
+    if (collision) tx.delete(merchantAlias).where(eq(merchantAlias.id, alias.id)).run();
+    else tx.update(merchantAlias).set({ shopId: intoId }).where(eq(merchantAlias.id, alias.id)).run();
+  }
+  const sourceRules = tx.select().from(autoRule).where(eq(autoRule.shopId, fromId)).all();
+  for (const rule of sourceRules) {
+    const collision = tx
+      .select({ id: autoRule.id })
+      .from(autoRule)
+      .where(and(eq(autoRule.shopId, intoId), eq(autoRule.amountPaise, rule.amountPaise)))
+      .get();
+    if (collision) {
+      tx.update(payment).set({ autoRuleId: collision.id }).where(eq(payment.autoRuleId, rule.id)).run();
+      tx.delete(autoRule).where(eq(autoRule.id, rule.id)).run();
+    } else {
+      tx.update(autoRule).set({ shopId: intoId }).where(eq(autoRule.id, rule.id)).run();
+    }
+  }
   const fromLogo = tx.select().from(merchantLogo).where(eq(merchantLogo.shopId, fromId)).get();
   const intoLogo = tx.select().from(merchantLogo).where(eq(merchantLogo.shopId, intoId)).get();
   if (fromLogo?.status === "resolved" && (!intoLogo || intoLogo.status !== "resolved")) {
     tx.insert(merchantLogo)
-      .values({ ...fromLogo, shopId: intoId, updatedAt: Date.now() })
+      .values({ ...fromLogo, shopId: intoId })
       .onConflictDoUpdate({
         target: merchantLogo.shopId,
         set: {
@@ -838,9 +963,17 @@ function mergeShopsTx(tx: Db, fromId: number, intoId: number) {
           remoteUrl: fromLogo.remoteUrl,
           cacheKey: fromLogo.cacheKey,
           localPath: fromLogo.localPath,
+          contentHash: fromLogo.contentHash,
           mimeType: fromLogo.mimeType,
+          width: fromLogo.width,
+          height: fromLogo.height,
           confidence: fromLogo.confidence,
-          updatedAt: Date.now(),
+          attempts: fromLogo.attempts,
+          lastCheckedAt: fromLogo.lastCheckedAt,
+          nextRetryAt: fromLogo.nextRetryAt,
+          negativeUntil: fromLogo.negativeUntil,
+          errorReason: fromLogo.errorReason,
+          updatedAt: fromLogo.updatedAt,
         },
       })
       .run();
@@ -851,8 +984,15 @@ function mergeShopsTx(tx: Db, fromId: number, intoId: number) {
         (a) => a.toLowerCase() !== into.displayName.toLowerCase(),
       ),
       upiIds: uniq([...jsonList(into.upiIds), ...jsonList(from.upiIds)]),
+      defaultCategoryId: into.defaultCategoryId ?? from.defaultCategoryId,
+      canonicalKey: into.canonicalKey ?? from.canonicalKey,
       verifiedDomain: into.verifiedDomain ?? from.verifiedDomain,
       merchantKind: into.merchantKind === "unknown" ? from.merchantKind : into.merchantKind,
+      resolutionConfidence: Math.max(into.resolutionConfidence, from.resolutionConfidence),
+      resolutionSource:
+        from.resolutionConfidence > into.resolutionConfidence
+          ? (from.resolutionSource ?? into.resolutionSource)
+          : (into.resolutionSource ?? from.resolutionSource),
       userConfirmed: true,
     })
     .where(eq(shop.id, intoId))
@@ -870,7 +1010,7 @@ export function mergeShops(db: Db, fromId: number, intoId: number) {
   db.transaction((tx) => mergeShopsTx(tx, fromId, intoId));
 }
 
-/** Rename a shop; the old name becomes an alias so future SMS still match. Renaming onto another shop merges them. */
+/** Rename a shop; the old name becomes an alias so future SMS still match. */
 export function renameShop(db: Db, id: number, newName: string) {
   const name = cleanName(newName);
   if (!name) throw new InputError("Add a name");
@@ -882,7 +1022,7 @@ export function renameShop(db: Db, id: number, newName: string) {
       .from(shop)
       .where(and(sql`lower(${shop.displayName}) = lower(${name})`, sql`${shop.id} <> ${id}`))
       .get();
-    if (clash) return mergeShopsTx(tx, id, clash.id);
+    if (clash) throw new InputError(`A shop called "${name}" already exists — merge them instead`);
     const aliases = uniq([...jsonList(current.aliases), current.displayName]).filter(
       (a) => a.toLowerCase() !== name.toLowerCase(),
     );
@@ -1088,30 +1228,58 @@ export function tagSuggestions(db: Db, paymentId: number, limit = 3): TagSuggest
   return out;
 }
 
-function countShopMemory(
+function recordPaymentStatCredits(
   tx: Db,
+  paymentId: number,
   shopId: number | null,
   amountPaise: number,
   itemIds: number[],
-  delta: 1 | -1,
   now: number,
 ) {
-  if (!shopId) return;
+  if (!shopId || !itemIds.length) return;
   const bucket = amountBucket(amountPaise);
   for (const itemId of itemIds) {
-    if (delta > 0) {
-      tx.insert(shopItemStat)
-        .values({ shopId, itemId, amountBucket: bucket, timesChosen: 1, lastChosenAt: now })
-        .onConflictDoUpdate({
-          target: [shopItemStat.shopId, shopItemStat.itemId, shopItemStat.amountBucket],
-          set: { timesChosen: sql`${shopItemStat.timesChosen} + 1`, lastChosenAt: now },
-        })
-        .run();
-    } else {
-      tx.run(sql`update shop_item_stat set times_chosen = max(times_chosen - 1, 0)
-                 where shop_id = ${shopId} and item_id = ${itemId} and amount_bucket = ${bucket}`);
-    }
+    tx.insert(shopItemStat)
+      .values({ shopId, itemId, amountBucket: bucket, timesChosen: 1, lastChosenAt: now })
+      .onConflictDoUpdate({
+        target: [shopItemStat.shopId, shopItemStat.itemId, shopItemStat.amountBucket],
+        set: { timesChosen: sql`${shopItemStat.timesChosen} + 1`, lastChosenAt: now },
+      })
+      .run();
+    tx.insert(shopItemStatCredit)
+      .values({ paymentId, shopId, itemId, amountBucket: bucket, credits: 1 })
+      .onConflictDoUpdate({
+        target: [
+          shopItemStatCredit.paymentId,
+          shopItemStatCredit.shopId,
+          shopItemStatCredit.itemId,
+          shopItemStatCredit.amountBucket,
+        ],
+        set: { credits: sql`${shopItemStatCredit.credits} + 1` },
+      })
+      .run();
   }
+}
+
+function revokePaymentStatCredits(tx: Db, paymentId: number) {
+  const rows = tx
+    .select({
+      shopId: shopItemStatCredit.shopId,
+      itemId: shopItemStatCredit.itemId,
+      amountBucket: shopItemStatCredit.amountBucket,
+      credits: shopItemStatCredit.credits,
+    })
+    .from(shopItemStatCredit)
+    .where(eq(shopItemStatCredit.paymentId, paymentId))
+    .all();
+  if (!rows.length) return;
+  for (const row of rows) {
+    tx.run(sql`update shop_item_stat set times_chosen = max(times_chosen - ${row.credits}, 0)
+               where shop_id = ${row.shopId} and item_id = ${row.itemId} and amount_bucket = ${row.amountBucket}`);
+    tx.run(sql`delete from shop_item_stat
+               where shop_id = ${row.shopId} and item_id = ${row.itemId} and amount_bucket = ${row.amountBucket} and times_chosen <= 0`);
+  }
+  tx.delete(shopItemStatCredit).where(eq(shopItemStatCredit.paymentId, paymentId)).run();
 }
 
 /** One-tap tag: the items share the payment total evenly; shop memory learns (RV-4 / C2). */
@@ -1121,6 +1289,7 @@ export function tagPayment(db: Db, paymentId: number, itemIds: number[], now = D
   db.transaction((tx) => {
     const p = tx.select().from(payment).where(eq(payment.id, paymentId)).get();
     if (!p) throw new InputError("That payment no longer exists");
+    revokePaymentStatCredits(tx, paymentId);
     const parts = splitEvenly(p.amountPaise, ids.length);
     tx.delete(itemLine).where(eq(itemLine.paymentId, paymentId)).run();
     writeLines(
@@ -1132,25 +1301,22 @@ export function tagPayment(db: Db, paymentId: number, itemIds: number[], now = D
       .set({ discountPaise: 0, autoRuleId: null, status: "tagged", updatedAt: now })
       .where(eq(payment.id, paymentId))
       .run();
-    countShopMemory(tx, p.shopId, p.amountPaise, ids, 1, now);
+    recordPaymentStatCredits(tx, paymentId, p.shopId, p.amountPaise, ids, now);
     refreshSearch(tx, [paymentId]);
   });
 }
 
-/** Undo for a one-tap tag: back to untagged, and shop memory forgets that pick. */
+/** Undo for a one-tap tag: back to untagged, and shop memory forgets only what this payment credited. */
 export function untagPayment(db: Db, paymentId: number, now = Date.now()) {
   db.transaction((tx) => {
     const p = tx.select().from(payment).where(eq(payment.id, paymentId)).get();
     if (!p) return;
-    const ids = tx
-      .select({ itemId: itemLine.itemId })
-      .from(itemLine)
-      .where(eq(itemLine.paymentId, paymentId))
-      .all()
-      .flatMap((l) => (l.itemId ? [l.itemId] : []));
     tx.delete(itemLine).where(eq(itemLine.paymentId, paymentId)).run();
-    tx.update(payment).set({ status: "untagged", updatedAt: now }).where(eq(payment.id, paymentId)).run();
-    countShopMemory(tx, p.shopId, p.amountPaise, ids, -1, now);
+    tx.update(payment)
+      .set({ status: "untagged", discountPaise: 0, autoRuleId: null, updatedAt: now })
+      .where(eq(payment.id, paymentId))
+      .run();
+    revokePaymentStatCredits(tx, paymentId);
     refreshSearch(tx, [paymentId]);
   });
 }
@@ -1281,7 +1447,10 @@ export function toggleAutoRule(db: Db, id: number, enabled: boolean) {
 }
 
 export function deleteAutoRule(db: Db, id: number) {
-  db.delete(autoRule).where(eq(autoRule.id, id)).run();
+  db.transaction((tx) => {
+    tx.update(payment).set({ autoRuleId: null }).where(eq(payment.autoRuleId, id)).run();
+    tx.delete(autoRule).where(eq(autoRule.id, id)).run();
+  });
 }
 
 /**
@@ -1312,7 +1481,7 @@ export function markPaidForOther(
         tx.update(itemLine).set({ amountPaise: share }).where(eq(itemLine.id, lines[0].id)).run();
       } else {
         tx.delete(itemLine).where(eq(itemLine.paymentId, paymentId)).run();
-        ownStatus = "untagged";
+        if (p.status !== "ignored") ownStatus = "untagged";
       }
       tx.update(payment)
         .set({ amountPaise: share, discountPaise: 0, autoRuleId: null, kind: "spend", status: ownStatus, updatedAt: now })
@@ -1867,6 +2036,10 @@ export function attachReceiptToPayment(
   db.transaction((tx) => {
     const p = tx.select().from(payment).where(eq(payment.id, paymentId)).get();
     if (!p) throw new InputError("That payment no longer exists");
+    if (cleanRef && cleanRef !== p.upiRef) {
+      if (p.upiRef) throw new InputError("This payment already has a different UPI Ref");
+      assertUpiRefAvailable(tx, cleanRef, paymentId);
+    }
     const sum = normalized.reduce((s, l) => s + l.amountPaise, 0);
     if (sum - discountPaise !== p.amountPaise) {
       throw new InputError(
@@ -1880,6 +2053,7 @@ export function attachReceiptToPayment(
     tx.update(payment)
       .set({
         discountPaise,
+        autoRuleId: null,
         upiRef: sql`coalesce(${payment.upiRef}, ${cleanRef})`,
         status: "tagged",
         updatedAt: now,
