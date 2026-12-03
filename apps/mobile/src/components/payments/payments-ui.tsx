@@ -36,6 +36,8 @@ import { useNow } from "@/hooks/use-now";
 
 type Ctx = {
   openAdd: (prefill?: { amountPaise?: number | null }) => void;
+  openEdit: (p: PaymentRow) => void;
+  openDuplicate: (p: PaymentRow) => void;
   /** Untagged spends open "What was this payment for?"; everything else opens the detail sheet. */
   openDetail: (p: PaymentRow) => void;
   openTag: (p: PaymentRow) => void;
@@ -46,6 +48,8 @@ type Ctx = {
 };
 const PaymentsUiContext = createContext<Ctx>({
   openAdd: () => {},
+  openEdit: () => {},
+  openDuplicate: () => {},
   openDetail: () => {},
   openTag: () => {},
   openTagById: () => {},
@@ -85,6 +89,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
   const toastMs = useMotionDuration(MOTION.dismissMs);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<PaymentRow | null>(null);
+  const [duplicate, setDuplicate] = useState<PaymentRow | null>(null);
   const [prefill, setPrefill] = useState<number | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [detailId, setDetailId] = useState<number | null>(null);
@@ -113,6 +118,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
 
   const openAdd = useCallback((opts?: { amountPaise?: number | null }) => {
     setEditing(null);
+    setDuplicate(null);
     setPrefill(opts?.amountPaise ?? null);
     setFormKey((k) => k + 1);
     formRef.current?.present();
@@ -134,16 +140,29 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
     [openTag],
   );
 
-  const startEdit = (p: PaymentRow) => {
+  const startEdit = useCallback((p: PaymentRow) => {
     detailRef.current?.dismiss();
     tagRef.current?.dismiss();
+    setDuplicate(null);
     setEditing(p);
     setFormKey((k) => k + 1);
     formRef.current?.present();
-  };
+  }, []);
+
+  const openDuplicate = useCallback((p: PaymentRow) => {
+    detailRef.current?.dismiss();
+    tagRef.current?.dismiss();
+    setEditing(null);
+    setPrefill(null);
+    setDuplicate(p);
+    setFormKey((k) => k + 1);
+    formRef.current?.present();
+  }, []);
 
   return (
-    <PaymentsUiContext.Provider value={{ openAdd, openDetail, openTag, openTagById, sheetOpen, notify }}>
+    <PaymentsUiContext.Provider
+      value={{ openAdd, openEdit: startEdit, openDuplicate, openDetail, openTag, openTagById, sheetOpen, notify }}
+    >
       {children}
 
       <BottomSheetModal
@@ -158,6 +177,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
         <PaymentForm
           key={formKey}
           editing={editing}
+          duplicate={duplicate}
           prefillAmountPaise={prefill}
           onDone={(message) => {
             formRef.current?.dismiss();

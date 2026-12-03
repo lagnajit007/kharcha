@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Keyboard, Pressable, ScrollView, View, type TextInput } from "react-native";
+import * as Crypto from "expo-crypto";
 import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,7 +11,16 @@ import { UPI_APPS } from "@/lib/starter";
 import { dispatchPendingAlerts } from "@/capture/alerts";
 import { Button, Chip, Text, cn, inputClass } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
-import { buildInput, daysAgo, evenSplit, formStatus, hydrateEditingLines, keyForItem, keyForNew } from "./payment-form";
+import {
+  buildInput,
+  daysAgo,
+  evenSplit,
+  formStatus,
+  hydrateEditingLines,
+  keyForItem,
+  keyForNew,
+  updateSplitForSelection,
+} from "./payment-form";
 
 const MAX_SHOP_CHIPS = 6;
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -23,11 +33,13 @@ const fieldClass = inputClass;
  */
 export function PaymentForm({
   editing,
+  duplicate,
   prefillAmountPaise,
   onDone,
   onPasteReceipt,
 }: {
   editing?: PaymentRow | null;
+  duplicate?: PaymentRow | null;
   /** Starting amount, e.g. from an unrecognised bank SMS. */
   prefillAmountPaise?: number | null;
   onDone: (message: string) => void;
@@ -38,35 +50,39 @@ export function PaymentForm({
   const colors = useThemeColors();
   const shops = useQuery(listShops);
   const items = useQuery((db) => listItems(db, { includeArchived: false }));
+  const seed = editing ?? duplicate ?? null;
 
   const initialLines = useMemo(
-    () => (editing ? hydrateEditingLines(editing.lines, editing.discountPaise ?? 0) : null),
-    [editing],
+    () => (seed ? hydrateEditingLines(seed.lines, seed.discountPaise ?? 0) : null),
+    [seed],
   );
 
   const [amountText, setAmountText] = useState(
-    editing ? String(editing.amountPaise / 100) : prefillAmountPaise ? String(prefillAmountPaise / 100) : "",
+    seed ? String(seed.amountPaise / 100) : prefillAmountPaise ? String(prefillAmountPaise / 100) : "",
   );
-  const [discountPaise, setDiscountPaise] = useState(editing?.discountPaise ?? 0);
-  const [shopName, setShopName] = useState(editing?.shopName ?? "");
-  const [upiApp, setUpiApp] = useState(editing?.upiApp ?? "gpay");
+  const [discountPaise, setDiscountPaise] = useState(seed?.discountPaise ?? 0);
+  const [shopName, setShopName] = useState(seed?.shopName ?? "");
+  const [upiApp, setUpiApp] = useState(seed?.upiApp ?? "gpay");
   const [selected, setSelected] = useState<string[]>(initialLines?.selected ?? []);
   const [splitText, setSplitText] = useState<Record<string, string>>(initialLines?.splitText ?? {});
   const [qtyByKey, setQtyByKey] = useState<Record<string, number>>(initialLines?.qtyByKey ?? {});
   const [newItems, setNewItems] = useState<string[]>(initialLines?.newItems ?? []);
+  const [unlinkedKeys] = useState<string[]>(initialLines?.unlinkedKeys ?? []);
   const [itemDraft, setItemDraft] = useState("");
-  const [note, setNote] = useState(editing?.note ?? "");
+  const [note, setNote] = useState(seed?.note ?? "");
   const [dayOffset, setDayOffset] = useState(0);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const [submissionKey] = useState(() => Crypto.randomUUID());
+  const submissionTimestampRef = useRef<number | null>(null);
   const savingRef = useRef(false);
   const amountRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
-    if (editing) return;
+    if (seed) return;
     const t = setTimeout(() => amountRef.current?.focus(), 350);
     return () => clearTimeout(t);
-  }, [editing]);
+  }, [seed]);
 
   const amountPaise = parseRupees(amountText);
   const matched = shops.find(
@@ -84,8 +100,13 @@ export function PaymentForm({
     const rest = items
       .filter((i) => !seen.has(keyForItem(i.id)))
       .map((i) => ({ key: keyForItem(i.id), label: i.name }));
-    return [...first, ...rest, ...newItems.map((n) => ({ key: keyForNew(n), label: n }))];
-  }, [suggestions, items, newItems]);
+    return [
+      ...first,
+      ...rest,
+      ...newItems.map((n) => ({ key: keyForNew(n), label: n })),
+      ...unlinkedKeys.map((key) => ({ key, label: "Unlinked receipt line" })),
+    ];
+  }, [suggestions, items, newItems, unlinkedKeys]);
 
   const visibleItemChips = useMemo(() => {
     const q = norm(itemDraft);
@@ -100,9 +121,13 @@ export function PaymentForm({
     return (q ? shops.filter((s) => norm(s.displayName).includes(q)) : shops).slice(0, MAX_SHOP_CHIPS);
   }, [shops, shopName]);
 
-  function choose(keys: string[], nextDiscount = discountPaise) {
+  function choose(keys: string[], nextDiscount = discountPaise, preserve = false) {
     setSelected(keys);
-    setSplitText(evenSplit(amountPaise, keys, nextDiscount));
+    setSplitText(
+      preserve
+        ? updateSplitForSelection(amountPaise, selected, keys, splitText, nextDiscount)
+        : evenSplit(amountPaise, keys, nextDiscount),
+    );
   }
 
   /** Picking a known shop pre-fills its usual item and app (only on new payments). */
@@ -110,7 +135,7 @@ export function PaymentForm({
     setShopName(name);
     // A chosen shop usually completes the form; close the keyboard so Save is in view.
     Keyboard.dismiss();
-    if (editing) return;
+    if (seed) return;
     const shop = shops.find((s) => s.displayName === name);
     if (!shop) return;
     const pre = suggestItems(db, shop.id, amountPaise)
@@ -120,7 +145,8 @@ export function PaymentForm({
   }
 
   function toggle(key: string) {
-    choose(selected.includes(key) ? selected.filter((k) => k !== key) : [...selected, key]);
+    const next = selected.includes(key) ? selected.filter((k) => k !== key) : [...selected, key];
+    choose(next, discountPaise, true);
   }
 
   function addItem() {
@@ -129,7 +155,7 @@ export function PaymentForm({
     const existing = items.find((i) => norm(i.name) === norm(name));
     const key = existing ? keyForItem(existing.id) : keyForNew(name);
     if (!existing && !newItems.some((n) => norm(n) === norm(name))) setNewItems([...newItems, name]);
-    if (!selected.includes(key)) choose([...selected, key]);
+    if (!selected.includes(key)) choose([...selected, key], discountPaise, true);
     setItemDraft("");
   }
 
@@ -148,14 +174,23 @@ export function PaymentForm({
       selected,
       splitText,
       qtyByKey,
+      unlinkedKeys,
     });
     if (!built.ok) return setError(built.error);
     savingRef.current = true;
     setSaving(true);
     try {
+      const submissionTime = editing ? undefined : (submissionTimestampRef.current ??= Date.now());
       mutate((db) => {
-        if (editing) updatePayment(db, editing.id, built.input);
-        else savePayment(db, built.input);
+        if (editing) {
+          updatePayment(db, editing.id, built.input);
+        } else {
+          savePayment(db, {
+            ...built.input,
+            occurredAt: daysAgo(submissionTime!, dayOffset),
+            idempotencyKey: submissionKey,
+          });
+        }
         dispatchPendingAlerts(db);
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -173,8 +208,8 @@ export function PaymentForm({
     <View className="flex-1">
       <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pb-6">
         <View className="flex-row items-center justify-between gap-2">
-          <Text variant="title">{editing ? "Edit payment" : "Quick add"}</Text>
-          {!editing && onPasteReceipt && (
+          <Text variant="title">{editing ? "Edit payment" : duplicate ? "Duplicate payment" : "Quick add"}</Text>
+          {!seed && onPasteReceipt && (
             <Button variant="tertiary" size="md" onPress={onPasteReceipt}>
               Paste receipt
             </Button>

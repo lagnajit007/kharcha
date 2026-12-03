@@ -3,8 +3,16 @@ import { Pressable, ScrollView, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { FlashList } from "@shopify/flash-list";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
-import { useQuery } from "@/db/provider";
-import { countPayments, listCategories, listItems, listPayments, listShops, type PaymentRow as Row } from "@/db/repo";
+import { useDb, useQuery } from "@/db/provider";
+import {
+  countPayments,
+  deletePayment,
+  listCategories,
+  listItems,
+  listPayments,
+  listShops,
+  type PaymentRow as Row,
+} from "@/db/repo";
 import { formatINR } from "@/lib/money";
 import { DATE_PRESETS, groupByDay } from "@/lib/days";
 import { UPI_APPS } from "@/lib/starter";
@@ -18,9 +26,36 @@ import {
 } from "@/components/payments/filter-sheet";
 import { useNow } from "@/hooks/use-now";
 import { TransactionRow } from "@/components/kharcha/transaction-row";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Button, Chip, Empty, SearchField, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
-import { Calendar, ChevronDown, ReceiptText, Search, SlidersHorizontal } from "@/components/ui/icons";
+import {
+  Calendar,
+  ChevronDown,
+  Copy,
+  EllipsisVertical,
+  Pencil,
+  ReceiptText,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+} from "@/components/ui/icons";
 
 type ListEntry =
   { type: "day"; key: string; label: string; total: number } | { type: "payment"; key: string; payment: Row };
@@ -36,7 +71,9 @@ const STATUS_TABS = [
  * one Filters entry point opening the FilterSheet.
  */
 export default function Payments() {
-  const { openAdd, openDetail } = usePaymentsUi();
+  const { mutate } = useDb();
+  const { openAdd, openDetail, openEdit, openDuplicate, notify } = usePaymentsUi();
+  const [deleteTarget, setDeleteTarget] = useState<Row | null>(null);
   const params = useLocalSearchParams<{
     categoryId?: string;
     shopId?: string;
@@ -280,6 +317,7 @@ export default function Payments() {
           data={entries}
           keyExtractor={(e) => e.key}
           getItemType={(e) => e.type}
+          keyboardShouldPersistTaps="handled"
           contentContainerClassName="pb-28"
           onEndReachedThreshold={0.4}
           onEndReached={() => {
@@ -303,6 +341,43 @@ export default function Payments() {
                   payment={e.payment}
                   onPress={openDetail}
                   showDivider={entries[index + 1]?.type === "payment"}
+                  actions={
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`More actions for ${e.payment.shopName ?? "payment"}`}
+                          className="h-[48px] w-[48px] items-center justify-center rounded-full active:bg-surface-muted"
+                        >
+                          <EllipsisVertical size={18} className="text-text-muted" />
+                        </Pressable>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          icon={<Pencil size={16} className="text-text-muted" />}
+                          onPress={() => openEdit(e.payment)}
+                        >
+                          Edit
+                        </DropdownMenuItem>
+                        {e.payment.direction === "debit" && (
+                          <DropdownMenuItem
+                            icon={<Copy size={16} className="text-text-muted" />}
+                            onPress={() => openDuplicate(e.payment)}
+                          >
+                            Duplicate
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          icon={<Trash2 size={16} className="text-sindoor" />}
+                          onPress={() => setDeleteTarget(e.payment)}
+                        >
+                          Delete
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  }
                 />
               </View>
             )
@@ -331,6 +406,34 @@ export default function Payments() {
       )}
 
       <FilterSheet sheetRef={filterSheetRef} applied={staged} query={deferredQuery} onApply={setStaged} />
+
+      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this payment?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteTarget
+                ? `${formatINR(deleteTarget.amountPaise)} at ${deleteTarget.shopName ?? "this payee"} will be removed with its items.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onPress={() => {
+                if (!deleteTarget) return;
+                const target = deleteTarget;
+                setDeleteTarget(null);
+                mutate((db) => deletePayment(db, target.id));
+                notify(`Deleted ${formatINR(target.amountPaise)} at ${target.shopName ?? "payee"}`);
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Screen>
   );
 }
