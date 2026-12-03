@@ -18,7 +18,6 @@ import { DatabaseProvider } from "@/db/provider";
 import { LockProvider } from "@/lock/lock";
 import { PaymentsUiProvider } from "@/components/payments/payments-ui";
 import { CaptureProvider } from "@/capture/capture-provider";
-import { MerchantLogoProvider } from "@/merchants/discovery/provider";
 import { Text } from "@/components/ui/primitives";
 import { ShieldCheck } from "@/components/ui/icons";
 
@@ -72,14 +71,12 @@ export default function RootLayout() {
         <HideSplash />
         <LockProvider>
           <CaptureProvider>
-            <MerchantLogoProvider>
-              <BottomSheetModalProvider>
-                <PaymentsUiProvider>
-                  <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }} />
-                  <PortalHost />
-                </PaymentsUiProvider>
-              </BottomSheetModalProvider>
-            </MerchantLogoProvider>
+            <BottomSheetModalProvider>
+              <PaymentsUiProvider>
+                <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }} />
+                <PortalHost />
+              </PaymentsUiProvider>
+            </BottomSheetModalProvider>
           </CaptureProvider>
         </LockProvider>
       </DatabaseProvider>

@@ -2,7 +2,7 @@ import { Alert, Pressable, ScrollView, Switch, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
 import { deleteEverything, exportPaymentsCsv } from "@/db/backup";
-import { getSetting, setSetting } from "@/db/repo";
+import { getSetting } from "@/db/repo";
 import { istDayKey } from "@/lib/days";
 import { filesAvailable, saveDocumentFile } from "@/lib/files";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
@@ -10,7 +10,6 @@ import { TIMEOUT_CHOICES, useLock } from "@/lock/lock";
 import { AI_RECEIPT_ENABLED_KEY, deleteGeminiApiKey } from "@/lib/ai-receipt";
 import { clearNotificationQueue } from "@/capture/notifications";
 import { useCapture } from "@/capture/capture-provider";
-import { LOGO_DISCOVERY_SETTING } from "@/merchants/discovery/queue";
 import { Chip, Divider, ListGroup, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { ChevronRight } from "@/components/ui/icons";
@@ -61,7 +60,6 @@ export default function Settings() {
   const { notify } = usePaymentsUi();
   const lock = useLock();
   const capture = useCapture();
-  const logosEnabled = useQuery((db) => getSetting(db, LOGO_DISCOVERY_SETTING, "0") === "1");
   const aiEnabled = useQuery((db) => getSetting(db, AI_RECEIPT_ENABLED_KEY, "0") === "1");
 
   async function handleExportCsv() {
@@ -185,18 +183,6 @@ export default function Settings() {
             label="Shop names"
             hint="Rename shops or merge duplicates from bank SMS"
             onPress={() => router.push("/shops")}
-          />
-          <Divider className="mx-4" />
-          <Row
-            label="Merchant logos"
-            hint="Fetch verified brand icons when online; payment details never leave this phone"
-            right={
-              <Switch
-                accessibilityLabel="Merchant logos"
-                value={logosEnabled}
-                onValueChange={(on) => mutate((db) => setSetting(db, LOGO_DISCOVERY_SETTING, on ? "1" : "0"))}
-              />
-            }
           />
           <Divider className="mx-4" />
           <Row

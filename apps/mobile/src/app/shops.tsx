@@ -3,11 +3,9 @@ import { FlatList, Pressable, ScrollView, TextInput, View } from "react-native";
 import { useDb, useQuery } from "@/db/provider";
 import {
   InputError,
-  clearShopLogo,
   listShopDetails,
   mergeShops,
   renameShop,
-  setShopDomainAndRetry,
   type ShopRow,
 } from "@/db/repo";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
@@ -38,7 +36,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button, Chip, Empty, Input, SearchField, Text, cn, inputClass } from "@/components/ui/primitives";
-import { useThemeColors } from "@/components/ui/theme";
 import { Screen } from "@/components/ui/screen";
 import { EllipsisVertical, GitMerge, Pencil, Wallet } from "@/components/ui/icons";
 
@@ -51,11 +48,9 @@ const fieldClass = cn(inputClass, "flex-1");
 export default function Shops() {
   const { mutate } = useDb();
   const { notify } = usePaymentsUi();
-  const colors = useThemeColors();
   const shops = useQuery(listShopDetails);
   const [openId, setOpenId] = useState<number | null>(null);
   const [name, setName] = useState("");
-  const [domainDraft, setDomainDraft] = useState("");
   const [error, setError] = useState<string>();
   const [renameTarget, setRenameTarget] = useState<ShopRow | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
@@ -89,7 +84,6 @@ export default function Shops() {
   const select = (s: ShopRow) => {
     setOpenId(openId === s.id ? null : s.id);
     setName(s.displayName);
-    setDomainDraft(s.verifiedDomain ?? "");
     setError(undefined);
   };
 
@@ -178,11 +172,11 @@ export default function Shops() {
                       {s.payments} {s.payments === 1 ? "payment" : "payments"}
                     </Text>
                   </View>
-                  <Text variant="caption" numberOfLines={openId === s.id ? undefined : 1}>
-                    {s.logoUri || s.bundledKey
-                      ? [s.verifiedDomain, "Logo found", ...s.aliases, ...s.upiIds].filter(Boolean).join(" · ")
-                      : ["Local merchant · No logo", ...s.aliases, ...s.upiIds].filter(Boolean).join(" · ")}
-                  </Text>
+                  {(s.aliases.length > 0 || s.upiIds.length > 0) && (
+                    <Text variant="caption" numberOfLines={openId === s.id ? undefined : 1}>
+                      {[...s.aliases, ...s.upiIds].filter(Boolean).join(" · ")}
+                    </Text>
+                  )}
                 </View>
               </Pressable>
               <DropdownMenu>
@@ -234,43 +228,6 @@ export default function Shops() {
                     Save
                   </Button>
                 </View>
-                <View className="flex-row gap-2">
-                  <TextInput
-                    accessibilityLabel="Website domain"
-                    placeholder="Website domain (e.g. swiggy.com)"
-                    placeholderTextColor={colors.textFaint}
-                    value={domainDraft}
-                    onChangeText={setDomainDraft}
-                    autoCapitalize="none"
-                    className={fieldClass}
-                    maxLength={120}
-                  />
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    disabled={!domainDraft.trim()}
-                    onPress={() => {
-                      setError(undefined);
-                      try {
-                        mutate((db) => setShopDomainAndRetry(db, s.id, domainDraft));
-                      } catch (e) {
-                        setError(e instanceof InputError ? e.message : "Couldn't save domain.");
-                      }
-                    }}
-                  >
-                    Verify
-                  </Button>
-                </View>
-                {(s.logoUri || s.bundledKey) && (
-                  <Button
-                    variant="tertiary"
-                    size="md"
-                    className="self-start"
-                    onPress={() => mutate((db) => clearShopLogo(db, s.id))}
-                  >
-                    Remove logo
-                  </Button>
-                )}
                 {error && <Text className="text-sindoor">{error}</Text>}
                 {shops.length > 1 && (
                   <>

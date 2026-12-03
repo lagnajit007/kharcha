@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, ScrollView, Switch, View } from "react-native";
+import { Alert, Pressable, ScrollView, Switch, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
 import { countUnrecognised, getSetting, purgeMessageText } from "@/db/repo";
@@ -27,7 +27,7 @@ import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { useNow } from "@/hooks/use-now";
 import { Button, Card, Chip, Divider, Section, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
-import { ShieldCheck, Smartphone } from "@/components/ui/icons";
+import { ChevronDown, ChevronRight, ShieldCheck, Smartphone } from "@/components/ui/icons";
 
 function StatusPill({ label, tone }: { label: string; tone: "good" | "warn" | "bad" | "muted" }) {
   const pillClass =
@@ -73,6 +73,7 @@ export default function Capture() {
   const unrecognised = useQuery(countUnrecognised);
   const [denied, setDenied] = useState(false);
   const [range, setRange] = useState<number>(days);
+  const [showTroubleshooting, setShowTroubleshooting] = useState(false);
   const restricted = capture.enabled && batteryRestricted();
 
   async function turnOn() {
@@ -133,7 +134,7 @@ export default function Capture() {
       : notifHealth && !notifHealth.listenerConnected
         ? { label: "Reconnecting", tone: "warn" }
         : notifHealth && notifHealth.sdkInt >= 35 && notifHealth.sensitiveNotificationsState !== "allowed"
-          ? { label: "Android 15/16 limited", tone: "warn" }
+          ? { label: "Limited by Android", tone: "warn" }
           : { label: "Active", tone: "good" };
 
   return (
@@ -300,53 +301,80 @@ export default function Capture() {
             )}
             {capture.notificationsEnabled && capture.notificationAccess && (
               <View className="gap-2.5">
-                <Text variant="caption">
-                  Notification access: Enabled · Listener:{" "}
-                  {notifHealth?.listenerConnected ? "Connected" : "Waiting to bind"} · Restricted settings:{" "}
-                  {notifHealth?.restrictedSettingsState ?? "unknown"}
-                </Text>
-
-                {notifHealth && !notifHealth.listenerConnected && (
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    onPress={() => {
-                      requestNotificationRebind();
-                      capture.refreshHealth();
-                    }}
-                  >
-                    Reconnect alert listener
-                  </Button>
+                {notifHealth && notifHealth.sdkInt >= 35 && notifHealth.sensitiveNotificationsState !== "allowed" && (
+                  <Text variant="caption">
+                    Android may hide some UPI notification details on this phone. Keep Bank SMS reading on so payments
+                    still appear automatically.
+                  </Text>
                 )}
 
-                {notifHealth &&
-                  notifHealth.sdkInt >= 35 &&
-                  notifHealth.sensitiveNotificationsState !== "allowed" && (
-                    <Card className="gap-2 bg-haldi-soft">
-                      <Text variant="body-strong">Android 15/16 sensitive-notification limit</Text>
-                      <Text variant="caption">
-                        Android restricts sensitive notification content ({notifHealth.sensitiveNotificationsState}) for
-                        sideloaded builds even when Notification Access or Restricted Settings is enabled. Some UPI
-                        payment alerts may arrive with their details hidden by Android.
-                      </Text>
-                      <Text variant="caption">
-                        Keep Bank SMS reading on, or share a screenshot / enter by hand if a payment alert isn&apos;t
-                        delivered cleanly.
-                      </Text>
-                      <Button variant="secondary" size="md" onPress={openAppInfoSettings}>
-                        Open Android App Info
-                      </Button>
-                    </Card>
-                  )}
-
-                {notifHealth && (
-                  <Text variant="caption">
-                    {notifHealth.lastPostedAt > 0
-                      ? `Last UPI alert seen: ${dayLabel(istDayKey(notifHealth.lastPostedAt), now)}, ${formatTime(notifHealth.lastPostedAt)}`
-                      : "No UPI app alert received yet while active."}
-                    {notifHealth.redactedCount > 0 ? ` · ${notifHealth.redactedCount} hidden by Android` : ""}
-                    {notifHealth.observedFields ? ` · Fields: ${notifHealth.observedFields}` : ""}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showTroubleshooting }}
+                  onPress={() => setShowTroubleshooting((v) => !v)}
+                  className="min-h-11 flex-row items-center justify-between rounded-tile bg-surface-muted px-3 py-2 active:opacity-80"
+                >
+                  <Text variant="label" className="text-text-muted">
+                    Troubleshooting
                   </Text>
+                  {showTroubleshooting ? (
+                    <ChevronDown size={16} className="text-text-muted" />
+                  ) : (
+                    <ChevronRight size={16} className="text-text-muted" />
+                  )}
+                </Pressable>
+
+                {showTroubleshooting && (
+                  <View className="gap-2.5 pt-1">
+                    <Text variant="caption">
+                      Notification access: Enabled · Listener:{" "}
+                      {notifHealth?.listenerConnected ? "Connected" : "Waiting to bind"} · Restricted settings:{" "}
+                      {notifHealth?.restrictedSettingsState ?? "unknown"}
+                    </Text>
+
+                    {notifHealth && !notifHealth.listenerConnected && (
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        onPress={() => {
+                          requestNotificationRebind();
+                          capture.refreshHealth();
+                        }}
+                      >
+                        Reconnect alert listener
+                      </Button>
+                    )}
+
+                    {notifHealth &&
+                      notifHealth.sdkInt >= 35 &&
+                      notifHealth.sensitiveNotificationsState !== "allowed" && (
+                        <Card className="gap-2 bg-haldi-soft">
+                          <Text variant="body-strong">Android 15/16 sensitive-notification limit</Text>
+                          <Text variant="caption">
+                            Android restricts sensitive notification content ({notifHealth.sensitiveNotificationsState})
+                            for sideloaded builds even when Notification Access or Restricted Settings is enabled. Some
+                            UPI payment alerts may arrive with their details hidden by Android.
+                          </Text>
+                          <Text variant="caption">
+                            Keep Bank SMS reading on, or share a screenshot / enter by hand if a payment alert isn&apos;t
+                            delivered cleanly.
+                          </Text>
+                          <Button variant="secondary" size="md" onPress={openAppInfoSettings}>
+                            Open Android App Info
+                          </Button>
+                        </Card>
+                      )}
+
+                    {notifHealth && (
+                      <Text variant="caption">
+                        {notifHealth.lastPostedAt > 0
+                          ? `Last UPI alert seen: ${dayLabel(istDayKey(notifHealth.lastPostedAt), now)}, ${formatTime(notifHealth.lastPostedAt)}`
+                          : "No UPI app alert received yet while active."}
+                        {notifHealth.redactedCount > 0 ? ` · ${notifHealth.redactedCount} hidden by Android` : ""}
+                        {notifHealth.observedFields ? ` · Fields: ${notifHealth.observedFields}` : ""}
+                      </Text>
+                    )}
+                  </View>
                 )}
               </View>
             )}

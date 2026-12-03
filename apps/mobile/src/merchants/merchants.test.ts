@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@/db/test-db";
-import { listPayments, renameShop, seedStarter, setShopDomainAndRetry, clearShopLogo } from "@/db/repo";
+import { renameShop, seedStarter } from "@/db/repo";
 import { merchantLogo, shop } from "@/db/schema";
 import { extractMerchantFields } from "./extract";
 import { LruCache } from "./lru";
@@ -11,8 +11,6 @@ import {
   reconcileMerchants,
   resolveMerchantIdentity,
 } from "./resolver";
-import { LogoDiscoveryQueue } from "./discovery/queue";
-import { isSafeDiscoveryQuery, validateImagePayload } from "./discovery/validate";
 
 const T0 = Date.parse("2026-11-20T12:00:00+05:30");
 
@@ -128,111 +126,8 @@ describe("merchant identity resolver & performance (§3, §5, §6, §10)", () =>
     expect(lru.get(1)).toBe("a");
     expect(lru.get(3)).toBe("c");
   });
-});
 
-describe("logo discovery validation, privacy, deduplication, and caching (§4, §6, §9)", () => {
-  it("validates PNG/JPEG/WebP/SVG magic bytes and rejects HTML, oversized, and unsafe SVG payloads", () => {
-    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
-    expect(validateImagePayload("image/png", png)).toEqual({ ok: true, mimeType: "image/png" });
-
-    const html = new TextEncoder().encode("<!DOCTYPE html><html><body>Not found</body></html>");
-    expect(validateImagePayload("text/html", html)).toEqual({ ok: false, reason: "html_response" });
-
-    const unsafeSvg = new TextEncoder().encode('<svg onload="alert(1)"><script>x</script></svg>');
-    expect(validateImagePayload("image/svg+xml", unsafeSvg)).toEqual({ ok: false, reason: "unsafe_svg" });
-
-    const safeSvg = new TextEncoder().encode('<svg viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>');
-    expect(validateImagePayload("image/svg+xml", safeSvg)).toEqual({ ok: true, mimeType: "image/svg+xml" });
-
-    const huge = new Uint8Array(300_000);
-    huge.set(png);
-    expect(validateImagePayload("image/png", huge)).toEqual({ ok: false, reason: "too_large" });
-  });
-
-  it("refuses discovery queries for individuals or sensitive identifiers", () => {
-    expect(
-      isSafeDiscoveryQuery({
-        shopId: 1,
-        displayName: "Ravi Kumar",
-        canonicalKey: "ravi kumar",
-        merchantKind: "individual",
-        verifiedDomain: null,
-      }),
-    ).toBe(false);
-    expect(
-      isSafeDiscoveryQuery({
-        shopId: 2,
-        displayName: "9876543210@ybl",
-        canonicalKey: "9876543210",
-        merchantKind: "business",
-        verifiedDomain: null,
-      }),
-    ).toBe(false);
-  });
-
-  it("deduplicates concurrent requests, caches valid logos, and applies negative caching / backoff", async () => {
-    const { db } = await createTestDb();
-    seedStarter(db);
-    const biz = resolveMerchantIdentity(db, { payee: "BlueTokai Coffee" }, T0)!;
-    setShopDomainAndRetry(db, biz.shopId, "bluetokaicoffee.com", T0);
-
-    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
-    let fetches = 0;
-    const queue = new LogoDiscoveryQueue({
-      now: () => T0,
-      fetcher: async (url) => {
-        fetches++;
-        // Verify zero sensitive tokens in URL
-        expect(url).not.toMatch(/amount|refno|upi/i);
-        return { ok: true, status: 200, contentType: "image/png", bytes: png };
-      },
-      cacheWriter: async (_url, key) => `file:///cache/${key}.png`,
-    });
-
-    const target = {
-      shopId: biz.shopId,
-      displayName: "Bluetokai Coffee",
-      canonicalKey: "bluetokai coffee",
-      merchantKind: "business" as const,
-      verifiedDomain: "bluetokaicoffee.com",
-    };
-
-    // Concurrent calls share one in-flight request
-    const [r1, r2] = await Promise.all([queue.resolveOne(db, target), queue.resolveOne(db, target)]);
-    expect(r1).toBe(true);
-    expect(r2).toBe(true);
-    expect(fetches).toBe(1);
-
-    const row = db.select().from(merchantLogo).where(eq(merchantLogo.shopId, biz.shopId)).get()!;
-    expect(row).toMatchObject({
-      status: "resolved",
-      localPath: `file:///cache/merchant:${biz.shopId}:simple_icons.png`,
-    });
-
-    // Clearing logo respects user_cleared
-    clearShopLogo(db, biz.shopId, T0);
-    expect(db.select().from(merchantLogo).where(eq(merchantLogo.shopId, biz.shopId)).get()!.status).toBe(
-      "user_cleared",
-    );
-
-    // 404 negative caching
-    const other = resolveMerchantIdentity(db, { payee: "Acme Corp Pvt Ltd" }, T0)!;
-    setShopDomainAndRetry(db, other.shopId, "acme-nonexistent.example", T0);
-    const missQueue = new LogoDiscoveryQueue({
-      now: () => T0,
-      fetcher: async () => ({ ok: false, status: 404, contentType: "text/plain", bytes: new Uint8Array() }),
-    });
-    const processed = await missQueue.processPendingBatch(db);
-    expect(processed).toBe(0);
-    const missLogo = db.select().from(merchantLogo).where(eq(merchantLogo.shopId, other.shopId)).get()!;
-    expect(missLogo.status).toBe("unavailable");
-    expect(missLogo.negativeUntil).toBeGreaterThan(T0);
-
-    // Offline fallback still returns payment list cleanly
-    expect(listPayments(db)).toEqual([]);
-  });
-
-  it("handles Snapmint/Flipkart/Zepto/Nidhi/Sharma formats, fingerprint cache, SHA-256 hash, and reconcile upgrade", async () => {
+  it("handles Snapmint/Flipkart/Zepto/Nidhi/Sharma formats, fingerprint cache, and reconcile upgrade", async () => {
     const { db } = await createTestDb();
     seedStarter(db);
 
@@ -270,25 +165,6 @@ describe("logo discovery validation, privacy, deduplication, and caching (§4, �
     const r1 = resolveMerchantIdentity(db, { narration: "UPI/P2A/111111111111/SNAPMINT" }, T0)!;
     const r2 = resolveMerchantIdentity(db, { narration: "UPI/P2A/999999999999/SNAPMINT" }, T0 + 1000)!;
     expect(r2.shopId).toBe(r1.shopId);
-
-    // Logo discovery stores contentHash in SQLCipher
-    const biz = resolveMerchantIdentity(db, { payee: "BlueTokai Coffee" }, T0)!;
-    setShopDomainAndRetry(db, biz.shopId, "bluetokaicoffee.com", T0);
-    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
-    const queue = new LogoDiscoveryQueue({
-      now: () => T0,
-      fetcher: async () => ({ ok: true, status: 200, contentType: "image/png", bytes: png }),
-      cacheWriter: async (_url, key) => `file:///cache/${key}.png`,
-    });
-    await queue.resolveOne(db, {
-      shopId: biz.shopId,
-      displayName: "Bluetokai Coffee",
-      canonicalKey: "bluetokai coffee",
-      merchantKind: "business",
-      verifiedDomain: "bluetokaicoffee.com",
-    });
-    const logoRow = db.select().from(merchantLogo).where(eq(merchantLogo.shopId, biz.shopId)).get()!;
-    expect(logoRow.contentHash).toMatch(/^[a-f0-9]{64}$/);
 
     // Existing unconfirmed mixed-case record upgrades via reconcileMerchants
     const legacyShopId = db
