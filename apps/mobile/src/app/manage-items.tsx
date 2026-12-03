@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Alert, Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { useDb, useQuery } from "@/db/provider";
 import {
@@ -8,7 +8,9 @@ import {
   archiveItem,
   deleteUnusedItem,
   itemUsage,
+  listAutoRules,
   listCategories,
+  listGoalsWithProgress,
   listItems,
   mergeItems,
   renameItem,
@@ -16,6 +18,33 @@ import {
   type ItemRow,
 } from "@/db/repo";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { EllipsisVertical, GitMerge, Pencil, Trash2 } from "@/components/ui/icons";
 import { Button, Chip, Input, SearchField, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 
@@ -25,6 +54,8 @@ export default function ManageItems() {
   const { notify } = usePaymentsUi();
   const items = useQuery((db) => listItems(db));
   const usage = useQuery(itemUsage);
+  const goals = useQuery((db) => listGoalsWithProgress(db));
+  const autoRules = useQuery(listAutoRules);
   const categories = useQuery(listCategories);
   const [selected, setSelected] = useState<ItemRow | null>(null);
   const [query, setQuery] = useState("");
@@ -33,6 +64,20 @@ export default function ManageItems() {
   const [rename, setRename] = useState("");
   const [mergeInto, setMergeInto] = useState<number | null>(null);
   const [error, setError] = useState<string>();
+  const [renameTarget, setRenameTarget] = useState<ItemRow | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [renameError, setRenameError] = useState<string>();
+  const [mergePickerFrom, setMergePickerFrom] = useState<ItemRow | null>(null);
+  const [mergePickerQuery, setMergePickerQuery] = useState("");
+  const [mergeConfirm, setMergeConfirm] = useState<{ from: ItemRow; into: ItemRow } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ItemRow | null>(null);
+
+  const blockReasonFor = (itemId: number): string | undefined => {
+    if ((usage.get(itemId)?.uses ?? 0) > 0) return "Used by payments";
+    if (goals.some((g) => g.itemId === itemId)) return "Used by a monthly limit";
+    if (autoRules.some((r) => r.itemId === itemId)) return "Used by an auto-tag rule";
+    return undefined;
+  };
 
   const run = (fn: () => void) => {
     setError(undefined);
@@ -55,7 +100,30 @@ export default function ManageItems() {
     return list.slice(0, 30);
   }, [items, selected, mergeQuery]);
 
+  const pickerTargets = useMemo(() => {
+    if (!mergePickerFrom) return [];
+    const base = items.filter((i) => i.id !== mergePickerFrom.id && !i.archived);
+    const q = mergePickerQuery.trim().toLowerCase();
+    const list = q ? base.filter((i) => i.name.toLowerCase().includes(q)) : base;
+    return list.slice(0, 30);
+  }, [items, mergePickerFrom, mergePickerQuery]);
+
+  const submitDialogRename = () => {
+    if (!renameTarget) return;
+    setRenameError(undefined);
+    try {
+      const nextName = renameDraft.trim().replace(/\s+/g, " ");
+      mutate((db) => renameItem(db, renameTarget.id, nextName));
+      if (selected?.id === renameTarget.id) setSelected((s) => (s ? { ...s, name: nextName } : s));
+      setRenameTarget(null);
+      notify(`Renamed to "${nextName}"`);
+    } catch (e) {
+      setRenameError(e instanceof InputError ? e.message : "Something went wrong. Please try again.");
+    }
+  };
+
   const selectedUses = selected ? (usage.get(selected.id)?.uses ?? 0) : 0;
+  const selectedBlockReason = selected ? blockReasonFor(selected.id) : undefined;
 
   return (
     <Screen title="Manage items" showSettings={false}>
@@ -153,24 +221,7 @@ export default function ManageItems() {
               onPress={() => {
                 const into = items.find((o) => o.id === mergeInto);
                 if (!into) return;
-                Alert.alert(
-                  `Merge into ${into.name}?`,
-                  `Every payment with ${selected.name} will show ${into.name} instead. Goals and auto-tag rules will move too. This can't be undone.`,
-                  [
-                    { text: "Cancel", style: "cancel" },
-                    {
-                      text: "Merge",
-                      onPress: () =>
-                        run(() => {
-                          mutate((db) => mergeItems(db, selected.id, into.id));
-                          setSelected(null);
-                          setMergeInto(null);
-                          setMergeQuery("");
-                          notify(`Merged into "${into.name}"`);
-                        }),
-                    },
-                  ],
-                );
+                setMergeConfirm({ from: selected, into });
               }}
             >
               Merge
@@ -190,26 +241,8 @@ export default function ManageItems() {
           >
             {selected.archived ? "Bring back" : "Archive (keeps its history)"}
           </Button>
-          {selectedUses === 0 && (
-            <Button
-              variant="destructive"
-              onPress={() =>
-                Alert.alert("Delete unused item?", `Remove "${selected.name}" permanently?`, [
-                  { text: "Keep", style: "cancel" },
-                  {
-                    text: "Delete",
-                    style: "destructive",
-                    onPress: () =>
-                      run(() => {
-                        const deletedName = selected.name;
-                        mutate((db) => deleteUnusedItem(db, selected.id));
-                        setSelected(null);
-                        notify(`Deleted "${deletedName}"`);
-                      }),
-                  },
-                ])
-              }
-            >
+          {!selectedBlockReason && (
+            <Button variant="destructive" onPress={() => setDeleteTarget(selected)}>
               Delete unused item
             </Button>
           )}
@@ -225,32 +258,246 @@ export default function ManageItems() {
           <FlashList
             data={filteredItems}
             keyExtractor={(i) => String(i.id)}
+            keyboardShouldPersistTaps="handled"
             contentContainerClassName="px-5 pb-12"
             renderItem={({ item: i }) => {
               const uses = usage.get(i.id)?.uses ?? 0;
+              const deleteReason = blockReasonFor(i.id);
+              const canMerge = items.some((other) => other.id !== i.id && !other.archived);
               return (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setSelected(i);
-                    setRename(i.name);
-                    setMergeInto(null);
-                    setMergeQuery("");
-                    setError(undefined);
-                  }}
-                  className="min-h-12 flex-row items-center justify-between border-b border-border py-2 active:opacity-70"
-                >
-                  <Text className={cn(i.archived && "text-text-muted line-through")}>{i.name}</Text>
-                  <Text variant="caption">
-                    {i.categoryName ?? "No category"}
-                    {uses > 0 ? ` · ${uses}×` : ""}
-                  </Text>
-                </Pressable>
+                <View className="flex-row items-center gap-1 border-b border-border">
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setSelected(i);
+                      setRename(i.name);
+                      setMergeInto(null);
+                      setMergeQuery("");
+                      setError(undefined);
+                    }}
+                    className="min-h-[48px] flex-1 flex-row items-center justify-between gap-2 py-2 active:opacity-70"
+                  >
+                    <Text className={cn("flex-1", i.archived && "text-text-muted line-through")} numberOfLines={1}>
+                      {i.name}
+                    </Text>
+                    <Text variant="caption" numberOfLines={1}>
+                      {i.categoryName ?? "No category"}
+                      {uses > 0 ? ` · ${uses}×` : ""}
+                    </Text>
+                  </Pressable>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`More actions for ${i.name}`}
+                        className="h-[48px] w-[48px] items-center justify-center rounded-full active:bg-surface-muted"
+                      >
+                        <EllipsisVertical size={18} className="text-text-muted" />
+                      </Pressable>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        icon={<Pencil size={16} className="text-text-muted" />}
+                        onPress={() => {
+                          setRenameTarget(i);
+                          setRenameDraft(i.name);
+                          setRenameError(undefined);
+                        }}
+                      >
+                        Rename
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={!canMerge}
+                        icon={<GitMerge size={16} className="text-text-muted" />}
+                        onPress={() => {
+                          setMergePickerFrom(i);
+                          setMergePickerQuery("");
+                        }}
+                      >
+                        {canMerge ? "Merge into another…" : "Merge (no other items)"}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant="destructive"
+                        disabled={Boolean(deleteReason)}
+                        accessibilityLabel={deleteReason ? `Delete disabled: ${deleteReason}` : `Delete ${i.name}`}
+                        icon={<Trash2 size={16} className="text-sindoor" />}
+                        onPress={() => setDeleteTarget(i)}
+                      >
+                        {deleteReason ? "Delete · In use" : "Delete"}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </View>
               );
             }}
           />
         </View>
       )}
+
+      <Dialog
+        open={renameTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRenameTarget(null);
+            setRenameError(undefined);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rename item</DialogTitle>
+            <DialogDescription>
+              {renameTarget ? `Update "${renameTarget.name}" across all existing payments and rules.` : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            label="Item name"
+            value={renameDraft}
+            onChangeText={(t) => {
+              setRenameDraft(t);
+              setRenameError(undefined);
+            }}
+            maxLength={60}
+            autoFocus
+            returnKeyType="done"
+            onSubmitEditing={submitDialogRename}
+            error={renameError}
+          />
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="tertiary">Cancel</Button>
+            </DialogClose>
+            <Button
+              onPress={submitDialogRename}
+              disabled={!renameDraft.trim() || renameDraft.trim() === renameTarget?.name}
+            >
+              Save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={mergePickerFrom !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setMergePickerFrom(null);
+            setMergePickerQuery("");
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{mergePickerFrom ? `Merge "${mergePickerFrom.name}"` : "Merge item"}</DialogTitle>
+            <DialogDescription>
+              Choose the item to keep. All payment history, limits, and auto-tag rules will move there.
+            </DialogDescription>
+          </DialogHeader>
+          <SearchField
+            value={mergePickerQuery}
+            onChangeText={setMergePickerQuery}
+            placeholder="Search target item"
+          />
+          <ScrollView className="max-h-60" keyboardShouldPersistTaps="handled">
+            {pickerTargets.length ? (
+              pickerTargets.map((target) => (
+                <Pressable
+                  key={target.id}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    const from = mergePickerFrom;
+                    if (!from) return;
+                    setMergePickerFrom(null);
+                    setMergePickerQuery("");
+                    setMergeConfirm({ from, into: target });
+                  }}
+                  className="min-h-[48px] flex-row items-center justify-between gap-2 rounded-tile px-3 py-2 active:bg-surface-muted"
+                >
+                  <Text variant="body-strong" className="flex-1" numberOfLines={1}>
+                    {target.name}
+                  </Text>
+                  <Text variant="caption" numberOfLines={1}>
+                    {target.categoryName ?? "No category"}
+                  </Text>
+                </Pressable>
+              ))
+            ) : (
+              <Text variant="caption" className="py-3 text-center">
+                No matching items found.
+              </Text>
+            )}
+          </ScrollView>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="tertiary">Cancel</Button>
+            </DialogClose>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={mergeConfirm !== null} onOpenChange={(open) => !open && setMergeConfirm(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {mergeConfirm ? `Merge into "${mergeConfirm.into.name}"?` : "Merge item?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {mergeConfirm
+                ? `Every payment with "${mergeConfirm.from.name}" will show "${mergeConfirm.into.name}" instead. Goals and auto-tag rules will move too. This can't be undone.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onPress={() => {
+                if (!mergeConfirm) return;
+                const { from, into } = mergeConfirm;
+                setMergeConfirm(null);
+                run(() => {
+                  mutate((db) => mergeItems(db, from.id, into.id));
+                  if (selected?.id === from.id) setSelected(null);
+                  setMergeInto(null);
+                  setMergeQuery("");
+                  notify(`Merged into "${into.name}"`);
+                });
+              }}
+            >
+              Merge
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete unused item?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteTarget ? `Remove "${deleteTarget.name}" permanently?` : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onPress={() => {
+                if (!deleteTarget) return;
+                const target = deleteTarget;
+                setDeleteTarget(null);
+                run(() => {
+                  mutate((db) => deleteUnusedItem(db, target.id));
+                  if (selected?.id === target.id) setSelected(null);
+                  notify(`Deleted "${target.name}"`);
+                });
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Screen>
   );
 }

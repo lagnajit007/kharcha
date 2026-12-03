@@ -13,6 +13,7 @@ import {
 } from "@expo-google-fonts/inter";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
+import { PortalHost } from "@rn-primitives/portal";
 import { DatabaseProvider } from "@/db/provider";
 import { LockProvider } from "@/lock/lock";
 import { PaymentsUiProvider } from "@/components/payments/payments-ui";
@@ -75,6 +76,7 @@ export default function RootLayout() {
               <BottomSheetModalProvider>
                 <PaymentsUiProvider>
                   <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }} />
+                  <PortalHost />
                 </PaymentsUiProvider>
               </BottomSheetModalProvider>
             </MerchantLogoProvider>

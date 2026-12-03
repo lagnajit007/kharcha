@@ -15,24 +15,12 @@ import {
   type ViewProps,
 } from "react-native";
 import { cva, type VariantProps } from "class-variance-authority";
-import { clsx, type ClassValue } from "clsx";
-import { extendTailwindMerge } from "tailwind-merge";
 import * as Haptics from "expo-haptics";
+import { cn } from "@/lib/utils";
 import { useThemeColors } from "./theme";
 import { Search, X } from "./icons";
 
-// tailwind-merge must know DESIGN.md's size names, or it treats `text-heading` and `text-text` as two
-// colours and drops one of them.
-const twMerge = extendTailwindMerge({
-  extend: {
-    classGroups: {
-      "font-size": [{ text: ["hero", "title", "heading", "card-title", "body", "label", "caption"] }],
-      "font-family": [{ font: ["sans", "sans-semibold", "sans-bold", "sans-heavy"] }],
-    },
-  },
-});
-
-export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
+export { cn };
 
 // ---------------------------------------------------------------------------------------------
 // Text (§3): hero 44/800 · title 28/800 · heading 20/700 · card-title 17/600 · body 16/500 ·
@@ -92,6 +80,12 @@ const buttonText = cva("font-sans-semibold text-body", {
   defaultVariants: { variant: "primary" },
 });
 
+function isTextualChildren(children: ReactNode): boolean {
+  if (typeof children === "string" || typeof children === "number") return true;
+  if (!Array.isArray(children) || children.length === 0) return false;
+  return children.every((c) => typeof c === "string" || typeof c === "number");
+}
+
 export function Button({
   children,
   variant,
@@ -135,7 +129,7 @@ export function Button({
       {...props}
     >
       {loading ? <ActivityIndicator size="small" color={spinnerColor} /> : icon}
-      {typeof children === "string" ? (
+      {isTextualChildren(children) ? (
         <RNText className={cn(buttonText({ variant }), pressed && variant === "tertiary" && "underline")}>
           {children}
         </RNText>

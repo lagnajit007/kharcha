@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import type { PaymentRow } from "@/db/repo";
 import { formatTime } from "@/lib/days";
@@ -30,11 +31,13 @@ function detail(p: PaymentRow) {
 export function TransactionRow({
   payment: p,
   onPress,
+  actions,
   showDivider = false,
   className,
 }: {
   payment: PaymentRow;
   onPress: (p: PaymentRow) => void;
+  actions?: ReactNode;
   showDivider?: boolean;
   className?: string;
 }) {
@@ -43,25 +46,28 @@ export function TransactionRow({
   const where = p.upiApp ? appLabel(p.upiApp) : p.accountLabel;
   return (
     <View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${p.shopName ?? "Payment"}, ${credit ? "received " : ""}${p.amountPaise / 100} rupees${untagged ? ", not tagged yet" : ""}`}
-        accessibilityHint={untagged ? "Opens What was it" : "Opens payment details"}
-        onPress={() => onPress(p)}
-        className={cn("min-h-16 flex-row items-center gap-3 rounded-tile px-2 py-2 active:bg-surface-muted", className)}
-      >
-        <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} untagged={untagged} />
-        <View className="flex-1 gap-0.5">
-          <Text variant="body-strong" numberOfLines={1}>
-            {p.shopName ?? "Unknown payee"}
-          </Text>
-          <Text variant="caption" numberOfLines={1}>
-            {detail(p)} · {formatTime(p.occurredAt)}
-            {where ? ` · ${where}` : ""}
-          </Text>
-        </View>
-        <Money paise={p.amountPaise} credit={credit} />
-      </Pressable>
+      <View className={cn("flex-row items-center gap-1", className)}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${p.shopName ?? "Payment"}, ${credit ? "received " : ""}${p.amountPaise / 100} rupees${untagged ? ", not tagged yet" : ""}`}
+          accessibilityHint={untagged ? "Opens What was it" : "Opens payment details"}
+          onPress={() => onPress(p)}
+          className="min-h-16 flex-1 flex-row items-center gap-3 rounded-tile px-2 py-2 active:bg-surface-muted"
+        >
+          <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} untagged={untagged} />
+          <View className="flex-1 gap-0.5">
+            <Text variant="body-strong" numberOfLines={1}>
+              {p.shopName ?? "Unknown payee"}
+            </Text>
+            <Text variant="caption" numberOfLines={1}>
+              {detail(p)} · {formatTime(p.occurredAt)}
+              {where ? ` · ${where}` : ""}
+            </Text>
+          </View>
+          <Money paise={p.amountPaise} credit={credit} />
+        </Pressable>
+        {actions}
+      </View>
       {showDivider && <Divider className="mx-2" />}
     </View>
   );

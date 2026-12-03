@@ -96,7 +96,7 @@ export function OwedForm({
           })
         }
       >
-        Save · {formatINR(owedPaise)} owed
+        {`Save · ${formatINR(owedPaise)} owed`}
       </Button>
     </View>
   );
