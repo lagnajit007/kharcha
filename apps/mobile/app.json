@@ -42,6 +42,7 @@
       "expo-local-authentication",
       "./plugins/with-cmake-long-paths",
       "./plugins/with-share-intent",
+      "./plugins/with-room-proguard",
       "expo-background-task"
     ],
     "experiments": {
