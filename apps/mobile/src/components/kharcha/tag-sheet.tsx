@@ -14,6 +14,7 @@ import {
   markPaidForOther,
   shouldOfferAutoRule,
   skipPayment,
+  tagCreditChoice,
   tagPayment,
   tagSuggestions,
   unskipPayment,
@@ -30,6 +31,7 @@ import { Money } from "@/components/ui/money";
 import { Button, Chip, Text, cn, inputClass } from "@/components/ui/primitives";
 import { MerchantAvatar } from "./merchant-avatar";
 import { OwedForm } from "./owed-form";
+import { ReceiptEdge } from "./receipt-edge";
 
 const GROUP_SIZE = 6;
 
@@ -55,6 +57,7 @@ export function TagSheet({
   const p = useQuery((db) => getPayment(db, paymentId), [paymentId]);
   const suggestions = useQuery((db) => tagSuggestions(db, paymentId), [paymentId]);
   const [mode, setMode] = useState<"main" | "more" | "owed">("main");
+  const [splitError, setSplitError] = useState<string>();
 
   const insets = useSafeAreaInsets();
   if (!p) return null;
@@ -94,23 +97,66 @@ export function TagSheet({
     onTagged(`Skipped ${formatINR(p!.amountPaise)}`, () => mutate((db) => unskipPayment(db, paymentId)));
   }
 
+  function tagCredit(choice: "refund" | "friend_paid_back" | "ignore") {
+    const prevKind = p!.kind;
+    const prevStatus = p!.status;
+    mutate((db) => tagCreditChoice(db, paymentId, choice));
+    dismissTagPrompt(paymentId);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const label = choice === "refund" ? "refund" : choice === "friend_paid_back" ? "paid back" : "ignored";
+    onTagged(`Marked ${formatINR(p!.amountPaise)} as ${label}`, () =>
+      mutate((db) => {
+        if (choice === "ignore") unskipPayment(db, paymentId);
+        else tagCreditChoice(db, paymentId, prevKind === "refund" ? "refund" : "friend_paid_back");
+        if (prevStatus === "untagged") untagPayment(db, paymentId);
+      }),
+    );
+  }
+
   return (
     <BottomSheetScrollView
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 12 }}
       contentContainerClassName="gap-5 bg-surface px-5 pb-6 pt-2"
     >
-      <View className="flex-row items-center gap-3">
-        <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={40} />
-        <View className="flex-1 gap-0.5">
-          <Text variant="caption" numberOfLines={1}>
-            {p.shopName ?? "Payment"} · {dayLabel(istDayKey(p.occurredAt), now)}, {formatTime(p.occurredAt)}
-          </Text>
-          <Money paise={p.amountPaise} size="hero" />
+      <View className="overflow-hidden rounded-card bg-surface-muted/70">
+        <View className="flex-row items-center gap-3 p-4">
+          <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={40} />
+          <View className="flex-1 gap-0.5">
+            <Text variant="caption" numberOfLines={1}>
+              {p.shopName ?? "Payment"} · {dayLabel(istDayKey(p.occurredAt), now)}, {formatTime(p.occurredAt)}
+            </Text>
+            <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
+          </View>
         </View>
+        <ReceiptEdge className="fill-surface-muted" />
       </View>
 
-      {mode === "main" && (
+      {mode === "main" && p.direction === "credit" && (
+        <>
+          <Text variant="heading">What was this?</Text>
+          <View className="flex-row flex-wrap gap-2">
+            <Chip
+              label="Refund"
+              suggested
+              selected={p.kind === "refund"}
+              onPress={() => tagCredit("refund")}
+            />
+            <Chip
+              label="Friend paid back"
+              suggested
+              selected={p.kind === "reimbursable"}
+              onPress={() => tagCredit("friend_paid_back")}
+            />
+            <Chip label="Ignore" onPress={() => tagCredit("ignore")} />
+          </View>
+          <Button variant="secondary" size="md" onPress={onDetails}>
+            Edit details
+          </Button>
+        </>
+      )}
+
+      {mode === "main" && p.direction !== "credit" && (
         <>
           <Text variant="heading">What was this payment for?</Text>
           <View className="flex-row flex-wrap gap-2">
@@ -132,7 +178,7 @@ export function TagSheet({
           </Button>
           <View className="flex-row items-center justify-between gap-2">
             <Button variant="tertiary" size="md" onPress={() => setMode("owed")}>
-              Paid for someone else
+              Not my spend
             </Button>
             <Button variant="tertiary" size="md" onPress={skip}>
               Skip
@@ -152,13 +198,18 @@ export function TagSheet({
           amountPaise={p.amountPaise}
           onCancel={() => setMode("main")}
           onSave={(opts) => {
-            mutate((db) => markPaidForOther(db, paymentId, opts));
-            dismissTagPrompt(paymentId);
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-            onTagged(opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you");
+            try {
+              mutate((db) => markPaidForOther(db, paymentId, opts));
+              dismissTagPrompt(paymentId);
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+              onTagged(opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you");
+            } catch (error) {
+              setSplitError(error instanceof InputError ? error.message : "Couldn't split this payment. Try again.");
+            }
           }}
         />
       )}
+      {splitError && <Text className="px-5 pb-3 text-label text-sindoor">{splitError}</Text>}
     </BottomSheetScrollView>
   );
 }

@@ -19,6 +19,7 @@ import {
   sourceEvent,
 } from "./schema";
 import type { Db } from "./types";
+import { getBundledBrand } from "../merchants/bundled";
 import {
   getMerchantPresentations,
   invalidateMerchantCache,
@@ -701,8 +702,16 @@ function paymentFilterWhere(db: Db, f: PaymentFilters) {
     where.push(inArray(payment.id, ids));
   }
   if (f.upiApp) where.push(eq(payment.upiApp, f.upiApp));
-  if (f.untagged || f.status === "untagged") where.push(eq(payment.status, "untagged"));
-  else if (f.status === "tagged") where.push(sql`${payment.status} <> 'untagged'`);
+  // “To tag” means an untagged debit spend. Other transaction kinds do not need item tagging.
+  if (f.untagged || f.status === "untagged") {
+    where.push(
+      sql`(${payment.status} = 'untagged' and ${payment.direction} = 'debit' and ${payment.kind} = 'spend')`,
+    );
+  } else if (f.status === "tagged") {
+    where.push(
+      sql`not (${payment.status} = 'untagged' and ${payment.direction} = 'debit' and ${payment.kind} = 'spend')`,
+    );
+  }
   if (f.direction) where.push(eq(payment.direction, f.direction));
   if (f.from !== undefined) where.push(gte(payment.occurredAt, f.from));
   if (f.to !== undefined) where.push(lt(payment.occurredAt, f.to));
@@ -736,6 +745,20 @@ export function countPayments(db: Db, f: PaymentFilters = {}): number {
   );
 }
 
+/** Full filtered day totals for the history headers, independent of the currently loaded page. */
+export function listDailySpendTotals(db: Db, f: PaymentFilters = {}): Record<string, number> {
+  const filters = paymentFilterWhere(db, f);
+  if (filters === null) return {};
+  const dayKey = sql<string>`strftime('%Y-%m-%d', ${payment.occurredAt} / 1000.0, 'unixepoch', '+5 hours', '+30 minutes')`;
+  const rows = db
+    .select({ dayKey, totalPaise: sql<number>`coalesce(sum(${payment.amountPaise}), 0)` })
+    .from(payment)
+    .where(and(isOwnSpend, ...filters))
+    .groupBy(dayKey)
+    .all();
+  return Object.fromEntries(rows.map((row) => [row.dayKey, Number(row.totalPaise)]));
+}
+
 /** The Payments list (A5): newest first with deterministic ID tie-breaker and offset pagination. */
 export function listPayments(db: Db, f: PaymentFilters = {}, limit = 500, offset = 0): PaymentRow[] {
   const where = paymentFilterWhere(db, f);
@@ -755,69 +778,214 @@ export function listPayments(db: Db, f: PaymentFilters = {}, limit = 500, offset
 /** What counts as my spend: money out, kind "spend" (not transfers, refunds or paid-for-others). */
 const isOwnSpend = and(eq(payment.direction, "debit"), eq(payment.kind, "spend"));
 
+type NetSpendLine = {
+  id: number;
+  paymentId: number;
+  itemId: number | null;
+  itemName: string | null;
+  categoryId: number | null;
+  categoryName: string | null;
+  categoryIcon: string | null;
+  categoryColour: string | null;
+  shopId: number | null;
+  shopName: string | null;
+  upiApp: string | null;
+  occurredAt: number;
+  qty: number;
+  amountPaise: number;
+};
+
+/**
+ * Item lines retain their original receipt prices while payment.amountPaise is the amount actually
+ * paid after discounts. Allocate each payment's net amount proportionally across all its lines so
+ * category, item, goal and trend totals reconcile to real spending. Largest-remainder allocation
+ * keeps every payment's allocated paise exact and deterministic.
+ */
+function netSpendLines(db: Db, from?: number, to?: number, paymentIds?: number[]): NetSpendLine[] {
+  if (paymentIds && paymentIds.length === 0) return [];
+  const rows = db
+    .select({
+      id: itemLine.id,
+      paymentId: payment.id,
+      itemId: itemLine.itemId,
+      itemName: item.name,
+      categoryId: item.categoryId,
+      categoryName: category.name,
+      categoryIcon: category.icon,
+      categoryColour: category.colour,
+      shopId: payment.shopId,
+      shopName: shop.displayName,
+      upiApp: payment.upiApp,
+      occurredAt: payment.occurredAt,
+      qty: itemLine.qty,
+      lineAmountPaise: itemLine.amountPaise,
+      paidAmountPaise: payment.amountPaise,
+    })
+    .from(itemLine)
+    .innerJoin(payment, eq(payment.id, itemLine.paymentId))
+    .leftJoin(item, eq(item.id, itemLine.itemId))
+    .leftJoin(category, eq(category.id, item.categoryId))
+    .leftJoin(shop, eq(shop.id, payment.shopId))
+    .where(
+      and(
+        isOwnSpend,
+        from === undefined ? undefined : gte(payment.occurredAt, from),
+        to === undefined ? undefined : lt(payment.occurredAt, to),
+        paymentIds === undefined ? undefined : inArray(payment.id, paymentIds),
+      ),
+    )
+    .all();
+
+  const byPayment = new Map<number, typeof rows>();
+  for (const line of rows) {
+    const group = byPayment.get(line.paymentId);
+    if (group) group.push(line);
+    else byPayment.set(line.paymentId, [line]);
+  }
+
+  const result: NetSpendLine[] = [];
+  for (const lines of byPayment.values()) {
+    const grossTotal = lines.reduce((sum, line) => sum + line.lineAmountPaise, 0);
+    if (grossTotal <= 0) continue;
+    const paidTotal = lines[0]!.paidAmountPaise;
+    const allocations = lines.map((line) => {
+      const exact = (line.lineAmountPaise * paidTotal) / grossTotal;
+      const base = Math.floor(exact);
+      return { line, amountPaise: base, remainder: exact - base };
+    });
+    let remaining = paidTotal - allocations.reduce((sum, allocation) => sum + allocation.amountPaise, 0);
+    allocations.sort((a, b) => b.remainder - a.remainder || a.line.id - b.line.id);
+    for (let index = 0; remaining > 0; index++, remaining--) {
+      const allocation = allocations[index];
+      if (!allocation) break;
+      allocation.amountPaise++;
+    }
+    for (const { line, amountPaise } of allocations) {
+      result.push({
+        id: line.id,
+        paymentId: line.paymentId,
+        itemId: line.itemId,
+        itemName: line.itemName,
+        categoryId: line.categoryId,
+        categoryName: line.categoryName,
+        categoryIcon: line.categoryIcon,
+        categoryColour: line.categoryColour,
+        shopId: line.shopId,
+        shopName: line.shopName,
+        upiApp: line.upiApp,
+        occurredAt: line.occurredAt,
+        qty: line.qty,
+        amountPaise,
+      });
+    }
+  }
+  return result;
+}
+
 /** Home (A6): this month vs last month, top items and categories, recent payments. */
-export function monthSummary(db: Db, now = Date.now()) {
-  const cur = monthRange(now, 0);
-  const prev = monthRange(now, -1);
-  const total = (from: number, to: number) =>
-    Number(
+export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
+  const cur = monthRange(now, monthOffset);
+  const prev = monthRange(now, monthOffset - 1);
+  const total = (from: number, to: number) => {
+    const spent = Number(
       db
         .select({ s: sql<number>`coalesce(sum(${payment.amountPaise}), 0)` })
         .from(payment)
         .where(and(isOwnSpend, gte(payment.occurredAt, from), lt(payment.occurredAt, to)))
         .get()?.s ?? 0,
     );
+    const refunded = Number(
+      db
+        .select({ s: sql<number>`coalesce(sum(${payment.amountPaise}), 0)` })
+        .from(payment)
+        .where(
+          and(
+            eq(payment.direction, "credit"),
+            eq(payment.kind, "refund"),
+            gte(payment.occurredAt, from),
+            lt(payment.occurredAt, to),
+          ),
+        )
+        .get()?.s ?? 0,
+    );
+    return Math.max(0, spent - refunded);
+  };
+  const receivedPaise = Number(
+    db
+      .select({ s: sql<number>`coalesce(sum(${payment.amountPaise}), 0)` })
+      .from(payment)
+      .where(
+        and(
+          eq(payment.direction, "credit"),
+          inArray(payment.kind, ["refund", "paid_for_other", "reimbursable"]),
+          gte(payment.occurredAt, cur.from),
+          lt(payment.occurredAt, cur.to),
+        ),
+      )
+      .get()?.s ?? 0,
+  );
 
-  const inThisMonth = and(isOwnSpend, gte(payment.occurredAt, cur.from), lt(payment.occurredAt, cur.to));
-  const topItems = db
-    .select({
-      id: item.id,
-      name: item.name,
-      totalPaise: sql<number>`sum(${itemLine.amountPaise})`,
-      count: sql<number>`count(*)`,
-      qty: sql<number>`sum(${itemLine.qty})`,
-      categoryName: sql<string | null>`(select c.name from category c where c.id = ${item.categoryId})`,
-    })
-    .from(itemLine)
-    .innerJoin(payment, eq(payment.id, itemLine.paymentId))
-    .innerJoin(item, eq(item.id, itemLine.itemId))
-    .where(inThisMonth)
-    .groupBy(item.id)
-    .orderBy(sql`sum(${itemLine.amountPaise}) desc`)
-    .limit(5)
-    .all()
-    .map((r) => ({ ...r, totalPaise: Number(r.totalPaise), count: Number(r.count), qty: Number(r.qty) }));
-
-  const topCategories = db
-    .select({
-      id: category.id,
-      name: category.name,
-      icon: category.icon,
-      colour: category.colour,
-      totalPaise: sql<number>`sum(${itemLine.amountPaise})`,
-    })
-    .from(itemLine)
-    .innerJoin(payment, eq(payment.id, itemLine.paymentId))
-    .innerJoin(item, eq(item.id, itemLine.itemId))
-    .innerJoin(category, eq(category.id, item.categoryId))
-    .where(inThisMonth)
-    .groupBy(category.id)
-    .orderBy(sql`sum(${itemLine.amountPaise}) desc`)
-    .limit(5)
-    .all()
-    .map((r) => ({ ...r, totalPaise: Number(r.totalPaise) }));
+  const itemTotals = new Map<
+    number,
+    { name: string; categoryName: string | null; totalPaise: number; qty: number; paymentIds: Set<number> }
+  >();
+  const categoryTotals = new Map<
+    number,
+    { name: string; icon: string; colour: string; totalPaise: number }
+  >();
+  for (const line of netSpendLines(db, cur.from, cur.to)) {
+    if (line.itemId !== null && line.itemName !== null) {
+      const current = itemTotals.get(line.itemId) ?? {
+        name: line.itemName,
+        categoryName: line.categoryName,
+        totalPaise: 0,
+        qty: 0,
+        paymentIds: new Set<number>(),
+      };
+      current.totalPaise += line.amountPaise;
+      current.qty += line.qty;
+      current.paymentIds.add(line.paymentId);
+      itemTotals.set(line.itemId, current);
+    }
+    if (
+      line.categoryId !== null &&
+      line.categoryName !== null &&
+      line.categoryIcon !== null &&
+      line.categoryColour !== null
+    ) {
+      const current = categoryTotals.get(line.categoryId) ?? {
+        name: line.categoryName,
+        icon: line.categoryIcon,
+        colour: line.categoryColour,
+        totalPaise: 0,
+      };
+      current.totalPaise += line.amountPaise;
+      categoryTotals.set(line.categoryId, current);
+    }
+  }
+  const topItems = [...itemTotals.entries()]
+    .map(([id, value]) => ({ ...value, id, count: value.paymentIds.size }))
+    .sort((a, b) => b.totalPaise - a.totalPaise)
+    .slice(0, 5)
+    .map(({ paymentIds: _paymentIds, ...value }) => value);
+  const topCategories = [...categoryTotals.entries()]
+    .map(([id, value]) => ({ ...value, id }))
+    .sort((a, b) => b.totalPaise - a.totalPaise)
+    .slice(0, 5);
 
   const recentRows = db
     .select(paymentColumns)
     .from(payment)
     .leftJoin(shop, eq(shop.id, payment.shopId))
-    .orderBy(desc(payment.occurredAt))
+    .where(monthOffset !== 0 ? and(gte(payment.occurredAt, cur.from), lt(payment.occurredAt, cur.to)) : undefined)
+    .orderBy(desc(payment.occurredAt), desc(payment.id))
     .limit(5)
     .all();
 
   return {
     thisMonthPaise: total(cur.from, cur.to),
     lastMonthPaise: total(prev.from, prev.to),
+    receivedPaise,
     topItems,
     topCategories,
     recent: attachLines(db, recentRows),
@@ -852,6 +1020,7 @@ export type ShopRow = {
   merchantKind: MerchantKind;
   verifiedDomain: string | null;
   userConfirmed: boolean;
+  identityBrandKey: string | null;
   logoUri: string | null;
   bundledKey: string | null;
   cacheKey: string | null;
@@ -891,6 +1060,7 @@ export function listShopDetails(db: Db): ShopRow[] {
       merchantKind: r.merchantKind ?? "unknown",
       verifiedDomain: m?.domain ?? r.verifiedDomain ?? null,
       userConfirmed: Boolean(r.userConfirmed),
+      identityBrandKey: m?.bundledKey ?? null,
       logoUri: m?.logoUri ?? null,
       bundledKey: m?.bundledKey ?? null,
       cacheKey: m?.cacheKey ?? null,
@@ -1032,6 +1202,94 @@ export function renameShop(db: Db, id: number, newName: string) {
   });
 }
 
+/** Persist a user-confirmed merchant classification or bundled brand association. */
+export function setShopMerchantIdentity(
+  db: Db,
+  shopId: number,
+  merchantKind: MerchantKind,
+  brandKey: string | null,
+  now = Date.now(),
+) {
+  const allowedKinds: MerchantKind[] = ["business", "individual", "unknown"];
+  if (!allowedKinds.includes(merchantKind)) throw new InputError("Choose a valid merchant type");
+  const brand = brandKey ? getBundledBrand(brandKey) : null;
+  if (brandKey && !brand) throw new InputError("That brand is not in Kharcha’s verified list");
+  if (brand && merchantKind !== "business") throw new InputError("A brand identity must be a business");
+
+  db.transaction((tx) => {
+    const current = tx.select().from(shop).where(eq(shop.id, shopId)).get();
+    if (!current) throw new InputError("That shop no longer exists");
+    const normalizedName = cleanName(current.displayName).toLowerCase();
+    tx.update(shop)
+      .set({
+        canonicalKey: brand?.key ?? `user:${normalizedName}`,
+        merchantKind,
+        verifiedDomain: brand?.domain ?? null,
+        resolutionConfidence: 1,
+        resolutionSource: "user_confirmed",
+        userConfirmed: true,
+      })
+      .where(eq(shop.id, shopId))
+      .run();
+    tx.insert(merchantAlias)
+      .values({
+        shopId,
+        aliasValue: current.displayName,
+        aliasNorm: normalizedName,
+        kind: "name",
+        source: "user",
+        confidence: 1,
+        createdAt: now,
+      })
+      .onConflictDoNothing({ target: [merchantAlias.aliasNorm, merchantAlias.kind] })
+      .run();
+    tx.insert(merchantLogo)
+      .values(
+        brand
+          ? {
+              shopId,
+              status: "resolved",
+              provider: "bundled",
+              bundledKey: brand.key,
+              domain: brand.domain,
+              confidence: 1,
+              updatedAt: now,
+            }
+          : { shopId, status: "user_cleared", updatedAt: now },
+      )
+      .onConflictDoUpdate({
+        target: merchantLogo.shopId,
+        set: brand
+          ? {
+              status: "resolved",
+              provider: "bundled",
+              bundledKey: brand.key,
+              domain: brand.domain,
+              remoteUrl: null,
+              localPath: null,
+              cacheKey: null,
+              contentHash: null,
+              mimeType: null,
+              confidence: 1,
+              errorReason: null,
+              updatedAt: now,
+            }
+          : {
+              status: "user_cleared",
+              bundledKey: null,
+              remoteUrl: null,
+              localPath: null,
+              cacheKey: null,
+              contentHash: null,
+              mimeType: null,
+              updatedAt: now,
+            },
+      })
+      .run();
+    invalidateMerchantCache(shopId);
+  });
+}
+
 /** Lets a user confirm/set a merchant website domain for logo discovery, or clear an incorrect logo. */
 export function setShopDomainAndRetry(db: Db, shopId: number, rawDomain: string, now = Date.now()) {
   const domain = rawDomain
@@ -1157,6 +1415,21 @@ export function purgeMessageText(db: Db) {
 
 export function setPaymentKind(db: Db, id: number, kind: PaymentRow["kind"], now = Date.now()) {
   db.update(payment).set({ kind, updatedAt: now }).where(eq(payment.id, id)).run();
+}
+
+/** Classifies an incoming credit payment from the Tag sheet ("Refund", "Friend paid back", or "Ignore"). */
+export function tagCreditChoice(
+  db: Db,
+  id: number,
+  choice: "refund" | "friend_paid_back" | "ignore",
+  now = Date.now(),
+) {
+  if (choice === "ignore") {
+    db.update(payment).set({ status: "ignored", updatedAt: now }).where(eq(payment.id, id)).run();
+    return;
+  }
+  const kind: PaymentRow["kind"] = choice === "refund" ? "refund" : "reimbursable";
+  db.update(payment).set({ kind, status: "tagged", updatedAt: now }).where(eq(payment.id, id)).run();
 }
 
 export const transferPairKey = (a: number | null, b: number | null) =>
@@ -1476,13 +1749,10 @@ export function markPaidForOther(
       }
       const owedPaise = p.amountPaise - share;
       const lines = tx.select().from(itemLine).where(eq(itemLine.paymentId, paymentId)).all();
-      let ownStatus: "tagged" | "untagged" | "ignored" = p.status === "ignored" ? "ignored" : "tagged";
-      if (lines.length === 1) {
-        tx.update(itemLine).set({ amountPaise: share }).where(eq(itemLine.id, lines[0].id)).run();
-      } else {
-        tx.delete(itemLine).where(eq(itemLine.paymentId, paymentId)).run();
-        if (p.status !== "ignored") ownStatus = "untagged";
+      if (lines.length > 0) {
+        throw new InputError("Items stay as bought. Split a payment before tagging items.");
       }
+      let ownStatus: "tagged" | "untagged" | "ignored" = p.status === "ignored" ? "ignored" : "tagged";
       tx.update(payment)
         .set({ amountPaise: share, discountPaise: 0, autoRuleId: null, kind: "spend", status: ownStatus, updatedAt: now })
         .where(eq(payment.id, paymentId))
@@ -1594,40 +1864,46 @@ export function itemBreakdowns(db: Db, monthOffset = 0, now = Date.now()): ItemB
       .get()?.s ?? 0,
   );
 
-  const byItem = db
-    .select({
-      id: item.id,
-      name: item.name,
-      categoryName: sql<string | null>`(select c.name from category c where c.id = ${item.categoryId})`,
-      totalPaise: sql<number>`sum(${itemLine.amountPaise})`,
-      count: sql<number>`count(distinct ${payment.id})`,
-      qty: sql<number>`sum(${itemLine.qty})`,
-    })
-    .from(itemLine)
-    .innerJoin(payment, eq(payment.id, itemLine.paymentId))
-    .innerJoin(item, eq(item.id, itemLine.itemId))
-    .where(inMonth)
-    .groupBy(item.id)
-    .orderBy(sql`sum(${itemLine.amountPaise}) desc`)
-    .all()
-    .map((r) => ({ ...r, totalPaise: Number(r.totalPaise), count: Number(r.count), qty: Number(r.qty) }));
-
-  const byCategory = db
-    .select({
-      id: category.id,
-      name: category.name,
-      totalPaise: sql<number>`sum(${itemLine.amountPaise})`,
-      count: sql<number>`count(distinct ${payment.id})`,
-    })
-    .from(itemLine)
-    .innerJoin(payment, eq(payment.id, itemLine.paymentId))
-    .innerJoin(item, eq(item.id, itemLine.itemId))
-    .innerJoin(category, eq(category.id, item.categoryId))
-    .where(inMonth)
-    .groupBy(category.id)
-    .orderBy(sql`sum(${itemLine.amountPaise}) desc`)
-    .all()
-    .map((r) => ({ ...r, totalPaise: Number(r.totalPaise), count: Number(r.count) }));
+  const itemRows = netSpendLines(db, from, to);
+  const itemTotals = new Map<
+    number,
+    { name: string; categoryName: string | null; totalPaise: number; count: number; qty: number; paymentIds: Set<number> }
+  >();
+  const categoryTotals = new Map<number, { name: string; totalPaise: number; paymentIds: Set<number> }>();
+  for (const line of itemRows) {
+    if (line.itemId !== null && line.itemName !== null) {
+      const current = itemTotals.get(line.itemId) ?? {
+        name: line.itemName,
+        categoryName: line.categoryName,
+        totalPaise: 0,
+        count: 0,
+        qty: 0,
+        paymentIds: new Set<number>(),
+      };
+      current.totalPaise += line.amountPaise;
+      current.qty += line.qty;
+      current.paymentIds.add(line.paymentId);
+      itemTotals.set(line.itemId, current);
+    }
+    if (line.categoryId !== null && line.categoryName !== null) {
+      const current = categoryTotals.get(line.categoryId) ?? {
+        name: line.categoryName,
+        totalPaise: 0,
+        paymentIds: new Set<number>(),
+      };
+      current.totalPaise += line.amountPaise;
+      current.paymentIds.add(line.paymentId);
+      categoryTotals.set(line.categoryId, current);
+    }
+  }
+  const byItem = [...itemTotals.entries()]
+    .map(([id, value]) => ({ ...value, id, count: value.paymentIds.size }))
+    .sort((a, b) => b.totalPaise - a.totalPaise)
+    .map(({ paymentIds: _paymentIds, ...value }) => value);
+  const byCategory = [...categoryTotals.entries()]
+    .map(([id, value]) => ({ ...value, id, count: value.paymentIds.size }))
+    .sort((a, b) => b.totalPaise - a.totalPaise)
+    .map(({ paymentIds: _paymentIds, ...value }) => value);
 
   const byShop = db
     .select({
@@ -1690,44 +1966,48 @@ export function itemDetail(db: Db, itemId: number, now = Date.now()): ItemDetail
     .get();
   if (!row) return null;
 
+  const trendStart = monthRange(now, -5).from;
+  const trendEnd = monthRange(now, 0).to;
+  const trendPaymentIds = db
+    .selectDistinct({ id: itemLine.paymentId })
+    .from(itemLine)
+    .innerJoin(payment, eq(payment.id, itemLine.paymentId))
+    .where(and(eq(itemLine.itemId, itemId), isOwnSpend, gte(payment.occurredAt, trendStart), lt(payment.occurredAt, trendEnd)))
+    .all()
+    .map((entry) => entry.id);
+  const trendLines = netSpendLines(db, trendStart, trendEnd, trendPaymentIds).filter((line) => line.itemId === itemId);
   const sixMonths: ItemDetailData["sixMonths"] = [];
   for (let offset = -5; offset <= 0; offset++) {
     const { from, to } = monthRange(now, offset);
-    const agg = db
-      .select({
-        totalPaise: sql<number>`coalesce(sum(${itemLine.amountPaise}), 0)`,
-        count: sql<number>`count(distinct ${payment.id})`,
-        qty: sql<number>`coalesce(sum(${itemLine.qty}), 0)`,
-      })
-      .from(itemLine)
-      .innerJoin(payment, eq(payment.id, itemLine.paymentId))
-      .where(and(eq(itemLine.itemId, itemId), isOwnSpend, gte(payment.occurredAt, from), lt(payment.occurredAt, to)))
-      .get();
+    const lines = trendLines.filter((line) => line.occurredAt >= from && line.occurredAt < to);
     sixMonths.push({
       offset,
-      totalPaise: Number(agg?.totalPaise ?? 0),
-      count: Number(agg?.count ?? 0),
-      qty: Number(agg?.qty ?? 0),
+      totalPaise: lines.reduce((sum, line) => sum + line.amountPaise, 0),
+      count: new Set(lines.map((line) => line.paymentId)).size,
+      qty: lines.reduce((sum, line) => sum + line.qty, 0),
     });
   }
 
   const cur = sixMonths[sixMonths.length - 1];
   const avgPaise = cur.qty > 0 ? Math.round(cur.totalPaise / cur.qty) : 0;
 
-  const shopRows = db
-    .select({
-      shopId: shop.id,
-      shopName: shop.displayName,
-      amountPaise: itemLine.amountPaise,
-      qty: itemLine.qty,
-      occurredAt: payment.occurredAt,
-    })
+  const shopPaymentIds = db
+    .selectDistinct({ id: itemLine.paymentId })
     .from(itemLine)
     .innerJoin(payment, eq(payment.id, itemLine.paymentId))
-    .innerJoin(shop, eq(shop.id, payment.shopId))
     .where(and(eq(itemLine.itemId, itemId), isOwnSpend))
-    .orderBy(desc(payment.occurredAt))
-    .all();
+    .all()
+    .map((entry) => entry.id);
+  const shopRows = netSpendLines(db, undefined, undefined, shopPaymentIds)
+    .filter((line) => line.itemId === itemId && line.shopId !== null && line.shopName !== null)
+    .sort((a, b) => b.occurredAt - a.occurredAt || b.id - a.id)
+    .map((line) => ({
+      shopId: line.shopId!,
+      shopName: line.shopName!,
+      amountPaise: line.amountPaise,
+      qty: line.qty,
+      occurredAt: line.occurredAt,
+    }));
 
   const shopMap = new Map<
     number,
@@ -1832,7 +2112,6 @@ export function deleteGoal(db: Db, id: number) {
 
 export function listGoalsWithProgress(db: Db, now = Date.now()): GoalRow[] {
   const { from, to } = monthRange(now, 0);
-  const inMonth = and(isOwnSpend, gte(payment.occurredAt, from), lt(payment.occurredAt, to));
   const goals = db
     .select({
       id: goal.id,
@@ -1848,20 +2127,12 @@ export function listGoalsWithProgress(db: Db, now = Date.now()): GoalRow[] {
     .leftJoin(category, eq(category.id, sql`coalesce(${goal.categoryId}, ${item.categoryId})`))
     .orderBy(desc(goal.updatedAt))
     .all();
+  const spendLines = netSpendLines(db, from, to);
 
   return goals.map((g) => {
-    const cond = g.itemId ? eq(itemLine.itemId, g.itemId) : eq(item.categoryId, g.categoryId!);
-    const agg = db
-      .select({
-        spentPaise: sql<number>`coalesce(sum(${itemLine.amountPaise}), 0)`,
-        count: sql<number>`count(distinct ${payment.id})`,
-        qty: sql<number>`coalesce(sum(${itemLine.qty}), 0)`,
-      })
-      .from(itemLine)
-      .innerJoin(payment, eq(payment.id, itemLine.paymentId))
-      .innerJoin(item, eq(item.id, itemLine.itemId))
-      .where(and(inMonth, cond))
-      .get();
+    const lines = spendLines.filter((line) =>
+      g.itemId ? line.itemId === g.itemId : line.categoryId === g.categoryId,
+    );
     return {
       id: g.id,
       itemId: g.itemId,
@@ -1870,9 +2141,9 @@ export function listGoalsWithProgress(db: Db, now = Date.now()): GoalRow[] {
       categoryName: g.categoryName,
       limitPaise: g.limitPaise,
       limitCount: g.limitCount,
-      spentPaise: Number(agg?.spentPaise ?? 0),
-      count: Number(agg?.count ?? 0),
-      qty: Number(agg?.qty ?? 0),
+      spentPaise: lines.reduce((sum, line) => sum + line.amountPaise, 0),
+      count: new Set(lines.map((line) => line.paymentId)).size,
+      qty: lines.reduce((sum, line) => sum + line.qty, 0),
     };
   });
 }

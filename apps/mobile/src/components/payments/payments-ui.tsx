@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Dimensions, Pressable, View } from "react-native";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AppState, Dimensions, Pressable, View } from "react-native";
+import * as Haptics from "expo-haptics";
 import { router, useSegments } from "expo-router";
 import {
   BottomSheetBackdrop,
@@ -16,6 +17,7 @@ import {
   confirmTransferPair,
   deletePayment,
   getPayment,
+  InputError,
   markPaidForOther,
   matchingOwedForCredit,
   setPaymentKind,
@@ -30,6 +32,7 @@ import { Money } from "@/components/ui/money";
 import { Button, Card, Text } from "@/components/ui/primitives";
 import { MerchantAvatar } from "@/components/kharcha/merchant-avatar";
 import { OwedForm } from "@/components/kharcha/owed-form";
+import { ReceiptEdge } from "@/components/kharcha/receipt-edge";
 import { TagSheet, type TagActionOffer } from "@/components/kharcha/tag-sheet";
 import { PaymentForm } from "./payment-sheet";
 import { useNow } from "@/hooks/use-now";
@@ -42,6 +45,9 @@ type Ctx = {
   openDetail: (p: PaymentRow) => void;
   openTag: (p: PaymentRow) => void;
   openTagById: (id: number) => void;
+  /** Soft-deletes a payment with a 5 s Undo window; commits to SQLite when expired or backgrounded. */
+  scheduleDelete: (p: PaymentRow, onScheduled?: () => void) => void;
+  isPendingDelete: (id: number) => boolean;
   sheetOpen: boolean;
   /** Snackbar with optional Undo (UX-PRINCIPLES §6) and optional quick action (e.g. Auto-tag). */
   notify: (message: string, undo?: () => void, action?: TagActionOffer) => void;
@@ -53,6 +59,8 @@ const PaymentsUiContext = createContext<Ctx>({
   openDetail: () => {},
   openTag: () => {},
   openTagById: () => {},
+  scheduleDelete: () => {},
+  isPendingDelete: () => false,
   sheetOpen: false,
   notify: () => {},
 });
@@ -81,6 +89,7 @@ const MAX_SHEET_HEIGHT = Math.round(Dimensions.get("window").height * 0.88);
 const isUntaggedSpend = (p: PaymentRow) => p.status === "untagged" && p.direction === "debit" && p.kind === "spend";
 
 export function PaymentsUiProvider({ children }: { children: ReactNode }) {
+  const { mutate } = useDb();
   const formRef = useRef<BottomSheetModal>(null);
   const detailRef = useRef<BottomSheetModal>(null);
   const tagRef = useRef<BottomSheetModal>(null);
@@ -94,6 +103,9 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
   const [formKey, setFormKey] = useState(0);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [tagId, setTagId] = useState<number | null>(null);
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<number[]>([]);
+  const deleteTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
+  const pendingDeleteSet = useMemo(() => new Set(pendingDeleteIds), [pendingDeleteIds]);
   const [toast, setToast] = useState<{
     message: string;
     undo?: () => void;
@@ -103,6 +115,29 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
   const sheetOpen = formOpen || detailId !== null || tagId !== null;
   const inTabs = segments[0] === "(tabs)";
   const toastBottom = inTabs ? Math.max(insets.bottom, 6) + 80 : Math.max(insets.bottom, 12) + 12;
+
+  const flushPendingDeletes = useCallback(() => {
+    const ids = [...deleteTimersRef.current.keys()];
+    if (!ids.length) return;
+    for (const [id, timer] of deleteTimersRef.current.entries()) {
+      clearTimeout(timer);
+      deleteTimersRef.current.delete(id);
+    }
+    setPendingDeleteIds([]);
+    mutate((db) => {
+      for (const id of ids) deletePayment(db, id);
+    });
+  }, [mutate]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") flushPendingDeletes();
+    });
+    return () => {
+      sub.remove();
+      flushPendingDeletes();
+    };
+  }, [flushPendingDeletes]);
 
   useEffect(() => {
     if (!toast) return;
@@ -115,6 +150,32 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
       setToast({ message, undo, action, key: Date.now() }),
     [],
   );
+
+  const scheduleDelete = useCallback(
+    (p: PaymentRow, onScheduled?: () => void) => {
+      if (deleteTimersRef.current.has(p.id)) return;
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      setPendingDeleteIds((prev) => (prev.includes(p.id) ? prev : [...prev, p.id]));
+      const timer = setTimeout(() => {
+        deleteTimersRef.current.delete(p.id);
+        setPendingDeleteIds((prev) => prev.filter((id) => id !== p.id));
+        mutate((db) => deletePayment(db, p.id));
+      }, UNDO_MS);
+      deleteTimersRef.current.set(p.id, timer);
+      onScheduled?.();
+      notify(`Deleted ${formatINR(p.amountPaise)} at ${p.shopName ?? "payee"}`, () => {
+        const pending = deleteTimersRef.current.get(p.id);
+        if (pending) {
+          clearTimeout(pending);
+          deleteTimersRef.current.delete(p.id);
+        }
+        setPendingDeleteIds((prev) => prev.filter((id) => id !== p.id));
+      });
+    },
+    [mutate, notify],
+  );
+
+  const isPendingDelete = useCallback((id: number) => pendingDeleteSet.has(id), [pendingDeleteSet]);
 
   const openAdd = useCallback((opts?: { amountPaise?: number | null }) => {
     setEditing(null);
@@ -161,7 +222,18 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
 
   return (
     <PaymentsUiContext.Provider
-      value={{ openAdd, openEdit: startEdit, openDuplicate, openDetail, openTag, openTagById, sheetOpen, notify }}
+      value={{
+        openAdd,
+        openEdit: startEdit,
+        openDuplicate,
+        openDetail,
+        openTag,
+        openTagById,
+        scheduleDelete,
+        isPendingDelete,
+        sheetOpen,
+        notify,
+      }}
     >
       {children}
 
@@ -224,9 +296,9 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
               detailRef.current?.dismiss();
               notify(message, undo);
             }}
-            onDeleted={(message) => {
+            onDeleted={(target) => {
               detailRef.current?.dismiss();
-              notify(message);
+              scheduleDelete(target);
             }}
           />
         )}
@@ -299,12 +371,13 @@ function PaymentDetail({
   id: number;
   onEdit: (p: PaymentRow) => void;
   onNotify: (message: string, undo?: () => void) => void;
-  onDeleted: (message: string) => void;
+  onDeleted: (target: PaymentRow) => void;
 }) {
   const { mutate } = useDb();
   const insets = useSafeAreaInsets();
   const now = useNow();
   const [owedMode, setOwedMode] = useState(false);
+  const [splitError, setSplitError] = useState<string>();
   const p = useQuery((db) => getPayment(db, id), [id]);
   const linked = useQuery(
     (db) => (p?.linkedPaymentId ? getPayment(db, p.linkedPaymentId) : undefined),
@@ -316,46 +389,31 @@ function PaymentDetail({
   );
   if (!p) return null;
 
-  // Deleting can't be undone yet (the captured SMS link would be lost), so it keeps a dialog.
-  const confirmDelete = () =>
-    Alert.alert(
-      "Delete this payment?",
-      `${formatINR(p.amountPaise)} at ${p.shopName ?? "this payee"} will be removed with its items.`,
-      [
-        { text: "Keep it", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            mutate((db) => deletePayment(db, p.id));
-            onDeleted(`Deleted ${formatINR(p.amountPaise)} at ${p.shopName ?? "payee"}`);
-          },
-        },
-      ],
-    );
-
   return (
     <BottomSheetScrollView
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 12 }}
       contentContainerClassName="gap-5 bg-surface px-5 pb-6"
     >
-      <View className="flex-row items-center gap-3">
-        <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={44} />
-        <View className="flex-1 gap-0.5">
-          <Text variant="caption" numberOfLines={2}>
-            {p.shopName ?? "Payment"} · {dayLabel(istDayKey(p.occurredAt), now)}, {formatTime(p.occurredAt)} ·{" "}
-            {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
-            {p.source === "sms"
-              ? " · from bank SMS"
-              : p.source === "notification"
-                ? " · from UPI alert"
-                : p.source === "share"
-                  ? " · from receipt"
-                  : ""}
-          </Text>
-          <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
+      <View className="overflow-hidden rounded-card bg-surface-muted/70">
+        <View className="flex-row items-center gap-3 p-4">
+          <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={44} />
+          <View className="flex-1 gap-0.5">
+            <Text variant="caption" numberOfLines={2}>
+              {p.shopName ?? "Payment"} · {dayLabel(istDayKey(p.occurredAt), now)}, {formatTime(p.occurredAt)} ·{" "}
+              {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
+              {p.source === "sms"
+                ? " · from bank SMS"
+                : p.source === "notification"
+                  ? " · from UPI alert"
+                  : p.source === "share"
+                    ? " · from receipt"
+                    : ""}
+            </Text>
+            <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
+          </View>
         </View>
+        <ReceiptEdge className="fill-surface-muted" />
       </View>
 
         {p.transferPeerId && p.kind === "spend" && (
@@ -454,13 +512,18 @@ function PaymentDetail({
             amountPaise={p.amountPaise}
             onCancel={() => setOwedMode(false)}
             onSave={(opts) => {
-              mutate((db) => markPaidForOther(db, p.id, opts));
-              setOwedMode(false);
-              onNotify(opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you");
+              try {
+                mutate((db) => markPaidForOther(db, p.id, opts));
+                setOwedMode(false);
+                onNotify(opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you");
+              } catch (error) {
+                setSplitError(error instanceof InputError ? error.message : "Couldn't split this payment. Try again.");
+              }
             }}
           />
         ) : (
           <>
+            {splitError && <Text className="text-label text-sindoor">{splitError}</Text>}
             <View className="gap-1">
               <Text variant="label" className="text-text-muted">
                 What it bought
@@ -510,7 +573,7 @@ function PaymentDetail({
             )}
 
             <View className="flex-row items-center justify-between">
-              <Button variant="destructive" size="md" onPress={confirmDelete}>
+              <Button variant="destructive" size="md" onPress={() => onDeleted(p)}>
                 Delete
               </Button>
               <Button
