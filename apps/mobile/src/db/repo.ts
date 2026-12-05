@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import { amountBucket, splitEvenly } from "../lib/split";
-import { isFuture, monthRange } from "../lib/days";
+import { comparableMonthEnd, isFuture, monthRange } from "../lib/days";
 import { FALLBACK_CATEGORY, STARTER_CATEGORIES, STARTER_ITEMS, starterByAmount } from "../lib/starter";
 import {
   account,
@@ -886,6 +886,8 @@ function netSpendLines(db: Db, from?: number, to?: number, paymentIds?: number[]
 export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
   const cur = monthRange(now, monthOffset);
   const prev = monthRange(now, monthOffset - 1);
+  const currentEnd = monthOffset === 0 ? now + 1 : cur.to;
+  const previousEnd = monthOffset === 0 ? comparableMonthEnd(now, -1) : prev.to;
   const total = (from: number, to: number) => {
     const spent = Number(
       db
@@ -910,8 +912,8 @@ export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
     );
     return { paise: Math.max(0, spent - refunded), refundsExceedSpend: refunded > spent };
   };
-  const currentTotal = total(cur.from, cur.to);
-  const previousTotal = total(prev.from, prev.to);
+  const currentTotal = total(cur.from, currentEnd);
+  const previousTotal = total(prev.from, previousEnd);
   const receivedPaise = Number(
     db
       .select({ s: sql<number>`coalesce(sum(${payment.amountPaise}), 0)` })
@@ -921,7 +923,7 @@ export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
           eq(payment.direction, "credit"),
           inArray(payment.kind, ["refund", "paid_for_other", "reimbursable"]),
           gte(payment.occurredAt, cur.from),
-          lt(payment.occurredAt, cur.to),
+          lt(payment.occurredAt, currentEnd),
         ),
       )
       .get()?.s ?? 0,
@@ -935,7 +937,7 @@ export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
     number,
     { name: string; icon: string; colour: string; totalPaise: number }
   >();
-  for (const line of netSpendLines(db, cur.from, cur.to)) {
+  for (const line of netSpendLines(db, cur.from, currentEnd)) {
     if (line.itemId !== null && line.itemName !== null) {
       const current = itemTotals.get(line.itemId) ?? {
         name: line.itemName,

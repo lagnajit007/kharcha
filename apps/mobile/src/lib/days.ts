@@ -17,6 +17,17 @@ export function monthRange(now: number, offset = 0) {
   };
 }
 
+/** Exclusive end of a prior month at the same IST day and time as `now`, clamped for short months. */
+export function comparableMonthEnd(now: number, offset: number): number {
+  const current = monthRange(now, 0);
+  const target = monthRange(now, offset);
+  const currentDay = Math.floor((now - current.from) / DAY_MS);
+  const targetDays = Math.round((target.to - target.from) / DAY_MS);
+  const targetDay = Math.min(currentDay, targetDays - 1);
+  const timeOfDay = now - (current.from + currentDay * DAY_MS);
+  return target.from + targetDay * DAY_MS + timeOfDay + 1;
+}
+
 export type DatePreset = "all" | "this_month" | "last_month" | "last_7d" | "last_30d";
 
 export const DATE_PRESETS: { id: DatePreset; label: string }[] = [

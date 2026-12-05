@@ -680,7 +680,7 @@ describe("monthSummary (A6)", () => {
     add(3000, "2026-11-01T00:30:00+05:30", "Milk"); // 1 Nov just after IST midnight: this month
     add(4000, "2026-11-20T10:00:00+05:30", "Cigarettes");
     add(4000, "2026-11-21T10:00:00+05:30", "Cigarettes");
-    add(10000, "2026-10-31T23:30:00+05:30", "Groceries"); // last month
+    add(10000, "2026-10-28T09:00:00+05:30", "Groceries"); // last month, through the comparable day/time
     const transfer = add(50000, "2026-11-22T10:00:00+05:30", "Chai");
     db.run(
       // Phase C sets kinds through the UI; a non-spend kind must never count.
@@ -697,6 +697,22 @@ describe("monthSummary (A6)", () => {
     ]);
     expect(s.topCategories[0]).toMatchObject({ name: "Habits", totalPaise: 8000 });
     expect(s.recent[0].id).toBe(transfer);
+  });
+
+  it("compares a current month only through the same IST time on the prior month day", async () => {
+    const { db } = await fresh();
+    savePayment(
+      db,
+      { amountPaise: 10_000, shopName: "Before cutoff", upiApp: "gpay", occurredAt: at("2026-10-28T09:59:00+05:30"), lines: [] },
+      NOW,
+    );
+    savePayment(
+      db,
+      { amountPaise: 20_000, shopName: "After cutoff", upiApp: "gpay", occurredAt: at("2026-10-28T10:01:00+05:30"), lines: [] },
+      NOW,
+    );
+
+    expect(monthSummary(db, NOW).lastMonthPaise).toBe(10_000);
   });
 
   it("allocates receipt discounts so item, category, goal, and trend totals match net spend", async () => {
