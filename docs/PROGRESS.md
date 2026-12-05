@@ -1,4 +1,4 @@
-﻿- Phase: 3 source reconciliation
-- Task: Lock beta scope to manual-first release behavior
-- Status: Full phase gate covers this exact state: 33 Jest suites / 216 tests, typecheck, lint pass with one pre-existing warning. Audited dev-only capture/AI paths, beta-disabled recap, and onboarding/share behavior; SMS, notification capture, OCR, AI and recap remain disabled in release.
-- Next step: Commit these explicit paths, then commit beta package identity/QA isolation and the UI/theme/merchant work.
+﻿- Phase: 0/6 source reconciliation
+- Task: Commit beta application identity and QA/release safeguards
+- Status: The full suite includes four config-plugin tests; the generated debug Gradle file was source-reviewed to confirm only debug gets `.qa`, and release signing rejects debug keys. `app.json` holds version 1.0.0/code 2; last release version remains unverified. Existing full Jest/typecheck/lint and doctor pass.
+- Next step: Commit only app identity/assets/plugin/tests, then commit UX/theme/merchant source and docs. Keep SVG reference originals and local fixtures out unless runtime-used.
