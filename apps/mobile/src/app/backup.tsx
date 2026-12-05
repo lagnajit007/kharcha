@@ -7,6 +7,7 @@ import { getSetting, setSetting } from "@/db/repo";
 import { decryptBackupPayload, encryptBackupPayload, MAX_BACKUP_ENVELOPE_CHARS } from "@/lib/backup-crypto";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { filesAvailable, pickDocumentFile, saveDocumentFile } from "@/lib/files";
+import { persistBackupAndRecord } from "@/lib/backup-record";
 import { useNow } from "@/hooks/use-now";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { Button, Card, Chip, Section, Text, inputClass } from "@/components/ui/primitives";
@@ -71,14 +72,12 @@ export default function BackupScreen() {
       const snapshot = exportBackupSnapshot(db);
       const encrypted = await encryptBackupPayload(JSON.stringify(snapshot), exportPw);
       if (screenSession.current !== session) return;
-      const saved = await saveDocumentFile(
-        `kharcha-backup-${istDayKey(Date.now())}.kharcha`,
-        "application/octet-stream",
-        encrypted,
+      const saved = await persistBackupAndRecord(
+        () => saveDocumentFile(`kharcha-backup-${istDayKey(Date.now())}.kharcha`, "application/octet-stream", encrypted),
+        (timestamp) => mutate((d) => setSetting(d, "backup.lastAt", String(timestamp))),
       );
       if (screenSession.current !== session) return;
       if (saved) {
-        mutate((d) => setSetting(d, "backup.lastAt", String(Date.now())));
         notify("Encrypted backup saved");
       } else {
         Alert.alert("Backup not saved", "No backup was saved. The save may have been cancelled; choose a location and try again.");
