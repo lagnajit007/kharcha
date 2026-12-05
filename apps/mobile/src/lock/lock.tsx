@@ -8,7 +8,7 @@ import { Delete, Fingerprint, Lock } from "@/components/ui/icons";
 import { useDb, useQuery } from "@/db/provider";
 import { getSetting, setSetting } from "@/db/repo";
 import { createPinRecord, readyToCheck, verifyPin, type PinRecord } from "@/lib/pin";
-import { EMPTY_PIN_THROTTLE, nextThrottleState, parseThrottleState, remainingDelayMs } from "@/lib/pin-throttle";
+import { EMPTY_PIN_THROTTLE, monotonicNowMs, nextThrottleState, parseThrottleState, remainingDelayMs } from "@/lib/pin-throttle";
 import { Button, Text, cn } from "@/components/ui/primitives";
 
 const PIN_KEY = "kharcha.lock.pin";
@@ -143,7 +143,7 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
   useEffect(() => {
     const update = async () => {
       const state = parseThrottleState(await SecureStore.getItemAsync(PIN_THROTTLE_KEY));
-      const remaining = remainingDelayMs(state, globalThis.performance?.now?.() ?? 0);
+      const remaining = remainingDelayMs(state, monotonicNowMs());
       setRemainingMs(remaining);
     };
     void update();
@@ -201,7 +201,7 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
       if (!readyToCheck(next, record)) return;
       await new Promise((r) => setTimeout(r, 16)); // let the last dot paint before the check
       const throttle = parseThrottleState(await SecureStore.getItemAsync(PIN_THROTTLE_KEY));
-      if (remainingDelayMs(throttle, globalThis.performance?.now?.() ?? 0) > 0) {
+      if (remainingDelayMs(throttle, monotonicNowMs()) > 0) {
         show("");
         return;
       }
@@ -214,9 +214,9 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
       if (record.length || next.length === 6) {
         show("");
         const current = parseThrottleState(await SecureStore.getItemAsync(PIN_THROTTLE_KEY));
-        const updated = nextThrottleState(current, globalThis.performance?.now?.() ?? 0);
+        const updated = nextThrottleState(current, monotonicNowMs());
         await SecureStore.setItemAsync(PIN_THROTTLE_KEY, JSON.stringify(updated));
-        const delay = remainingDelayMs(updated, globalThis.performance?.now?.() ?? 0);
+        const delay = remainingDelayMs(updated, monotonicNowMs());
         setRemainingMs(delay);
         setError(delay > 0 ? `Too many tries. Try again in ${Math.ceil(delay / 60_000)} minute(s).` : "Wrong PIN. Try again.");
       }

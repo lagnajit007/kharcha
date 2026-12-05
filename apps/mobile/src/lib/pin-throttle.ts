@@ -3,6 +3,11 @@ export type PinThrottleState = { failures: number; lockedUntilElapsedMs: number 
 const DELAYS = [30_000, 60_000, 300_000, 900_000] as const;
 export const EMPTY_PIN_THROTTLE: PinThrottleState = { failures: 0, lockedUntilElapsedMs: 0 };
 
+/** Monotonic clock for lockout deadlines; wall-clock changes cannot shorten a delay. */
+export function monotonicNowMs() {
+  return globalThis.performance?.now?.() ?? 0;
+}
+
 export function failureDelayMs(failures: number) {
   if (failures <= 5) return 0;
   return DELAYS[Math.min(failures - 6, DELAYS.length - 1)]!;

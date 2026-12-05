@@ -2,11 +2,12 @@ import { eq } from "drizzle-orm";
 import { deleteEverything, exportBackupSnapshot, exportPaymentsCsv, restoreBackupSnapshot } from "./backup";
 import { decryptBackupPayload, encryptBackupPayload } from "../lib/backup-crypto";
 import { createTestDb } from "./test-db";
-import { account, itemLine, payment, shop, shopItemStat, shopItemStatCredit } from "./schema";
+import { account, itemLine, merchantLogo, payment, shop, shopItemStat, shopItemStatCredit, sourceEvent } from "./schema";
 import {
   countPayments,
   createAutoRule,
   deletePayment,
+  getSetting,
   getPayment,
   listAutoRules,
   listGoalsWithProgress,
@@ -14,8 +15,12 @@ import {
   listPayments,
   savePayment,
   seedStarter,
+  setSetting,
   upsertGoal,
 } from "./repo";
+
+jest.mock("expo-crypto", () => jest.requireActual("../lib/expo-crypto-aes-test-mock"));
+jest.setTimeout(60_000);
 
 const V7_BACKUP_TABLES = {
   categories: "category",
@@ -57,6 +62,69 @@ function readV7BackupSnapshot(raw: Awaited<ReturnType<typeof createTestDb>>["raw
 const NOW = Date.parse("2026-11-28T10:00:00+05:30");
 
 describe("backup, CSV export & wipe (Phase F)", () => {
+  it("does not call database restore when authentication or decrypted JSON parsing fails", async () => {
+    const { db } = await createTestDb();
+    seedStarter(db);
+    const before = exportBackupSnapshot(db, NOW);
+
+    const runEncryptedReplace = async (envelope: string, password: string) => {
+      const plaintext = await decryptBackupPayload(envelope, password);
+      const snapshot = JSON.parse(plaintext) as unknown;
+      return restoreBackupSnapshot(db, snapshot, "replace");
+    };
+
+    const validEnvelope = await encryptBackupPayload(JSON.stringify(before), "restore-test-password");
+    await expect(runEncryptedReplace(validEnvelope, "incorrect-password")).rejects.toThrow(/Wrong password or damaged backup file/);
+    expect(exportBackupSnapshot(db, NOW)).toEqual(before);
+
+    const invalidJsonEnvelope = await encryptBackupPayload("not a JSON snapshot", "restore-test-password");
+    await expect(runEncryptedReplace(invalidJsonEnvelope, "restore-test-password")).rejects.toThrow();
+    expect(exportBackupSnapshot(db, NOW)).toEqual(before);
+  });
+
+  it("round-trips a linked split row and its settled amount through export, replace and repeated merge", async () => {
+    const { db: source } = await createTestDb();
+    seedStarter(source);
+    const originalId = savePayment(source, {
+      amountPaise: 8_000,
+      shopName: "Split Cafe",
+      upiApp: "gpay",
+      lines: [],
+    }, NOW);
+    const owedId = savePayment(source, {
+      amountPaise: 3_000,
+      shopName: "Split Cafe",
+      upiApp: "gpay",
+      lines: [],
+    }, NOW + 1);
+    source.update(payment).set({
+      kind: "paid_for_other",
+      paidForName: "Asha",
+      linkedPaymentId: originalId,
+      settledAt: NOW + 2,
+    }).where(eq(payment.id, owedId)).run();
+
+    const snapshot = exportBackupSnapshot(source, NOW + 3);
+    const { db: replaced } = await createTestDb();
+    expect(restoreBackupSnapshot(replaced, snapshot, "replace")).toEqual({ insertedPayments: 2, skippedDuplicates: 0 });
+    expect(getPayment(replaced, owedId)).toMatchObject({
+      amountPaise: 3_000,
+      kind: "paid_for_other",
+      paidForName: "Asha",
+      linkedPaymentId: originalId,
+      settledAt: NOW + 2,
+    });
+
+    const { db: merged } = await createTestDb();
+    expect(restoreBackupSnapshot(merged, snapshot, "merge")).toEqual({ insertedPayments: 2, skippedDuplicates: 0 });
+    expect(restoreBackupSnapshot(merged, snapshot, "merge")).toEqual({ insertedPayments: 0, skippedDuplicates: 2 });
+    expect(listPayments(merged)).toHaveLength(2);
+    const mergedOwed = listPayments(merged).find((row) => row.kind === "paid_for_other")!;
+    const mergedOriginal = listPayments(merged).find((row) => row.kind === "spend")!;
+    expect(mergedOwed.linkedPaymentId).toBe(mergedOriginal.id);
+    expect(mergedOwed.settledAt).toBe(NOW + 2);
+  });
+
   it("restores an encrypted backup generated from the pre-0008 schema in replace and merge modes", async () => {
     const { db: legacyDb, raw } = await createTestDb({ throughMigration: "0007_brainy_mandarin.sql" });
     seedStarter(legacyDb);
@@ -156,13 +224,8 @@ describe("backup, CSV export & wipe (Phase F)", () => {
     raw.run("insert into setting (key, value) values ('legacy.setting', 'kept')");
 
     const legacySnapshot = readV7BackupSnapshot(raw);
-    const envelope = encryptBackupPayload(
-      JSON.stringify(legacySnapshot),
-      "legacy-fixture-password",
-      Uint8Array.from({ length: 16 }, (_, i) => i + 1),
-      Uint8Array.from({ length: 16 }, (_, i) => 200 - i),
-    );
-    const decodedSnapshot = JSON.parse(decryptBackupPayload(envelope, "legacy-fixture-password"));
+    const envelope = await encryptBackupPayload(JSON.stringify(legacySnapshot), "legacy-fixture-password");
+    const decodedSnapshot = JSON.parse(await decryptBackupPayload(envelope, "legacy-fixture-password"));
     const paymentRows = legacySnapshot.tables.payments as Record<string, unknown>[];
     expect(paymentRows.every((row) => !("idempotencyKey" in row))).toBe(true);
 
@@ -269,6 +332,43 @@ describe("backup, CSV export & wipe (Phase F)", () => {
     expect(lines[1]).toContain("Chai x2");
   });
 
+  it("neutralizes spreadsheet formula prefixes in exported user text", async () => {
+    const { db } = await createTestDb();
+    seedStarter(db);
+    savePayment(
+      db,
+      {
+        amountPaise: 1000,
+        shopName: "=HYPERLINK(\"https://example.invalid\")",
+        upiApp: "gpay",
+        note: "  +SUM(1,1)",
+        occurredAt: NOW,
+        lines: [],
+      },
+      NOW,
+    );
+
+    const csv = exportPaymentsCsv(db);
+    expect(csv).toContain("'=HYPERLINK(\"\"https://example.invalid\"\")");
+    expect(csv).toContain("'+SUM(1,1)");
+  });
+
+  it("exports every payment beyond the first page", async () => {
+    const { db } = await createTestDb();
+    seedStarter(db);
+    const rows = Array.from({ length: 501 }, (_, index) => ({
+      amountPaise: 100 + index,
+      occurredAt: NOW + index,
+      createdAt: NOW,
+      updatedAt: NOW,
+    }));
+    for (let offset = 0; offset < rows.length; offset += 100) {
+      db.insert(payment).values(rows.slice(offset, offset + 100)).run();
+    }
+
+    expect(exportPaymentsCsv(db).split("\n")).toHaveLength(502);
+  });
+
   it("exports, merges without duplicates, replaces, and wipes cleanly", async () => {
     const { db: src } = await createTestDb();
     seedStarter(src);
@@ -322,6 +422,24 @@ describe("backup, CSV export & wipe (Phase F)", () => {
     expect(countPayments(dst)).toBe(1);
     expect(listAutoRules(dst)).toHaveLength(1);
     expect(listGoalsWithProgress(dst, NOW)).toHaveLength(1);
+  });
+
+  it("preserves device-local app-lock settings during backup replacement", async () => {
+    const { db } = await createTestDb();
+    seedStarter(db);
+    setSetting(db, "lock.enabled", "1");
+    setSetting(db, "lock.biometric", "1");
+    setSetting(db, "lock.timeoutMs", "0");
+    const backup = exportBackupSnapshot(db, NOW);
+    expect(backup.tables.settings.some((entry) => entry.key.startsWith("lock."))).toBe(false);
+
+    restoreBackupSnapshot(db, backup, "replace");
+
+    expect(getSetting(db, "lock.enabled", "0")).toBe("1");
+    expect(getSetting(db, "lock.biometric", "0")).toBe("1");
+    expect(getSetting(db, "lock.timeoutMs", "60000")).toBe("0");
+    deleteEverything(db);
+    expect(getSetting(db, "lock.enabled", "0")).toBe("0");
   });
 
   it("remaps payment and rule references when merge deduplicates a payment", async () => {
@@ -743,18 +861,35 @@ describe("backup, CSV export & wipe (Phase F)", () => {
     expect(repDb.select().from(shopItemStat).all()).toMatchObject([{ timesChosen: 3 }]);
     expect(repDb.select().from(shopItemStatCredit).all()).toHaveLength(1);
 
+    const rollbackShopId = repDb.select({ id: shop.id }).from(shop).get()!.id;
+    repDb.insert(sourceEvent).values({
+      type: "manual",
+      receivedAt: NOW,
+      rawText: "synthetic rollback marker",
+      parserVersion: 1,
+      status: "txn",
+      dedupeHash: "synthetic-rollback-marker",
+    }).run();
+    repDb.insert(merchantLogo).values({ shopId: rollbackShopId, status: "pending", updatedAt: NOW }).run();
+
     const beforeInvalidReplace = {
+      snapshot: exportBackupSnapshot(repDb, NOW),
       payments: repDb.select().from(payment).all(),
       stats: repDb.select().from(shopItemStat).all(),
       credits: repDb.select().from(shopItemStatCredit).all(),
+      sourceEvents: repDb.select().from(sourceEvent).all(),
+      merchantLogos: repDb.select().from(merchantLogo).all(),
     };
     const inconsistentReplace = structuredClone(validMixedSnap);
     inconsistentReplace.tables.shopItemStats[0].timesChosen = 0; // C=1 > T=0
     expect(() => restoreBackupSnapshot(repDb, inconsistentReplace, "replace")).toThrow(/exceed/i);
     expect({
+      snapshot: exportBackupSnapshot(repDb, NOW),
       payments: repDb.select().from(payment).all(),
       stats: repDb.select().from(shopItemStat).all(),
       credits: repDb.select().from(shopItemStatCredit).all(),
+      sourceEvents: repDb.select().from(sourceEvent).all(),
+      merchantLogos: repDb.select().from(merchantLogo).all(),
     }).toEqual(beforeInvalidReplace);
 
     // 5. Failed merge rolls back inserted payments, credits, and stats atomically
@@ -762,9 +897,12 @@ describe("backup, CSV export & wipe (Phase F)", () => {
     failingMergeSnap.tables.shopItemStatCredits[0].credits = 0;
     expect(() => restoreBackupSnapshot(repDb, failingMergeSnap, "merge")).toThrow(/Invalid backup shop-item credit/i);
     expect({
+      snapshot: exportBackupSnapshot(repDb, NOW),
       payments: repDb.select().from(payment).all(),
       stats: repDb.select().from(shopItemStat).all(),
       credits: repDb.select().from(shopItemStatCredit).all(),
+      sourceEvents: repDb.select().from(sourceEvent).all(),
+      merchantLogos: repDb.select().from(merchantLogo).all(),
     }).toEqual(beforeInvalidReplace);
   });
 });
