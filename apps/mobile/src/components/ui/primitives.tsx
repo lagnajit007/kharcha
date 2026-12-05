@@ -9,6 +9,7 @@ import {
   Text as RNText,
   TextInput,
   View,
+  useWindowDimensions,
   type PressableProps,
   type TextInputProps,
   type TextProps,
@@ -19,6 +20,7 @@ import * as Haptics from "expo-haptics";
 import { cn } from "@/lib/utils";
 import { useThemeColors } from "./theme";
 import { Search, X } from "./icons";
+import { IllustrationView, type IllustrationId } from "@/components/kharcha/illustrations";
 
 export { cn };
 
@@ -110,7 +112,7 @@ export function Button({
     variant === "destructive"
       ? colors.sindoor
       : variant === "destructive-filled"
-        ? "#FFFFFF"
+        ? colors.onDark
         : variant === "secondary" || variant === "tertiary"
           ? colors.neem
           : colors.onLime;
@@ -315,18 +317,31 @@ export function Section({ title, action, children }: { title: string; action?: R
 /** Empty state (§6): one heading line, one body line in text-muted, one action. */
 export function Empty({
   icon,
+  illustration,
   title,
   body,
   action,
+  layout = "compact",
 }: {
   icon?: ReactNode;
+  illustration?: IllustrationId;
   title: string;
   body: string;
   action?: ReactNode;
+  layout?: "compact" | "centered";
 }) {
+  const { height: windowHeight } = useWindowDimensions();
+  const compact = layout === "centered" && windowHeight < 650;
   return (
-    <View className="items-center gap-3 px-8 py-12">
-      {icon && <View className="h-12 w-12 items-center justify-center rounded-tile bg-surface-muted">{icon}</View>}
+    <View
+      className={cn(
+        "items-center",
+        compact ? "gap-2 px-5 py-2" : "gap-3 px-8",
+        layout === "centered" && "flex-1 justify-center",
+        !compact && (layout === "centered" ? "py-8" : "py-12"),
+      )}
+    >
+      {illustration ? <IllustrationView id={illustration} /> : icon && <View className="h-12 w-12 items-center justify-center rounded-tile bg-surface-muted">{icon}</View>}
       <Text variant="heading" className="text-center">
         {title}
       </Text>
