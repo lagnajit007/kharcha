@@ -8,9 +8,11 @@ import { Delete, Fingerprint, Lock } from "@/components/ui/icons";
 import { useDb, useQuery } from "@/db/provider";
 import { getSetting, setSetting } from "@/db/repo";
 import { createPinRecord, readyToCheck, verifyPin, type PinRecord } from "@/lib/pin";
+import { EMPTY_PIN_THROTTLE, nextThrottleState, parseThrottleState, remainingDelayMs } from "@/lib/pin-throttle";
 import { Button, Text, cn } from "@/components/ui/primitives";
 
 const PIN_KEY = "kharcha.lock.pin";
+const PIN_THROTTLE_KEY = "kharcha.lock.pin-throttle";
 export const TIMEOUT_CHOICES = [
   { label: "Immediately", ms: 0 },
   { label: "After 1 minute", ms: 60_000 },
@@ -52,6 +54,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
   const [locked, setLocked] = useState(settings.enabled);
   const [covered, setCovered] = useState(false);
   const backgroundedAt = useRef<number | null>(null);
+  const unlock = useCallback(() => setLocked(false), []);
 
   useEffect(() => {
     if (settings.enabled) ScreenCapture.preventScreenCaptureAsync("lock").catch(() => {});
@@ -77,6 +80,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
   const enable = useCallback(
     async (pin: string, biometric: boolean) => {
       const record = createPinRecord(pin, await Crypto.getRandomBytesAsync(16));
+      await SecureStore.deleteItemAsync(PIN_THROTTLE_KEY);
       await SecureStore.setItemAsync(PIN_KEY, JSON.stringify(record), {
         keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
       });
@@ -90,6 +94,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
 
   const disable = useCallback(async () => {
     await SecureStore.deleteItemAsync(PIN_KEY);
+    await SecureStore.deleteItemAsync(PIN_THROTTLE_KEY);
     mutate((db) => {
       setSetting(db, "lock.enabled", "0");
       setSetting(db, "lock.biometric", "0");
@@ -118,7 +123,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
       >
         {children}
       </View>
-      {settings.enabled && locked && <LockScreen biometric={settings.biometric} onUnlock={() => setLocked(false)} />}
+      {settings.enabled && locked && <LockScreen biometric={settings.biometric} onUnlock={unlock} />}
       {settings.enabled && covered && !locked && <View className="absolute inset-0 bg-canvas" style={ON_TOP} />}
     </LockContext.Provider>
   );
@@ -133,20 +138,38 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string>();
   const [showHelp, setShowHelp] = useState(false);
+  const [remainingMs, setRemainingMs] = useState(0);
+
+  useEffect(() => {
+    const update = async () => {
+      const state = parseThrottleState(await SecureStore.getItemAsync(PIN_THROTTLE_KEY));
+      const remaining = remainingDelayMs(state, globalThis.performance?.now?.() ?? 0);
+      setRemainingMs(remaining);
+    };
+    void update();
+    const timer = setInterval(() => void update(), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const tryBiometric = useCallback(async () => {
-    const ok = (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
-    if (!ok) return;
-    const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: "Unlock Kharcha",
-      cancelLabel: "Use PIN",
-      disableDeviceFallback: true,
-    });
-    if (result.success) onUnlock();
+    try {
+      const ok = (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
+      if (!ok) return setError("Fingerprint or face unlock isn't available. Enter your PIN instead.");
+      const result = await LocalAuthentication.authenticateAsync({
+        promptMessage: "Unlock Kharcha",
+        cancelLabel: "Use PIN",
+        disableDeviceFallback: true,
+      });
+      if (result.success) onUnlock();
+    } catch {
+      setError("Fingerprint or face unlock couldn't start. Enter your PIN instead.");
+    }
   }, [onUnlock]);
 
   useEffect(() => {
-    if (biometric) tryBiometric();
+    if (!biometric) return;
+    const timer = setTimeout(() => void tryBiometric(), 0);
+    return () => clearTimeout(timer);
   }, [biometric, tryBiometric]);
 
   // The digits live in a ref so fast taps never build on a stale render, and taps made while a
@@ -161,6 +184,7 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
   async function press(key: (typeof KEYS)[number]) {
     if (checking.current) return;
     if (key === "bio") return tryBiometric();
+    if (remainingMs > 0) return;
     if (key === "del") return show(entered.current.slice(0, -1));
     const next = (entered.current + key).slice(0, 6);
     show(next);
@@ -169,14 +193,36 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
     checking.current = true;
     try {
       const record = await readPin();
-      if (!record || !readyToCheck(next, record)) return;
+      if (!record) {
+        setError("Kharcha couldn't read the saved PIN. Reopen the app and try again.");
+        show("");
+        return;
+      }
+      if (!readyToCheck(next, record)) return;
       await new Promise((r) => setTimeout(r, 16)); // let the last dot paint before the check
-      if (verifyPin(next, record)) return onUnlock();
+      const throttle = parseThrottleState(await SecureStore.getItemAsync(PIN_THROTTLE_KEY));
+      if (remainingDelayMs(throttle, globalThis.performance?.now?.() ?? 0) > 0) {
+        show("");
+        return;
+      }
+      if (verifyPin(next, record)) {
+        await SecureStore.setItemAsync(PIN_THROTTLE_KEY, JSON.stringify(EMPTY_PIN_THROTTLE));
+        setRemainingMs(0);
+        return onUnlock();
+      }
       // A wrong PIN of the stored length, or 6 digits for older records, starts over.
       if (record.length || next.length === 6) {
         show("");
-        setError("Wrong PIN. Try again.");
+        const current = parseThrottleState(await SecureStore.getItemAsync(PIN_THROTTLE_KEY));
+        const updated = nextThrottleState(current, globalThis.performance?.now?.() ?? 0);
+        await SecureStore.setItemAsync(PIN_THROTTLE_KEY, JSON.stringify(updated));
+        const delay = remainingDelayMs(updated, globalThis.performance?.now?.() ?? 0);
+        setRemainingMs(delay);
+        setError(delay > 0 ? `Too many tries. Try again in ${Math.ceil(delay / 60_000)} minute(s).` : "Wrong PIN. Try again.");
       }
+    } catch {
+      show("");
+      setError("Kharcha couldn't check that PIN. Reopen the app and try again.");
     } finally {
       checking.current = false;
     }
@@ -195,7 +241,7 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
           ))}
         </View>
         {/* Space is kept for the message so the keypad doesn't jump. */}
-        <Text className="min-h-6 text-sindoor">{error ?? ""}</Text>
+        <Text className="min-h-6 text-sindoor">{remainingMs > 0 ? `PIN locked. Try again in ${Math.ceil(remainingMs / 60_000)} minute(s).` : error ?? ""}</Text>
       </View>
       <View className="w-72 flex-row flex-wrap justify-between gap-y-4">
         {KEYS.map((k) => (
@@ -234,10 +280,9 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
       </Button>
       {showHelp && (
         <Text variant="caption" className="text-center">
-          {biometric ? "Use your fingerprint to unlock. " : ""}Your data is encrypted with no way around the lock.
-          Without the PIN
-          {biometric ? " or fingerprint" : ""}, the only option is restoring a backup (coming in a later update) after
-          reinstalling.
+          {biometric ? "Try your fingerprint first. " : ""}Kharcha cannot reset this PIN while locked. Without the PIN
+          {biometric ? " or fingerprint" : ""}, your only recovery is to reinstall Kharcha and restore an encrypted
+          backup. Any changes made since that backup will be lost.
         </Text>
       )}
     </View>
