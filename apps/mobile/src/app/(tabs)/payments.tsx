@@ -1,20 +1,21 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { FlashList } from "@shopify/flash-list";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
-import { useDb, useQuery } from "@/db/provider";
+import { useQuery } from "@/db/provider";
 import {
   countPayments,
-  deletePayment,
   listCategories,
+  listDailySpendTotals,
   listItems,
   listPayments,
   listShops,
   type PaymentRow as Row,
 } from "@/db/repo";
 import { formatINR } from "@/lib/money";
-import { DATE_PRESETS, groupByDay } from "@/lib/days";
+import { groupByDay, monthName } from "@/lib/days";
+import { BETA_FEATURES } from "@/lib/features";
 import { UPI_APPS } from "@/lib/starter";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import {
@@ -26,16 +27,6 @@ import {
 } from "@/components/payments/filter-sheet";
 import { useNow } from "@/hooks/use-now";
 import { TransactionRow } from "@/components/kharcha/transaction-row";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,11 +42,12 @@ import {
   Copy,
   EllipsisVertical,
   Pencil,
-  ReceiptText,
   Search,
   SlidersHorizontal,
   Trash2,
 } from "@/components/ui/icons";
+import { useQuickAddScrollReporter } from "@/components/navigation/quick-add-scroll-context";
+import { useMonthPeriod } from "@/components/period/month-period";
 
 type ListEntry =
   { type: "day"; key: string; label: string; total: number } | { type: "payment"; key: string; payment: Row };
@@ -63,7 +55,7 @@ type ListEntry =
 const STATUS_TABS = [
   { id: undefined, label: "All" },
   { id: "untagged", label: "To tag" },
-  { id: "tagged", label: "Tagged" },
+  ...(BETA_FEATURES.paymentsExtendedTabs ? ([{ id: "tagged", label: "Tagged" }] as const) : []),
 ] as const;
 
 /**
@@ -71,9 +63,9 @@ const STATUS_TABS = [
  * one Filters entry point opening the FilterSheet.
  */
 export default function Payments() {
-  const { mutate } = useDb();
-  const { openAdd, openDetail, openEdit, openDuplicate, notify } = usePaymentsUi();
-  const [deleteTarget, setDeleteTarget] = useState<Row | null>(null);
+  const { openAdd, openDetail, openEdit, openDuplicate, scheduleDelete, isPendingDelete } = usePaymentsUi();
+  const { monthOffset, openMonthPicker } = useMonthPeriod();
+  const reportScrollY = useQuickAddScrollReporter();
   const params = useLocalSearchParams<{
     categoryId?: string;
     shopId?: string;
@@ -86,11 +78,11 @@ export default function Payments() {
   const [query, setQuery] = useState("");
   const [staged, setStaged] = useState<StagedFilters>(EMPTY_STAGED_FILTERS);
   const deferredQuery = useDeferredValue(query);
-  const filterSig = useMemo(() => JSON.stringify({ q: deferredQuery, s: staged }), [deferredQuery, staged]);
+  const filterSig = useMemo(() => JSON.stringify({ q: deferredQuery, s: staged, monthOffset }), [deferredQuery, staged, monthOffset]);
   const [paging, setPaging] = useState({ sig: filterSig, limit: 150 });
   const limit = paging.sig === filterSig ? paging.limit : 150;
   const now = useNow();
-  const filterNow = staged.datePreset === "all" ? 0 : now;
+  const filterNow = staged.useGlobalMonth || staged.datePreset !== "all" ? now : 0;
 
   useEffect(() => {
     if (!params.categoryId && !params.shopId && !params.upiApp && !params.itemId && !params.status) return;
@@ -111,9 +103,14 @@ export default function Payments() {
     return () => clearTimeout(t);
   }, [params.categoryId, params.shopId, params.upiApp, params.itemId, params.status]);
 
-  const sqlFilters = useMemo(() => toPaymentFilters(staged, deferredQuery, filterNow), [staged, deferredQuery, filterNow]);
+  const sqlFilters = useMemo(
+    () => toPaymentFilters(staged, deferredQuery, filterNow, monthOffset),
+    [staged, deferredQuery, filterNow, monthOffset],
+  );
   const totalCount = useQuery((db) => countPayments(db, sqlFilters), [sqlFilters]);
-  const rows = useQuery((db) => listPayments(db, sqlFilters, limit), [sqlFilters, limit]);
+  const dailyTotals = useQuery((db) => listDailySpendTotals(db, sqlFilters), [sqlFilters]);
+  const rawRows = useQuery((db) => listPayments(db, sqlFilters, limit), [sqlFilters, limit]);
+  const rows = useMemo(() => rawRows.filter((p) => !isPendingDelete(p.id)), [rawRows, isPendingDelete]);
   const anyPayments = useQuery((db) => listPayments(db, {}, 1).length > 0);
   const shops = useQuery(listShops);
   const categories = useQuery(listCategories);
@@ -122,14 +119,12 @@ export default function Payments() {
   const entries = useMemo<ListEntry[]>(() => {
     const out: ListEntry[] = [];
     for (const g of groupByDay(rows, now)) {
-      const total = g.items
-        .filter((p) => p.direction === "debit" && p.kind === "spend")
-        .reduce((s, p) => s + p.amountPaise, 0);
+      const total = dailyTotals[g.key] ?? 0;
       out.push({ type: "day", key: `d${g.key}`, label: g.label, total });
       for (const p of g.items) out.push({ type: "payment", key: `p${p.id}`, payment: p });
     }
     return out;
-  }, [rows, now]);
+  }, [rows, now, dailyTotals]);
 
   useEffect(() => {
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -137,21 +132,15 @@ export default function Payments() {
 
   const advCount = activeAdvancedCount(staged);
   const hasAnyFilter = advCount > 0 || staged.status !== undefined || query.trim().length > 0;
-  const periodLabel = DATE_PRESETS.find((p) => p.id === staged.datePreset)?.label ?? "All time";
-
-  const cyclePeriod = () => {
-    const idx = DATE_PRESETS.findIndex((p) => p.id === staged.datePreset);
-    const next = DATE_PRESETS[(idx + 1) % DATE_PRESETS.length];
-    setStaged((s) => ({ ...s, datePreset: next.id }));
-  };
+  const globalMonthLabel = monthName(now, monthOffset);
 
   const activeChips = useMemo(() => {
     const list: { key: string; label: string; clear: () => void }[] = [];
-    if (staged.datePreset !== "all") {
+    if (!staged.useGlobalMonth) {
       list.push({
         key: "date",
-        label: `${periodLabel} ×`,
-        clear: () => setStaged((s) => ({ ...s, datePreset: "all" })),
+        label: "Custom range ×",
+        clear: () => setStaged((s) => ({ ...s, useGlobalMonth: true, datePreset: "all" })),
       });
     }
     if (staged.direction) {
@@ -213,23 +202,17 @@ export default function Payments() {
       });
     }
     return list;
-  }, [staged, periodLabel, categories, shops, items]);
+  }, [staged, categories, shops, items]);
 
   if (!anyPayments) {
     return (
       <Screen title="Payments" bottomInset={false}>
         <Empty
-          icon={<ReceiptText size={24} className="text-text-muted" />}
+          layout="centered"
+          illustration="emptyPaymentsLedger"
           title="No payments yet"
-          body="Let Kharcha read your bank SMS to bring payments in, or add one by hand."
-          action={
-            <View className="gap-2">
-              <Button onPress={() => router.push("/capture")}>Read bank SMS</Button>
-              <Button variant="secondary" onPress={() => openAdd()}>
-                Add a payment
-              </Button>
-            </View>
-          }
+          body="Bank SMS capture is not in this beta. You add payments yourself."
+          action={<Button onPress={() => openAdd()}>Add payment</Button>}
         />
       </Screen>
     );
@@ -265,18 +248,18 @@ export default function Payments() {
         <View className="flex-row items-center justify-between gap-2">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Date period: ${periodLabel}. Tap to switch`}
-            onPress={cyclePeriod}
+            accessibilityLabel={`Date period: ${globalMonthLabel}. Choose month`}
+            onPress={openMonthPicker}
             className={cn(
               "min-h-11 flex-row items-center gap-1.5 rounded-full px-3.5",
-              staged.datePreset !== "all" ? "bg-lime-soft" : "bg-surface-muted",
+              staged.useGlobalMonth ? "bg-lime-soft" : "bg-surface-muted",
             )}
           >
-            <Calendar size={15} className={staged.datePreset !== "all" ? "text-neem" : "text-text-muted"} />
-            <Text variant="label" className={staged.datePreset !== "all" ? "text-neem" : "text-text"} numberOfLines={1}>
-              {periodLabel}
+            <Calendar size={15} className={staged.useGlobalMonth ? "text-neem" : "text-text-muted"} />
+            <Text variant="label" className={staged.useGlobalMonth ? "text-neem" : "text-text"} numberOfLines={1}>
+              {globalMonthLabel}
             </Text>
-            <ChevronDown size={14} className={staged.datePreset !== "all" ? "text-neem" : "text-text-muted"} />
+            <ChevronDown size={14} className={staged.useGlobalMonth ? "text-neem" : "text-text-muted"} />
           </Pressable>
 
           <Pressable
@@ -318,6 +301,8 @@ export default function Payments() {
           keyExtractor={(e) => e.key}
           getItemType={(e) => e.type}
           keyboardShouldPersistTaps="handled"
+          onScroll={(event) => reportScrollY(event.nativeEvent.contentOffset.y)}
+          scrollEventThrottle={16}
           contentContainerClassName="pb-28"
           onEndReachedThreshold={0.4}
           onEndReached={() => {
@@ -331,8 +316,8 @@ export default function Payments() {
                 <Text variant="label" className="text-text-muted">
                   {e.label}
                 </Text>
-                <Text variant="label" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
-                  {formatINR(e.total)}
+                <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
+                  Own spend · {formatINR(e.total)}
                 </Text>
               </View>
             ) : (
@@ -371,7 +356,7 @@ export default function Payments() {
                         <DropdownMenuItem
                           variant="destructive"
                           icon={<Trash2 size={16} className="text-sindoor" />}
-                          onPress={() => setDeleteTarget(e.payment)}
+                          onPress={() => scheduleDelete(e.payment)}
                         >
                           Delete
                         </DropdownMenuItem>
@@ -384,56 +369,46 @@ export default function Payments() {
           }
         />
       ) : (
-        <Empty
-          icon={<Search size={24} className="text-text-muted" />}
-          title="No matching payments"
-          body="Try another search or clear the active filters."
-          action={
-            hasAnyFilter ? (
-              <Button
-                variant="secondary"
-                size="md"
-                onPress={() => {
-                  setQuery("");
-                  setStaged(EMPTY_STAGED_FILTERS);
-                }}
-              >
-                Reset filters
-              </Button>
-            ) : undefined
-          }
-        />
+        <ScrollView
+          className="flex-1"
+          contentContainerClassName="flex-grow"
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Empty
+            layout="centered"
+            illustration={query.trim().length > 0 ? "searchNoResults" : undefined}
+            icon={query.trim().length > 0 ? undefined : <Search size={24} className="text-text-muted" />}
+            title={hasAnyFilter ? "No payments found" : "No payments yet"}
+            body={
+              hasAnyFilter
+                ? "Try another shop name, item, or amount."
+                : "Add a payment yourself to start your spending history."
+            }
+            action={
+              hasAnyFilter ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search and filters"
+                  className="min-h-11 items-center justify-center rounded-full bg-surface-muted px-5"
+                  onPress={() => {
+                    setQuery("");
+                    setStaged(EMPTY_STAGED_FILTERS);
+                  }}
+                >
+                  <Text variant="label" className="text-neem">
+                    Clear
+                  </Text>
+                </Pressable>
+              ) : (
+                <Button onPress={() => openAdd()}>Add payment</Button>
+              )
+            }
+          />
+        </ScrollView>
       )}
 
       <FilterSheet sheetRef={filterSheetRef} applied={staged} query={deferredQuery} onApply={setStaged} />
-
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this payment?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {deleteTarget
-                ? `${formatINR(deleteTarget.amountPaise)} at ${deleteTarget.shopName ?? "this payee"} will be removed with its items.`
-                : ""}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep it</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onPress={() => {
-                if (!deleteTarget) return;
-                const target = deleteTarget;
-                setDeleteTarget(null);
-                mutate((db) => deletePayment(db, target.id));
-                notify(`Deleted ${formatINR(target.amountPaise)} at ${target.shopName ?? "payee"}`);
-              }}
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </Screen>
   );
 }

@@ -15,6 +15,8 @@ import {
   deleteAutoRule,
   deleteGoal,
   deletePayment,
+  earliestPaymentAt,
+  paymentMonthOffsets,
   deleteUnusedItem,
   findMatchingPaymentsForReceipt,
   findPaymentByUpiRef,
@@ -662,6 +664,16 @@ describe("search (A5)", () => {
 });
 
 describe("monthSummary (A6)", () => {
+  it("finds the earliest recorded payment for period-picker bounds", async () => {
+    const { db } = await fresh();
+    expect(earliestPaymentAt(db)).toBeNull();
+    const earliest = at("2025-12-31T23:59:00+05:30");
+    savePayment(db, { amountPaise: 1000, shopName: "Old", upiApp: "gpay", occurredAt: earliest, lines: [] }, NOW);
+    savePayment(db, { amountPaise: 1000, shopName: "New", upiApp: "gpay", occurredAt: NOW, lines: [] }, NOW);
+    expect(earliestPaymentAt(db)).toBe(earliest);
+    expect(paymentMonthOffsets(db, NOW)).toEqual([-11, 0]);
+  });
+
   it("compares this month with last, counting only own spend", async () => {
     const { db } = await fresh();
     const add = (amountPaise: number, iso: string, item: string, extra: object = {}) =>

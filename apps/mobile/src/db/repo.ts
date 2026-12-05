@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import { amountBucket, splitEvenly } from "../lib/split";
-import { comparableMonthEnd, isFuture, monthRange } from "../lib/days";
+import { comparableMonthEnd, isFuture, monthOffsetForTimestamp, monthRange } from "../lib/days";
 import { FALLBACK_CATEGORY, STARTER_CATEGORIES, STARTER_ITEMS, starterByAmount } from "../lib/starter";
 import {
   account,
@@ -743,6 +743,18 @@ export function countPayments(db: Db, f: PaymentFilters = {}): number {
       .where(where.length ? and(...where) : undefined)
       .get()?.n ?? 0,
   );
+}
+
+/** Earliest recorded payment timestamp for month-picker bounds, or null for an empty ledger. */
+export function earliestPaymentAt(db: Db): number | null {
+  const value = db.select({ earliest: sql<number | null>`min(${payment.occurredAt})` }).from(payment).get()?.earliest;
+  return value === null || value === undefined ? null : Number(value);
+}
+
+/** Month offsets with at least one payment, computed only when the user opens the month picker. */
+export function paymentMonthOffsets(db: Db, now: number): number[] {
+  const timestamps = db.select({ occurredAt: payment.occurredAt }).from(payment).all();
+  return [...new Set(timestamps.map(({ occurredAt }) => monthOffsetForTimestamp(now, occurredAt)))].sort((a, b) => a - b);
 }
 
 /** Full filtered day totals for the history headers, independent of the currently loaded page. */

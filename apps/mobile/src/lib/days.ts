@@ -17,6 +17,23 @@ export function monthRange(now: number, offset = 0) {
   };
 }
 
+export function monthOffsetForTimestamp(now: number, timestamp: number): number {
+  const [nowYear, nowMonth] = istDayKey(now).split("-").map(Number);
+  const [targetYear, targetMonth] = istDayKey(timestamp).split("-").map(Number);
+  return (targetYear - nowYear) * 12 + targetMonth - nowMonth;
+}
+
+export function monthAtOffset(now: number, offset: number): { year: number; month: number } {
+  const [year, month] = istDayKey(now).split("-").map(Number);
+  const index = year * 12 + month - 1 + offset;
+  return { year: Math.floor(index / 12), month: ((index % 12) + 12) % 12 + 1 };
+}
+
+export function monthOffsetForYearMonth(now: number, year: number, month: number): number {
+  const [nowYear, nowMonth] = istDayKey(now).split("-").map(Number);
+  return (year - nowYear) * 12 + month - nowMonth;
+}
+
 /** Exclusive end of a prior month at the same IST day and time as `now`, clamped for short months. */
 export function comparableMonthEnd(now: number, offset: number): number {
   const current = monthRange(now, 0);

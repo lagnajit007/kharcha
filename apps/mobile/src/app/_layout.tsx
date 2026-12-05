@@ -1,6 +1,6 @@
 import "../global.css";
 import { useEffect } from "react";
-import { View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
@@ -14,12 +14,14 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { PortalHost } from "@rn-primitives/portal";
-import { DatabaseProvider } from "@/db/provider";
+import { DatabaseProvider, useDb } from "@/db/provider";
 import { LockProvider } from "@/lock/lock";
 import { PaymentsUiProvider } from "@/components/payments/payments-ui";
 import { CaptureProvider } from "@/capture/capture-provider";
 import { Text } from "@/components/ui/primitives";
-import { ShieldCheck } from "@/components/ui/icons";
+import { ShieldCheck, Wallet } from "@/components/ui/icons";
+import { ThemeProvider, useThemeColors } from "@/components/ui/theme";
+import { MonthPeriodProvider } from "@/components/period/month-period";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -60,25 +62,82 @@ function ErrorScreen({ reason }: { reason: keyof typeof ERRORS }) {
   );
 }
 
-export default function RootLayout() {
-  // DESIGN.md §3: Inter 500–800, bundled with the app (no network). The splash stays until they load.
-  const [fontsLoaded, fontError] = useFonts({ Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold });
-  if (!fontsLoaded && !fontError) return null;
+function LoadingScreen() {
+  const colors = useThemeColors();
   return (
-    <GestureHandlerRootView className="flex-1">
-      <StatusBar style="auto" />
-      <DatabaseProvider renderLoading={() => null} renderError={(reason) => <ErrorScreen reason={reason} />}>
-        <HideSplash />
-        <LockProvider>
-          <CaptureProvider>
-            <BottomSheetModalProvider>
+    <View
+      className="flex-1 items-center justify-center gap-4 bg-canvas px-8"
+      accessibilityRole="progressbar"
+      accessibilityLabel="Opening Kharcha"
+    >
+      <HideSplash />
+      <View className="h-14 w-14 items-center justify-center rounded-card bg-lime-soft">
+        <Wallet size={26} className="text-neem" />
+      </View>
+      <Text variant="heading" className="text-center">
+        Opening Kharcha
+      </Text>
+      <Text variant="caption" className="text-center">
+        Getting your encrypted data ready on this phone.
+      </Text>
+      <ActivityIndicator color={colors.neem} />
+    </View>
+  );
+}
+
+function FontLoadingScreen() {
+  const colors = useThemeColors();
+  return (
+    <View className="flex-1 items-center justify-center gap-4 bg-canvas px-8">
+      <HideSplash />
+      <Text variant="heading" className="text-center">
+        Opening Kharcha
+      </Text>
+      <Text variant="caption" className="text-center">
+        Preparing the app on this phone.
+      </Text>
+      <ActivityIndicator color={colors.neem} />
+    </View>
+  );
+}
+
+function ThemedApplication() {
+  const { db } = useDb();
+  return (
+    <ThemeProvider db={db}>
+      <HideSplash />
+      <LockProvider>
+        <CaptureProvider>
+          <BottomSheetModalProvider>
+            <MonthPeriodProvider>
               <PaymentsUiProvider>
                 <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }} />
                 <PortalHost />
               </PaymentsUiProvider>
-            </BottomSheetModalProvider>
-          </CaptureProvider>
-        </LockProvider>
+            </MonthPeriodProvider>
+          </BottomSheetModalProvider>
+        </CaptureProvider>
+      </LockProvider>
+    </ThemeProvider>
+  );
+}
+
+export default function RootLayout() {
+  // DESIGN.md §3: Inter 500–800, bundled with the app (no network). The splash stays until they load.
+  const [fontsLoaded, fontError] = useFonts({ Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold });
+  if (!fontsLoaded && !fontError) {
+    return (
+      <GestureHandlerRootView className="flex-1">
+        <StatusBar style="auto" />
+        <FontLoadingScreen />
+      </GestureHandlerRootView>
+    );
+  }
+  return (
+    <GestureHandlerRootView className="flex-1">
+      <StatusBar style="auto" />
+      <DatabaseProvider renderLoading={() => <LoadingScreen />} renderError={(reason) => <ErrorScreen reason={reason} />}>
+        <ThemedApplication />
       </DatabaseProvider>
     </GestureHandlerRootView>
   );

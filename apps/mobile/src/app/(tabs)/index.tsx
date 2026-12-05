@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
@@ -32,6 +31,7 @@ import { Button, Divider, Empty, Section, Text, cn } from "@/components/ui/primi
 import { Screen } from "@/components/ui/screen";
 import { ChevronLeft, ChevronRight } from "@/components/ui/icons";
 import { useQuickAddScrollReporter } from "@/components/navigation/quick-add-scroll-context";
+import { useMonthPeriod } from "@/components/period/month-period";
 import { BrandLockup } from "@/components/kharcha/brand-lockup";
 
 const RECENT_ROWS = 5;
@@ -85,7 +85,7 @@ export default function Home() {
   const { openAdd, openDetail, notify, isPendingDelete } = usePaymentsUi();
   const reportScrollY = useQuickAddScrollReporter();
   const now = useNow();
-  const [monthOffset, setMonthOffset] = useState(0);
+  const { monthOffset, earliestOffset, setMonthOffset, openMonthPicker } = useMonthPeriod();
   const totalPayments = useQuery((db) => countPayments(db));
   const taggedCount = useQuery(countTaggedPayments);
   const s = useQuery((db) => monthSummary(db, now, monthOffset), [now, monthOffset]);
@@ -118,22 +118,24 @@ export default function Home() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Previous month"
+          accessibilityState={{ disabled: monthOffset <= earliestOffset }}
+          disabled={monthOffset <= earliestOffset}
           hitSlop={6}
-          onPress={() => setMonthOffset((m) => m - 1)}
-          className="h-9 w-9 items-center justify-center rounded-full active:bg-surface"
+          onPress={() => setMonthOffset(monthOffset - 1)}
+          className={cn("h-9 w-9 items-center justify-center rounded-full active:bg-surface", monthOffset <= earliestOffset && "opacity-35")}
         >
           <ChevronLeft size={16} className="text-text" />
         </Pressable>
-        <Text variant="label" className="px-1.5" numberOfLines={1}>
-          {monthName(now, monthOffset)}
-        </Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Choose month, ${monthName(now, monthOffset)}`} onPress={openMonthPicker} className="min-h-9 justify-center px-1.5">
+          <Text variant="label" numberOfLines={1}>{monthName(now, monthOffset)}</Text>
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Next month"
           accessibilityState={{ disabled: !canGoNext }}
           disabled={!canGoNext}
           hitSlop={6}
-          onPress={() => setMonthOffset((m) => Math.min(0, m + 1))}
+          onPress={() => setMonthOffset(monthOffset + 1)}
           className={cn("h-9 w-9 items-center justify-center rounded-full", canGoNext ? "active:bg-surface" : "opacity-35")}
         >
           <ChevronRight size={16} className="text-text" />
@@ -155,13 +157,15 @@ export default function Home() {
         scrollEventThrottle={16}
       >
         <MoneyCard
-          monthLabel={monthOffset === 0 ? `${monthName(now, 0)} (to date)` : monthName(now, monthOffset)}
+          monthLabel={monthName(now, monthOffset)}
           thisMonthPaise={s.thisMonthPaise}
           lastMonthPaise={s.lastMonthPaise}
-          lastMonthLabel={monthOffset === 0 ? `${monthName(now, -1)} (full month)` : monthName(now, monthOffset - 1)}
-          receivedPaise={s.receivedPaise}
+          lastMonthLabel={monthName(now, monthOffset - 1)}
+          hasHistoryBeforePrevious={s.hasHistoryBeforePrevious}
+          refundPaise={s.refundPaise}
           refundsExceedSpend={s.refundsExceedSpend}
-          onPress={() => router.navigate("/items")}
+          currentMonth={monthOffset === 0}
+          onPress={() => router.navigate("/payments")}
         />
 
         <InboxCard
