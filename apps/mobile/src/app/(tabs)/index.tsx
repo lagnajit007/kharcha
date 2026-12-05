@@ -19,7 +19,7 @@ import {
   untagPayment,
 } from "@/db/repo";
 import { formatINR, formatINRCompact } from "@/lib/money";
-import { monthName } from "@/lib/days";
+import { monthName, summaryAsOf } from "@/lib/days";
 import { categoryColour, itemEmoji } from "@/lib/starter";
 import { dismissTagPrompt } from "@/capture/tag-prompts";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
@@ -88,7 +88,7 @@ export default function Home() {
   const { monthOffset, earliestOffset, setMonthOffset, openMonthPicker } = useMonthPeriod();
   const totalPayments = useQuery((db) => countPayments(db));
   const taggedCount = useQuery(countTaggedPayments);
-  const s = useQuery((db) => monthSummary(db, now, monthOffset), [now, monthOffset]);
+  const s = useQuery((db) => monthSummary(db, summaryAsOf(now), monthOffset), [now, monthOffset]);
   const toTagCount = useQuery(countToTag);
   const toTagRaw = useQuery((db) => listToTag(db, 3));
   const toTag = toTagRaw.filter((p) => !isPendingDelete(p.id));

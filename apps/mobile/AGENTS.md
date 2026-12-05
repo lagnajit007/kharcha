@@ -1,41 +1,64 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+﻿# Kharcha Mobile Application Instructions
 
-## Expo has changed — do not trust your training data
+## Project context
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
+- Application: Kharcha
+- Location: `apps/mobile`
+- Framework: Expo ~58.1.0
+- React Native: 0.88.1
+- React: 19.3.0
+- Navigation: Expo Router
+- Styling: NativeWind
+- Database layer: Drizzle ORM
+- Primary platform: Android
+  Always inspect the current source and installed package versions before implementation. Do not assume APIs from older Expo or React Native releases are compatible.
 
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+## Required skill usage
 
-## Commands
+Select skills according to the task:
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+- `mobile-ui-ux`: before designing or substantially changing user flows, screens or navigation.
+- `android-unslop`: when auditing or refining visual design and Android usability.
+- `expo-react-native-engineering`: for normal mobile implementation and Expo workflows.
+- `android-engineering`: only for native Android code, Gradle configuration, platform APIs or native modules.
+  For substantial screen work, combine the relevant UX, visual and Expo engineering skills.
 
-```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
-```
+## UX and visual quality
 
-Run lint and typecheck before declaring any task done.
+- Prioritize clarity, speed, consistency and low-friction interactions.
+- Respect Android interaction conventions and system insets.
+- Maintain consistent typography, spacing, colors, icons, radii and component behavior.
+- Avoid generic template-like interfaces and unnecessary decoration.
+- Design all relevant states: loading, empty, error, success, pressed, focused and disabled.
+- Consider accessibility, touch target sizes, contrast and text scaling.
+- Reuse established Kharcha design patterns. Do not invent a second design system.
 
-## Navigation & Routing
+## Implementation rules
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+- Inspect existing screens, components, navigation and state management before editing.
+- Follow existing Expo Router and React Native conventions.
+- Prefer existing dependencies and shared components.
+- Avoid unnecessary web-only APIs and browser assumptions.
+- Respect safe areas, keyboard behavior, Android back navigation and lifecycle behavior.
+- Keep business logic separate from presentation where the existing architecture supports it.
+- Do not introduce mock data into production flows unless explicitly requested.
 
-## Building with EAS
+## Local data and security
 
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
+- Preserve existing Drizzle schemas, migrations and database behavior.
+- Treat locally stored financial data and encryption-related material as sensitive.
+- Do not bypass authentication, secure storage or database protection.
+- Never log sensitive financial records, credentials or encryption keys.
+- Ask before destructive database changes or data resets.
 
-## Rules
+## Verification
 
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+Run commands from `apps/mobile`:
+
+- `npm run lint`
+- `npm run typecheck`
+- `npm run test`
+- `npm run doctor`
+- `npm run android` when a native Android run is needed.
+  Verify meaningful UI changes on an Android device or emulator when possible. Check layout, keyboard behavior, navigation, system bars and touch interactions.
+  Do not claim device verification if it was not performed.

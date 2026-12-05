@@ -196,10 +196,14 @@ export function TagSheet({
       {mode === "owed" && (
         <OwedForm
           amountPaise={p.amountPaise}
-          onCancel={() => setMode("main")}
+          onCancel={() => {
+            setSplitError(undefined);
+            setMode("main");
+          }}
           onSave={(opts) => {
             try {
               mutate((db) => markPaidForOther(db, paymentId, opts));
+              setSplitError(undefined);
               dismissTagPrompt(paymentId);
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
               onTagged(opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you");

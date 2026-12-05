@@ -6,10 +6,10 @@ import * as Haptics from "expo-haptics";
 import { useQuery } from "@/db/provider";
 import { getSetting } from "@/db/repo";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
-import { ChartColumn, House, Plus, ReceiptText } from "@/components/ui/icons";
+import { ChartColumn, House, ReceiptText } from "@/components/ui/icons";
 import { cn } from "@/components/ui/primitives";
-import { useThemeColors } from "@/components/ui/theme";
 import { QuickAddScrollProvider } from "@/components/navigation/quick-add-scroll-context";
+import { QuickAddButton } from "@/components/navigation/quick-add-button";
 
 const TABS = {
   index: { label: "Home", Icon: House },
@@ -25,7 +25,6 @@ type BottomTabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs
  */
 function TabBar({ state }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const colors = useThemeColors();
   const tab = (name: keyof typeof TABS) => {
     const i = state.routes.findIndex((r) => r.name === name);
     if (i < 0) return null;
@@ -119,19 +118,14 @@ export default function TabsLayout() {
         </Tabs>
       </QuickAddScrollProvider>
       {!hideFab && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add payment"
+        <QuickAddButton
+          compact={compactFab}
+          bottomOffset={Math.max(insets.bottom, 6) + 80}
           onPress={() => {
             Haptics.selectionAsync().catch(() => {});
             openAdd();
           }}
-          style={{ bottom: Math.max(insets.bottom, 6) + 80, elevation: 4 }}
-          className={`absolute right-5 h-[52px] items-center justify-center rounded-full bg-lime active:scale-[0.96] active:bg-lime-strong ${compactFab ? "w-[52px]" : "flex-row gap-2.5 px-5"}`}
-        >
-          <Plus size={22} strokeWidth={2.1} className="text-neem" />
-          {!compactFab && <RNText className="font-sans-bold text-label text-neem">Add payment</RNText>}
-        </Pressable>
+        />
       )}
     </View>
   );

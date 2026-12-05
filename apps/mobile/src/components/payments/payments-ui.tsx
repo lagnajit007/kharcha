@@ -33,6 +33,7 @@ import { ReceiptEdge } from "@/components/kharcha/receipt-edge";
 import { TagSheet, type TagActionOffer } from "@/components/kharcha/tag-sheet";
 import { PaymentForm } from "./payment-sheet";
 import { useNow } from "@/hooks/use-now";
+import { toastBottomOffset } from "@/lib/toast-position";
 
 type Ctx = {
   openAdd: (prefill?: { amountPaise?: number | null }) => void;
@@ -98,7 +99,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
   } | null>(null);
   const sheetOpen = formOpen || detailId !== null || tagId !== null;
   const inTabs = segments[0] === "(tabs)";
-  const toastBottom = inTabs ? Math.max(insets.bottom, 6) + 80 : Math.max(insets.bottom, 12) + 12;
+  const toastBottom = toastBottomOffset(inTabs, insets.bottom);
 
   const flushPendingDeletes = useCallback(() => {
     const ids = [...deleteTimersRef.current.keys()];
@@ -343,7 +344,7 @@ function TagSheetHost({
   return <TagSheet paymentId={paymentId} onTagged={onTagged} onDetails={() => onDetails(p)} />;
 }
 
-function PaymentDetail({
+export function PaymentDetail({
   id,
   onEdit,
   onNotify,
@@ -491,10 +492,14 @@ function PaymentDetail({
         {owedMode ? (
           <OwedForm
             amountPaise={p.amountPaise}
-            onCancel={() => setOwedMode(false)}
+            onCancel={() => {
+              setSplitError(undefined);
+              setOwedMode(false);
+            }}
             onSave={(opts) => {
               try {
                 mutate((db) => markPaidForOther(db, p.id, opts));
+                setSplitError(undefined);
                 setOwedMode(false);
                 onNotify(opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you");
               } catch (error) {
@@ -504,7 +509,6 @@ function PaymentDetail({
           />
         ) : (
           <>
-            {splitError && <Text className="text-label text-sindoor">{splitError}</Text>}
             <View className="gap-1">
               <Text variant="label" className="text-text-muted">
                 What it bought
@@ -548,7 +552,15 @@ function PaymentDetail({
             ) : null}
 
             {p.kind === "spend" && p.direction === "debit" && (
-              <Button variant="tertiary" size="md" className="self-start" onPress={() => setOwedMode(true)}>
+              <Button
+                variant="tertiary"
+                size="md"
+                className="self-start"
+                onPress={() => {
+                  setSplitError(undefined);
+                  setOwedMode(true);
+                }}
+              >
                 Paid for someone else
               </Button>
             )}
@@ -568,6 +580,7 @@ function PaymentDetail({
             </View>
           </>
         )}
+        {splitError && <Text className="text-label text-sindoor">{splitError}</Text>}
     </BottomSheetScrollView>
   );
 }

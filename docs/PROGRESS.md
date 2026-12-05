@@ -1,6 +1,6 @@
-﻿# Beta implementation progress
+# Beta implementation progress
 
-- Phase: 6 blocked on generated native metadata and release-owner setup
-- Task: QA candidate build and runtime handoff
-- Status: Prior task committed as `d1ad506`. Preserved the previous ignored native directory at `apps/mobile/android.prebuild-backup` (1,245 files), regenerated Android metadata with Expo prebuild, and built successfully. Verified APK identity `app.kharcha.android.qa`, version `1.0.0` code 2, SHA-256 `59BACC4D427A1630FA5AC0DE70819D4E4079E6495A181E6208C56FDBD21EF51E`; installed only to that QA package. Device stayed on native splash with Metro enabled; UI acceptance is unproven. A subsequent menu key/screenshot sequence unexpectedly showed Gallery rather than Kharcha, so no further device interaction will occur. Metro remains running. Evidence is outside the repo under `D:\Kbeta-evidence`.
-- Next step: Continue source and non-device release checks; device QA requires a deliberate, QA-only recovery and visual check after resolving why the debug app does not load its JS bundle.
+- Phase: 6 (auditing & closing runnable QA + blueprint gaps from Phases 1-5)
+- Task: Commit verified QA visual/Home-total/split-error fixes
+- Status: Verified on `app.kharcha.android.qa`: `+ Add payment` dark-mode contrast (`text-on-lime`), snackbar above FAB (`toastBottomOffset`), `summaryAsOf` Home total refresh, and synthetic `Beta QA Cafe` deletion. Fixed `PaymentDetail` hiding `splitError` while `OwedForm` stays open (`payment-detail-split.test.tsx`), and removed unused `colors` in `(tabs)/_layout.tsx` (ESLint 0 warnings).
+- Next step: Commit these explicit paths, then audit and complete remaining runnable items across Phases 1-5 (copy inventory/lint, feedback screen/endpoint, and QA device checks for SQLCipher, lock throttle, backup, themes/200% font, and period sync).

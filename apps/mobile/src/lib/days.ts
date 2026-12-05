@@ -17,6 +17,11 @@ export function monthRange(now: number, offset = 0) {
   };
 }
 
+/** Use the actual read time for spending totals so a stale display clock cannot exclude a just-saved payment. */
+export function summaryAsOf(cachedNow: number, observedNow = Date.now()) {
+  return Math.max(cachedNow, observedNow);
+}
+
 export function monthOffsetForTimestamp(now: number, timestamp: number): number {
   const [nowYear, nowMonth] = istDayKey(now).split("-").map(Number);
   const [targetYear, targetMonth] = istDayKey(timestamp).split("-").map(Number);
