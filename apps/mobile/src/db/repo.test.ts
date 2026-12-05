@@ -825,6 +825,30 @@ describe("monthSummary (A6)", () => {
     expect(oct.recent).toHaveLength(1);
   });
 
+  it("allocates a linked split refund to own spend in proportion to the original split", async () => {
+    const { db } = await fresh();
+    const purchaseId = savePayment(
+      db,
+      { amountPaise: 10_000, shopName: "Market", upiApp: "gpay", occurredAt: NOW, lines: [] },
+      NOW,
+    );
+    markPaidForOther(db, purchaseId, { kind: "paid_for_other", personName: "Asha", mySharePaise: 4_000 }, NOW);
+    const refundId = savePayment(
+      db,
+      { amountPaise: 2_501, shopName: "Market", upiApp: "gpay", occurredAt: NOW, lines: [] },
+      NOW,
+    );
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { sql: rawSql } = require("drizzle-orm");
+    db.run(rawSql`update payment set direction = 'credit', kind = 'refund', linked_payment_id = ${purchaseId} where id = ${refundId}`);
+
+    const summary = monthSummary(db, NOW);
+    // floor(2,501 × 4,000 ÷ 10,000) = 1,000 paise allocated to own share.
+    expect(summary.thisMonthPaise).toBe(3_000);
+    expect(summary.refundPaise).toBe(1_000);
+    expect(summary.receivedPaise).toBe(2_501);
+  });
+
   it("flags when monthly refunds exceed own spending while keeping the displayed total at zero", async () => {
     const { db } = await fresh();
     savePayment(db, { amountPaise: 10_000, shopName: "Market", upiApp: "gpay", occurredAt: NOW, lines: [] }, NOW);

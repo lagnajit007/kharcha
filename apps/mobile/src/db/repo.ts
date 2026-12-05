@@ -908,20 +908,47 @@ export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
         .where(and(isOwnSpend, gte(payment.occurredAt, from), lt(payment.occurredAt, to)))
         .get()?.s ?? 0,
     );
-    const refunded = Number(
-      db
-        .select({ s: sql<number>`coalesce(sum(${payment.amountPaise}), 0)` })
+    const refundRows = db
+      .select({ amountPaise: payment.amountPaise, linkedPaymentId: payment.linkedPaymentId })
+      .from(payment)
+      .where(
+        and(
+          eq(payment.direction, "credit"),
+          eq(payment.kind, "refund"),
+          gte(payment.occurredAt, from),
+          lt(payment.occurredAt, to),
+        ),
+      )
+      .all();
+    const refunded = refundRows.reduce((sum, refund) => {
+      if (refund.linkedPaymentId === null) return sum + refund.amountPaise;
+      const original = db
+        .select({ id: payment.id, amountPaise: payment.amountPaise, direction: payment.direction, kind: payment.kind })
         .from(payment)
-        .where(
-          and(
-            eq(payment.direction, "credit"),
-            eq(payment.kind, "refund"),
-            gte(payment.occurredAt, from),
-            lt(payment.occurredAt, to),
-          ),
-        )
-        .get()?.s ?? 0,
-    );
+        .where(eq(payment.id, refund.linkedPaymentId))
+        .get();
+      if (!original || original.direction !== "debit" || original.kind !== "spend") {
+        return sum + refund.amountPaise;
+      }
+      const owedPaise = Number(
+        db
+          .select({ s: sql<number>`coalesce(sum(${payment.amountPaise}), 0)` })
+          .from(payment)
+          .where(
+            and(
+              eq(payment.linkedPaymentId, original.id),
+              eq(payment.direction, "debit"),
+              inArray(payment.kind, ["paid_for_other", "reimbursable"]),
+            ),
+          )
+          .get()?.s ?? 0,
+      );
+      const originalTotal = original.amountPaise + owedPaise;
+      const ownRefund = originalTotal > original.amountPaise
+        ? Math.floor((refund.amountPaise * original.amountPaise) / originalTotal)
+        : refund.amountPaise;
+      return sum + ownRefund;
+    }, 0);
     return { paise: Math.max(0, spent - refunded), refundedPaise: refunded, refundsExceedSpend: refunded > spent };
   };
   const currentTotal = total(cur.from, currentEnd);
