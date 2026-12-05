@@ -1,6 +1,6 @@
 # Beta implementation progress
 
 - Phase: 4
-- Task: H2 like-for-like monthly comparison
-- Status: Current month totals now stop at the current instant and prior-month comparison stops at the same IST day/time (clamped to shorter months); regression reproduces the prior bug and repo suite passes (58 tests), typecheck and lint pass
-- Next step: Redesign the Home money card to remove misleading bar/pill, apply the nine comparison states and ₹500 threshold, and make amount navigation open the same period in Payments
+- Task: H1-H4 Home spending card and like-for-like comparison
+- Status: Removed the ratio bar and comparison pill, added copy for zero/first/no-spend/equal/up/down states, gated percentage at a ₹500 prior baseline, separated refund amount, and limited current/prior totals to matching IST day/time. Home comparison, card, and repo tests pass; typecheck/lint pass.
+- Next step: Implement the shared month-period state and sheet for Home, Payments, and Items; route the Home amount into Payments for that same period (H5/P1-P8)

@@ -910,10 +910,17 @@ export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
         )
         .get()?.s ?? 0,
     );
-    return { paise: Math.max(0, spent - refunded), refundsExceedSpend: refunded > spent };
+    return { paise: Math.max(0, spent - refunded), refundedPaise: refunded, refundsExceedSpend: refunded > spent };
   };
   const currentTotal = total(cur.from, currentEnd);
   const previousTotal = total(prev.from, previousEnd);
+  const hasHistoryBeforePrevious = Boolean(
+    db
+      .select({ id: payment.id })
+      .from(payment)
+      .where(and(isOwnSpend, lt(payment.occurredAt, prev.from)))
+      .get(),
+  );
   const receivedPaise = Number(
     db
       .select({ s: sql<number>`coalesce(sum(${payment.amountPaise}), 0)` })
@@ -989,6 +996,8 @@ export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
   return {
     thisMonthPaise: currentTotal.paise,
     lastMonthPaise: previousTotal.paise,
+    hasHistoryBeforePrevious,
+    refundPaise: currentTotal.refundedPaise,
     refundsExceedSpend: currentTotal.refundsExceedSpend,
     receivedPaise,
     topItems,

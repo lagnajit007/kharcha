@@ -805,6 +805,7 @@ describe("monthSummary (A6)", () => {
     expect(nov.thisMonthPaise).toBe(38_000);
     expect(nov.lastMonthPaise).toBe(30_000);
     expect(nov.receivedPaise).toBe(32_000);
+    expect(nov.refundPaise).toBe(12_000);
 
     const oct = monthSummary(db, NOW, -1);
     expect(oct.thisMonthPaise).toBe(30_000);
