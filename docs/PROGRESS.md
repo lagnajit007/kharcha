@@ -1,4 +1,4 @@
-﻿- Phase: 2 source reconciliation
-- Task: Commit V2 backup implementation and test support
-- Status: The full Phase 5 gate already exercised this exact candidate state: 33 Jest suites / 216 tests, typecheck, lint pass with one existing warning. V2 AES-GCM/Argon2id code, restore/key-preservation, CSV safety, and Expo Crypto test adapter are directly used by committed tests.
-- Next step: Commit this focused backup group, then reconcile beta UX/release support and manual-only capture changes by explicit file list.
+﻿- Phase: 3 source reconciliation
+- Task: Lock beta scope to manual-first release behavior
+- Status: Full phase gate covers this exact state: 33 Jest suites / 216 tests, typecheck, lint pass with one pre-existing warning. Audited dev-only capture/AI paths, beta-disabled recap, and onboarding/share behavior; SMS, notification capture, OCR, AI and recap remain disabled in release.
+- Next step: Commit these explicit paths, then commit beta package identity/QA isolation and the UI/theme/merchant work.

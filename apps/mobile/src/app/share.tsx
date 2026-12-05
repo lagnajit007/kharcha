@@ -54,7 +54,7 @@ function toDraftLines(parsed: ParsedReceipt): DraftLine[] {
  * Runs offline OCR first, preserves extracted amounts verbatim, highlights discrepancies,
  * suggests matching ±24h payments without auto-attaching, and supports opt-in own-key Gemini fallback.
  */
-export default function ShareReceiptScreen() {
+function ShareReceiptDevelopmentScreen() {
   const params = useLocalSearchParams<{
     text?: string;
     imagePath?: string;
@@ -528,7 +528,7 @@ export default function ShareReceiptScreen() {
                   accessibilityLabel="Add receipt item"
                   hitSlop={8}
                   onPress={() => addCustomLine()}
-                  className="flex-row items-center gap-1 rounded-pill px-2.5 py-1.5 active:bg-surface-muted"
+                  className="rounded-pill flex-row items-center gap-1 px-2.5 py-1.5 active:bg-surface-muted"
                 >
                   <Plus size={14} className="text-neem" />
                   <Text variant="label" className="text-neem">
@@ -716,5 +716,23 @@ function SummaryLine({
         {negative && paise > 0 ? `-${formatINR(paise)}` : formatINR(paise)}
       </Text>
     </View>
+  );
+}
+
+export default function ShareReceiptScreen() {
+  if (__DEV__) return <ShareReceiptDevelopmentScreen />;
+
+  return (
+    <Screen title="Receipt import" showSettings={false}>
+      <View className="gap-3 px-5">
+        <Text>
+          Receipt screenshots and order-text parsing aren&apos;t included in this Kharcha release. You can add the
+          payment by hand from Home.
+        </Text>
+        <Button variant="secondary" onPress={() => router.replace("/")}>
+          Go to Home
+        </Button>
+      </View>
+    </Screen>
   );
 }

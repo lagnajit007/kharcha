@@ -13,24 +13,38 @@ import { dispatchPendingAlerts } from "./alerts";
 
 export const SMS_TASK = "kharcha-sms-backfill";
 
+class BackgroundCaptureStoppedError extends Error {}
+let captureGeneration = 0;
+
+/** Invalidate any currently running task before the app clears its stored records. */
+export function stopBackgroundCapture() {
+  captureGeneration++;
+}
+
 TaskManager.defineTask(SMS_TASK, async () => {
+  // A registered task from an older version must not read SMS in a release build.
+  if (!__DEV__) return BackgroundTask.BackgroundTaskResult.Success;
+  const taskGeneration = captureGeneration;
   try {
     if (!hasSmsPermission()) return BackgroundTask.BackgroundTaskResult.Success;
     const { db, sqlite } = await openDatabase({ existingOnly: true });
-    if (!isSmsEnabled(db)) {
-      sqlite.closeSync();
-      return BackgroundTask.BackgroundTaskResult.Success;
-    }
-    const run = <T>(fn: (d: Db) => T) => fn(db);
     try {
+      if (taskGeneration !== captureGeneration || !isSmsEnabled(db)) {
+        return BackgroundTask.BackgroundTaskResult.Success;
+      }
       const cursor = backfillCursor(db);
-      await backfill(run, cursor.sinceMs, undefined, cursor.sinceId);
-      run((d) => dispatchPendingAlerts(d));
+      const guardedRun = <T,>(fn: (d: Db) => T): T => {
+        if (taskGeneration !== captureGeneration) throw new BackgroundCaptureStoppedError();
+        return fn(db);
+      };
+      await backfill(guardedRun, cursor.sinceMs, undefined, cursor.sinceId);
+      guardedRun((d) => dispatchPendingAlerts(d));
     } finally {
       sqlite.closeSync();
     }
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch {
+    if (taskGeneration !== captureGeneration) return BackgroundTask.BackgroundTaskResult.Success;
     return BackgroundTask.BackgroundTaskResult.Failed;
   }
 });

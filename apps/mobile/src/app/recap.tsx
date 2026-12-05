@@ -13,6 +13,23 @@ import { Screen } from "@/components/ui/screen";
 
 /** Monthly recap card with receipt edge (PRD E4). */
 export default function Recap() {
+  return __DEV__ ? <MonthlyRecap /> : <RecapUnavailable />;
+}
+
+function RecapUnavailable() {
+  return (
+    <Screen title="Monthly recap" showSettings={false}>
+      <View className="px-5">
+        <Text>
+          Monthly recaps aren&apos;t included in this Kharcha release. You can still review totals in Payments and
+          Items.
+        </Text>
+      </View>
+    </Screen>
+  );
+}
+
+function MonthlyRecap() {
   const now = useNow();
   const [offset, setOffset] = useState<0 | -1>(0);
   const r = useQuery((db) => monthlyRecap(db, offset, now), [offset, now]);
