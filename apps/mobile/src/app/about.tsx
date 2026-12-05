@@ -1,0 +1,41 @@
+import Constants from "expo-constants";
+import { router } from "expo-router";
+import { ScrollView, View } from "react-native";
+import { KharchaMark } from "@/components/kharcha/brand-mark";
+import { Button, Section, Text } from "@/components/ui/primitives";
+import { Screen } from "@/components/ui/screen";
+import { aboutDetails } from "@/lib/about-content";
+
+export default function AboutScreen() {
+  const version = Constants.expoConfig?.version ?? "Unknown";
+  const build = Constants.nativeBuildVersion ?? String(Constants.expoConfig?.android?.versionCode ?? "Unknown");
+  const details = aboutDetails(version, build);
+
+  return (
+    <Screen title="About Kharcha" showSettings={false}>
+      <ScrollView contentContainerClassName="gap-5 px-5 pb-8">
+        <View className="items-center gap-2 py-3">
+          <KharchaMark size={64} />
+          <Text variant="title">Kharcha</Text>
+          <Text variant="caption">{details.version}</Text>
+        </View>
+        <Section title="Why Kharcha">
+          <Text>{details.why}</Text>
+        </Section>
+        <Section title="Your data">
+          <Text>{details.data}</Text>
+          <Text>{details.backupContents}</Text>
+          <Text>{details.passwordLimit}</Text>
+          <Text>{details.uninstallLimit}</Text>
+        </Section>
+        <Section title="This beta">
+          <Text>{details.betaScope}</Text>
+          <Text>{details.network}</Text>
+        </Section>
+        <Button variant="secondary" onPress={() => router.push("/backup")}>
+          Backup and restore
+        </Button>
+      </ScrollView>
+    </Screen>
+  );
+}

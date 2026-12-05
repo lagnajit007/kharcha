@@ -1,6 +1,6 @@
 import { Alert, Linking, Platform, Pressable, ScrollView, Share, View } from "react-native";
 import { useState } from "react";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import Constants from "expo-constants";
 import { useDb, useQuery } from "@/db/provider";
 import { deleteEverything, exportPaymentsCsv } from "@/db/backup";
@@ -333,8 +333,14 @@ export default function Settings() {
           </View>
           <Divider className="mx-4" />
           <Row
+            label="About Kharcha"
+            hint="Beta scope, data storage and backup limits"
+            onPress={() => router.push("/about" as Href)}
+          />
+          <Divider className="mx-4" />
+          <Row
             label="Send feedback"
-            hint="Share notes or bugs with a friend"
+            hint="Opens the share sheet; nothing is sent automatically"
             onPress={() => void handleSendFeedback()}
           />
           <Divider className="mx-4" />
