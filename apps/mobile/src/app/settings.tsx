@@ -1,4 +1,4 @@
-import { Alert, Linking, Platform, Pressable, ScrollView, Share, Switch, View } from "react-native";
+import { Alert, Linking, Platform, Pressable, ScrollView, Share, View } from "react-native";
 import { useState } from "react";
 import { router } from "expo-router";
 import Constants from "expo-constants";
@@ -17,7 +17,7 @@ import { setSmsEnabled } from "@/capture/sms";
 import { useCapture } from "@/capture/capture-provider";
 import { checkForKharchaUpdate, isVersionNewer } from "@/lib/updates";
 import { KharchaMark } from "@/components/kharcha/brand-mark";
-import { Chip, Divider, ListGroup, Text } from "@/components/ui/primitives";
+import { AppSwitch, Chip, Divider, ListGroup, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { ChevronRight } from "@/components/ui/icons";
 import { useThemePreference } from "@/components/ui/theme";
@@ -238,7 +238,7 @@ export default function Settings() {
             label="Lock Kharcha"
             hint="PIN or fingerprint; hides amounts in recent apps"
             right={
-              <Switch accessibilityLabel="Lock Kharcha" value={lock.settings.enabled} onValueChange={toggleLock} />
+              <AppSwitch accessibilityLabel="Lock Kharcha" value={lock.settings.enabled} onValueChange={toggleLock} />
             }
           />
           {lock.settings.enabled && (
@@ -247,7 +247,7 @@ export default function Settings() {
               <Row
                 label="Fingerprint or face"
                 right={
-                  <Switch
+                  <AppSwitch
                     accessibilityLabel="Fingerprint or face"
                     value={lock.settings.biometric}
                     onValueChange={lock.setBiometric}

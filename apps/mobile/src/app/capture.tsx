@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, Switch, View } from "react-native";
+import { Alert, Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
 import { countUnrecognised, getSetting, purgeMessageText } from "@/db/repo";
@@ -26,7 +26,7 @@ import {
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { BETA_FEATURES } from "@/lib/features";
 import { useNow } from "@/hooks/use-now";
-import { Button, Card, Chip, Divider, Section, Text, cn } from "@/components/ui/primitives";
+import { AppSwitch, Button, Card, Chip, Divider, Section, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { ChevronDown, ChevronRight, ShieldCheck, Smartphone } from "@/components/ui/icons";
 
@@ -240,7 +240,7 @@ export default function Capture() {
             <Section
               title="Reading bank SMS"
               action={
-                <Switch
+                <AppSwitch
                   accessibilityLabel="Automatic capture"
                   value
                   onValueChange={(v) => {
@@ -286,7 +286,7 @@ export default function Capture() {
           <Section
             title="UPI app alerts"
             action={
-              <Switch
+              <AppSwitch
                 accessibilityLabel="UPI app alerts"
                 value={capture.notificationsEnabled}
                 onValueChange={(on) => {

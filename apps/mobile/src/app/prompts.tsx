@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, Switch, View } from "react-native";
+import { Alert, Pressable, ScrollView, View } from "react-native";
 import { useDb, useQuery } from "@/db/provider";
 import { deleteAutoRule, listAutoRules, toggleAutoRule } from "@/db/repo";
 import { formatINR } from "@/lib/money";
@@ -12,7 +12,7 @@ import {
 import type { PromptMode } from "@/lib/prompts";
 import { useLock } from "@/lock/lock";
 import { Delete } from "@/components/ui/icons";
-import { Button, Chip, Section, Text } from "@/components/ui/primitives";
+import { AppSwitch, Button, Chip, Section, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 
 const MODES: { value: PromptMode; label: string }[] = [
@@ -95,7 +95,7 @@ export default function PromptsAndRules() {
                   : "Applies whenever App lock is enabled"}
               </Text>
             </View>
-            <Switch
+            <AppSwitch
               accessibilityLabel="Show shop and amount on lock screen"
               value={settings.showDetailsWhenLocked}
               onValueChange={(v) => {
@@ -121,7 +121,7 @@ export default function PromptsAndRules() {
                     Auto-tag as {r.itemName}
                   </Text>
                 </View>
-                <Switch
+                <AppSwitch
                   accessibilityLabel={`Enable rule for ${r.shopName}`}
                   value={r.enabled}
                   onValueChange={(on) => mutate((db) => toggleAutoRule(db, r.id, on))}

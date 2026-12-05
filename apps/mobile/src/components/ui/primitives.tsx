@@ -6,6 +6,7 @@ import { useState, type ComponentRef, type ReactNode, type Ref } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  Switch as RNSwitch,
   Text as RNText,
   TextInput,
   View,
@@ -14,6 +15,7 @@ import {
   type TextInputProps,
   type TextProps,
   type ViewProps,
+  type SwitchProps,
 } from "react-native";
 import { cva, type VariantProps } from "class-variance-authority";
 import * as Haptics from "expo-haptics";
@@ -49,6 +51,19 @@ export type TextVariant = NonNullable<VariantProps<typeof textVariants>["variant
 
 export function Text({ className, variant, ...props }: TextProps & VariantProps<typeof textVariants>) {
   return <RNText className={cn(textVariants({ variant }), className)} {...props} />;
+}
+
+/** Native switch with checked, unchecked, and iOS track colors from the shared theme. */
+export function AppSwitch(props: SwitchProps) {
+  const colors = useThemeColors();
+  return (
+    <RNSwitch
+      {...props}
+      trackColor={{ false: colors.border, true: colors.neem }}
+      thumbColor={props.value ? colors.lime : colors.surface}
+      ios_backgroundColor={colors.border}
+    />
+  );
 }
 
 // ---------------------------------------------------------------------------------------------

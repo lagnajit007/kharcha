@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Switch, View } from "react-native";
+import { View } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import { router } from "expo-router";
 import { isValidPin } from "@/lib/pin";
 import { useLock } from "@/lock/lock";
-import { Button, Input, Text } from "@/components/ui/primitives";
+import { AppSwitch, Button, Input, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 
 /** Choose a PIN (and optionally fingerprint/face) to turn on the app lock (A3). */
@@ -64,7 +64,7 @@ export default function LockSetup() {
         {canBio && (
           <View className="flex-row items-center justify-between">
             <Text>Unlock with fingerprint or face</Text>
-            <Switch accessibilityLabel="Unlock with fingerprint or face" value={bio} onValueChange={setBio} />
+            <AppSwitch accessibilityLabel="Unlock with fingerprint or face" value={bio} onValueChange={setBio} />
           </View>
         )}
         {error && <Text className="text-sindoor">{error}</Text>}
