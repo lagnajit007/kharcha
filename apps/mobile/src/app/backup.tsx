@@ -1,14 +1,15 @@
-import { useState } from "react";
-import { ScrollView, TextInput, View } from "react-native";
-import * as Crypto from "expo-crypto";
-import { router } from "expo-router";
-import { useDb } from "@/db/provider";
+import { useCallback, useRef, useState } from "react";
+import { Alert, ScrollView, TextInput, View } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import { useDb, useQuery } from "@/db/provider";
 import { exportBackupSnapshot, restoreBackupSnapshot } from "@/db/backup";
-import { decryptBackupPayload, encryptBackupPayload } from "@/lib/backup-crypto";
-import { istDayKey } from "@/lib/days";
+import { getSetting, setSetting } from "@/db/repo";
+import { decryptBackupPayload, encryptBackupPayload, MAX_BACKUP_ENVELOPE_CHARS } from "@/lib/backup-crypto";
+import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { filesAvailable, pickDocumentFile, saveDocumentFile } from "@/lib/files";
+import { useNow } from "@/hooks/use-now";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
-import { Button, Chip, Section, Text, inputClass } from "@/components/ui/primitives";
+import { Button, Card, Chip, Section, Text, inputClass } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { useThemeColors } from "@/components/ui/theme";
 
@@ -16,6 +17,8 @@ export default function BackupScreen() {
   const { db, mutate } = useDb();
   const { notify } = usePaymentsUi();
   const colors = useThemeColors();
+  const now = useNow();
+  const lastBackupAt = useQuery((d) => Number(getSetting(d, "backup.lastAt", "0")));
 
   const [exportPw, setExportPw] = useState("");
   const [exportConfirm, setExportConfirm] = useState("");
@@ -27,66 +30,177 @@ export default function BackupScreen() {
   const [mode, setMode] = useState<"merge" | "replace">("merge");
   const [importErr, setImportErr] = useState<string>();
   const [importBusy, setImportBusy] = useState(false);
+  const screenSession = useRef(0);
+  const restoreInFlight = useRef(false);
+  const replaceConfirmationOpen = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      screenSession.current += 1;
+      return () => {
+        screenSession.current += 1;
+        setExportPw("");
+        setExportConfirm("");
+        setExportBusy(false);
+        setExportErr(undefined);
+        setPickedRaw(null);
+        setImportPw("");
+        setImportBusy(false);
+        setImportErr(undefined);
+      };
+    }, []),
+  );
 
   async function runBackup() {
+    const session = screenSession.current;
     setExportErr(undefined);
-    if (exportPw.length < 4) return setExportErr("Choose a password of at least 4 characters");
-    if (exportPw !== exportConfirm) return setExportErr("Passwords do not match");
+    if (Array.from(exportPw).length < 8) {
+      setExportErr("Choose a password of at least 8 characters");
+      setExportPw("");
+      setExportConfirm("");
+      return;
+    }
+    if (exportPw !== exportConfirm) {
+      setExportErr("Passwords do not match");
+      setExportPw("");
+      setExportConfirm("");
+      return;
+    }
     setExportBusy(true);
     try {
       const snapshot = exportBackupSnapshot(db);
-      const salt = await Crypto.getRandomBytesAsync(16);
-      const iv = await Crypto.getRandomBytesAsync(16);
-      const encrypted = encryptBackupPayload(JSON.stringify(snapshot), exportPw, salt, iv);
+      const encrypted = await encryptBackupPayload(JSON.stringify(snapshot), exportPw);
+      if (screenSession.current !== session) return;
       const saved = await saveDocumentFile(
         `kharcha-backup-${istDayKey(Date.now())}.kharcha`,
         "application/octet-stream",
         encrypted,
       );
+      if (screenSession.current !== session) return;
       if (saved) {
-        setExportPw("");
-        setExportConfirm("");
+        mutate((d) => setSetting(d, "backup.lastAt", String(Date.now())));
         notify("Encrypted backup saved");
+      } else {
+        Alert.alert("Backup not saved", "No backup was saved. The save may have been cancelled; choose a location and try again.");
       }
     } catch (e) {
-      setExportErr(e instanceof Error ? e.message : "Could not save backup");
+      if (screenSession.current === session) {
+        setExportErr(e instanceof Error ? e.message : "Could not save backup");
+      }
     } finally {
-      setExportBusy(false);
+      if (screenSession.current === session) {
+        setExportPw("");
+        setExportConfirm("");
+        setExportBusy(false);
+      }
     }
   }
 
   async function chooseFile() {
+    const session = screenSession.current;
     setImportErr(undefined);
+    setPickedRaw(null);
+    setImportPw("");
     try {
       const raw = await pickDocumentFile("*/*");
-      if (raw !== null) setPickedRaw(raw);
+      if (screenSession.current !== session) return;
+      if (raw !== null && raw.length > MAX_BACKUP_ENVELOPE_CHARS) {
+        throw new Error("Backup file is too large");
+      }
+      setPickedRaw(raw);
     } catch (e) {
-      setImportErr(e instanceof Error ? e.message : "Could not read that file");
+      if (screenSession.current === session) {
+        setPickedRaw(null);
+        setImportPw("");
+        setImportErr(e instanceof Error ? e.message : "Could not read that file");
+      }
     }
   }
 
-  function runRestore() {
-    if (!pickedRaw) return;
+  async function runRestore(selectedFile: string | null = pickedRaw, password = importPw, restoreMode = mode) {
+    if (restoreInFlight.current) return;
+    const session = screenSession.current;
+    if (!selectedFile) return;
     setImportErr(undefined);
-    if (!importPw) return setImportErr("Enter the backup password");
+    if (!password) {
+      setImportErr("Enter the backup password");
+      setPickedRaw(null);
+      return;
+    }
+    restoreInFlight.current = true;
     setImportBusy(true);
     try {
-      const plain = decryptBackupPayload(pickedRaw, importPw);
-      const parsed = JSON.parse(plain) as unknown;
-      const res = mutate((d) => restoreBackupSnapshot(d, parsed, mode));
-      setPickedRaw(null);
-      setImportPw("");
+      const plain = await decryptBackupPayload(selectedFile, password);
+      if (screenSession.current !== session) return;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(plain) as unknown;
+      } catch {
+        throw new Error("Backup contents are invalid or damaged");
+      }
+      const res = mutate((d) => restoreBackupSnapshot(d, parsed, restoreMode));
+      if (screenSession.current !== session) return;
       notify(
-        mode === "replace"
+        restoreMode === "replace"
           ? `Restored ${res.insertedPayments} payments`
           : `Merged ${res.insertedPayments} payments (${res.skippedDuplicates} duplicates skipped)`,
       );
       router.replace("/");
     } catch (e) {
-      setImportErr(e instanceof Error ? e.message : "Could not restore backup");
+      if (screenSession.current === session) {
+        setImportErr(e instanceof Error ? e.message : "Could not restore backup");
+      }
     } finally {
-      setImportBusy(false);
+      restoreInFlight.current = false;
+      if (screenSession.current === session) {
+        setPickedRaw(null);
+        setImportPw("");
+        setImportBusy(false);
+      }
     }
+  }
+
+  function requestRestore() {
+    const selectedFile = pickedRaw;
+    const password = importPw;
+    const restoreMode = mode;
+    if (restoreMode !== "replace") {
+      void runRestore(selectedFile, password, restoreMode);
+      return;
+    }
+    if (replaceConfirmationOpen.current) return;
+    replaceConfirmationOpen.current = true;
+    Alert.alert(
+      "Replace all Kharcha data?",
+      "This will replace the payments and settings currently on this phone with the selected backup. Your app-lock settings stay on this phone. Pending unreviewed captured messages are not included in backups and will be cleared. This cannot be undone.",
+      [
+        {
+          text: "Keep current data",
+          style: "cancel",
+          onPress: () => {
+            replaceConfirmationOpen.current = false;
+            setPickedRaw(null);
+            setImportPw("");
+          },
+        },
+        {
+          text: "Replace data",
+          style: "destructive",
+          onPress: () => {
+            replaceConfirmationOpen.current = false;
+            void runRestore(selectedFile, password, restoreMode);
+          },
+        },
+      ],
+      {
+        cancelable: true,
+        onDismiss: () => {
+          replaceConfirmationOpen.current = false;
+          setPickedRaw(null);
+          setImportPw("");
+        },
+      },
+    );
   }
 
   const available = filesAvailable();
@@ -94,6 +208,15 @@ export default function BackupScreen() {
   return (
     <Screen title="Backup & restore" showSettings={false}>
       <ScrollView contentContainerClassName="gap-3 px-5 pb-10">
+        <Card className="gap-1 bg-haldi-soft">
+          <Text variant="label">Last backup</Text>
+          <Text variant="caption">
+            {lastBackupAt > 0
+              ? `Saved ${dayLabel(istDayKey(lastBackupAt), now)}, ${formatTime(lastBackupAt)}`
+              : "No backup saved yet — save a password-locked copy before switching phones."}
+          </Text>
+        </Card>
+
         {!available && (
           <Section title="Android build needed">
             <Text variant="caption">
@@ -104,11 +227,14 @@ export default function BackupScreen() {
 
         <Section title="Save an encrypted backup">
           <Text variant="caption">
-            Choose a password to lock your backup file. Without this password, nobody can read it — not even Kharcha.
+            Backups include payments, items, shops and settings. They do not include SMS or capture review history, shop logos, or your app-lock settings.
+          </Text>
+          <Text variant="caption">
+            Choose a password to encrypt the file. If you forget it, the backup cannot be opened — Kharcha cannot recover it.
           </Text>
           <TextInput
             accessibilityLabel="Backup password"
-            placeholder="Password (at least 4 characters)"
+            placeholder="Password (at least 8 characters)"
             placeholderTextColor={colors.textFaint}
             secureTextEntry
             value={exportPw}
@@ -134,15 +260,28 @@ export default function BackupScreen() {
           <Text variant="caption">
             Bring back payments, shops, items, auto-tag rules, and goals from an earlier .kharcha file.
           </Text>
-          <Button variant="secondary" size="md" disabled={!available} onPress={chooseFile}>
+          <Button variant="secondary" size="md" disabled={!available || importBusy} onPress={chooseFile}>
             {pickedRaw ? "Backup file selected · Pick another" : "Choose backup file"}
           </Button>
           {pickedRaw && (
             <View className="gap-3 pt-1">
               <View className="flex-row flex-wrap gap-2">
-                <Chip label="Merge with existing" selected={mode === "merge"} onPress={() => setMode("merge")} />
-                <Chip label="Replace everything" selected={mode === "replace"} onPress={() => setMode("replace")} />
+                <Chip
+                  label="Merge with existing"
+                  selected={mode === "merge"}
+                  onPress={() => !importBusy && setMode("merge")}
+                />
+                <Chip
+                  label="Replace everything"
+                  selected={mode === "replace"}
+                  onPress={() => !importBusy && setMode("replace")}
+                />
               </View>
+              <Text variant="caption">
+                {mode === "merge"
+                  ? "Merge keeps this phone’s data and imports records from the backup. Payments that match by reference or by time, amount, and direction may be skipped. This is a one-time import, not sync."
+                  : "Replace restores the backup over this phone’s data. Your app-lock settings stay here; pending unreviewed captured messages are cleared."}
+              </Text>
               <TextInput
                 accessibilityLabel="Restore password"
                 placeholder="Enter backup password"
@@ -150,9 +289,10 @@ export default function BackupScreen() {
                 secureTextEntry
                 value={importPw}
                 onChangeText={setImportPw}
+                editable={!importBusy}
                 className={inputClass}
               />
-              <Button size="md" disabled={importBusy} onPress={runRestore}>
+              <Button size="md" disabled={importBusy} onPress={requestRestore}>
                 {importBusy ? "Restoring…" : "Restore now"}
               </Button>
             </View>
