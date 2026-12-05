@@ -1,0 +1,113 @@
+ M AGENTS.md
+ M apps/mobile/.gitignore
+ M apps/mobile/AGENTS.md
+ M apps/mobile/DESIGN.md
+ M apps/mobile/DESIGN_RULES.md
+ M apps/mobile/app.json
+ M apps/mobile/assets/images/android-icon-background.png
+ M apps/mobile/assets/images/android-icon-foreground.png
+ M apps/mobile/assets/images/android-icon-monochrome.png
+ M apps/mobile/assets/images/icon.png
+ M apps/mobile/assets/images/splash-icon.png
+ M apps/mobile/docs/MERCHANT-IDENTITY.md
+ M apps/mobile/docs/PRD.md
+ M apps/mobile/modules/kharcha-sms/android/src/main/java/expo/modules/kharchasms/KharchaSmsModule.kt
+ M apps/mobile/modules/kharcha-sms/android/src/main/java/expo/modules/kharchasms/UpiNotificationListener.kt
+ M apps/mobile/package-lock.json
+ M apps/mobile/package.json
+ M apps/mobile/src/app/(tabs)/_layout.tsx
+ M apps/mobile/src/app/(tabs)/index.tsx
+ M apps/mobile/src/app/(tabs)/items.tsx
+ M apps/mobile/src/app/(tabs)/payments.tsx
+ M apps/mobile/src/app/_layout.tsx
+ M apps/mobile/src/app/ai-settings.tsx
+ M apps/mobile/src/app/backup.tsx
+ M apps/mobile/src/app/capture.tsx
+ M apps/mobile/src/app/item/[id].tsx
+ M apps/mobile/src/app/recap.tsx
+ M apps/mobile/src/app/settings.tsx
+ M apps/mobile/src/app/share.tsx
+ M apps/mobile/src/app/shops.tsx
+ M apps/mobile/src/app/unrecognised.tsx
+ M apps/mobile/src/app/welcome.tsx
+ M apps/mobile/src/capture/background.ts
+ M apps/mobile/src/capture/capture-provider.tsx
+ M apps/mobile/src/capture/notifications.ts
+ M apps/mobile/src/capture/share.ts
+ M apps/mobile/src/capture/sms.ts
+ M apps/mobile/src/components/kharcha/inbox-card.tsx
+ M apps/mobile/src/components/kharcha/money-card.tsx
+ M apps/mobile/src/components/kharcha/tag-sheet.tsx
+ M apps/mobile/src/components/payments/filter-sheet.tsx
+ M apps/mobile/src/components/payments/payment-sheet.tsx
+ M apps/mobile/src/components/payments/payments-ui.tsx
+ M apps/mobile/src/components/ui/icons.ts
+ M apps/mobile/src/components/ui/motion.ts
+ M apps/mobile/src/components/ui/primitives.tsx
+ M apps/mobile/src/components/ui/screen.tsx
+ D apps/mobile/src/components/ui/theme.ts
+ M apps/mobile/src/db/backup.test.ts
+ M apps/mobile/src/db/backup.ts
+ M apps/mobile/src/db/repo.test.ts
+ M apps/mobile/src/db/repo.ts
+ M apps/mobile/src/lib/ai-receipt.ts
+ M apps/mobile/src/lib/backup-crypto.test.ts
+ M apps/mobile/src/lib/backup-crypto.ts
+ M apps/mobile/src/lock/lock.tsx
+ M apps/mobile/src/merchants/bundled.ts
+ M apps/mobile/src/merchants/merchants.test.ts
+ M apps/mobile/src/merchants/normalize.ts
+ M apps/mobile/src/merchants/resolver.ts
+ M apps/mobile/tsconfig.json
+ M src/app/globals.css
+ M src/lib/auth/paths.test.ts
+ M src/lib/auth/paths.ts
+ M src/proxy.ts
+?? .agents/
+?? .github/
+?? .vscode/
+?? AGENTS.md.backup-20261202-201250
+?? apps/mobile/RELEASING.md
+?? apps/mobile/assets/images/brand/
+?? apps/mobile/assets/images/illustrations/
+?? apps/mobile/docs/ARCHITECTURE.md
+?? apps/mobile/docs/README.md
+?? apps/mobile/docs/SCREEN_UX_SPEC.md
+?? apps/mobile/false/
+?? apps/mobile/modules/kharcha-sms/android/.gradle/
+?? apps/mobile/modules/kharcha-sms/android/src/release/
+?? apps/mobile/plugins/with-kharcha-qa-android.js
+?? apps/mobile/preservation-prototype/
+?? apps/mobile/src/components/kharcha/brand-lockup.test.tsx
+?? apps/mobile/src/components/kharcha/brand-lockup.tsx
+?? apps/mobile/src/components/kharcha/brand-mark.tsx
+?? apps/mobile/src/components/kharcha/illustrations.test.tsx
+?? apps/mobile/src/components/kharcha/illustrations.tsx
+?? apps/mobile/src/components/kharcha/onboarding-illustration.tsx
+?? apps/mobile/src/components/navigation/
+?? apps/mobile/src/components/ui/empty.test.tsx
+?? apps/mobile/src/components/ui/theme.test.tsx
+?? apps/mobile/src/components/ui/theme.tsx
+?? apps/mobile/src/lib/android-config-plugin.test.ts
+?? apps/mobile/src/lib/expo-crypto-aes-test-mock.ts
+?? apps/mobile/src/lib/features.ts
+?? apps/mobile/src/lib/updates.test.ts
+?? apps/mobile/src/lib/updates.ts
+?? apps/mobile/tests/ocr-fixtures/
+?? "docs/Kharcha Beta Implementation Blueprint.md"
+?? end.png
+?? kharcha-home-new.png
+?? kharcha-visual-review.png
+?? qa-after-reload.png
+?? qa-current-final.png
+?? qa-evidence/
+?? qa-final.png
+?? qa-screen-retry.png
+?? qa-screen-retry2.png
+?? qa-working.png
+?? splash-final.png
+?? src/app/beta/
+?? state.png
+?? verify-current.png
+?? verify-recheck.png
+?? verify-tx2-ready.png
