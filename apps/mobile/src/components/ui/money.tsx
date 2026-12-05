@@ -55,15 +55,33 @@ export function Money({
   const p = inrParts(paise);
   const s = big[size];
   return (
-    <View accessible accessibilityLabel={spoken} className={cn("flex-row items-start", className)}>
-      <RNText style={TABULAR} className={cn("font-sans-heavy", s.symbol, color)}>
+    <View accessible accessibilityLabel={spoken} className={cn("max-w-full flex-row items-start", className)} style={{ maxWidth: "100%" }}>
+      <RNText
+        style={[TABULAR, { flexShrink: 1 }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.65}
+        className={cn("font-sans-heavy", s.symbol, color)}
+      >
         {credit ? "+" : ""}₹
       </RNText>
-      <RNText style={TABULAR} className={cn(s.number, color)}>
+      <RNText
+        style={[TABULAR, { flexShrink: 1 }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.65}
+        className={cn(s.number, color)}
+      >
         {p.rupees}
       </RNText>
       {p.paise && (
-        <RNText style={TABULAR} className={cn("font-sans-heavy", s.paise, color)}>
+        <RNText
+          style={[TABULAR, { flexShrink: 1 }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.65}
+          className={cn("font-sans-heavy", s.paise, color)}
+        >
           .{p.paise}
         </RNText>
       )}

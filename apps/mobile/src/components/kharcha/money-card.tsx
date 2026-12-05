@@ -31,11 +31,12 @@ export function MoneyCard({
   currentMonth?: boolean;
 }) {
   const vs = homeComparison(thisMonthPaise, lastMonthPaise, hasHistoryBeforePrevious, currentMonth, lastMonthLabel);
+  const periodLabel = `Spent in ${monthLabel}${currentMonth ? " so far" : ""}`;
 
   const cardBody = (
     <View className="gap-3.5 rounded-card bg-hero p-5">
       <Text variant="label" className="text-on-hero/75">
-        Spent in {monthLabel}
+        {periodLabel}
       </Text>
       <Money paise={thisMonthPaise} size="hero" colorClass="text-on-hero" />
       {vs && <Text variant="body" className="text-on-hero">{vs}</Text>}
@@ -48,7 +49,7 @@ export function MoneyCard({
     return (
       <View
         accessible
-      accessibilityLabel={`Spent in ${monthLabel}: ${formatINR(thisMonthPaise)}.${vs ? ` ${vs}.` : ""}${refundPaise > 0 ? ` Includes ${formatINR(refundPaise)} in refunds.` : ""}${refundsExceedSpend ? " Refunds exceed spending." : ""}`}
+      accessibilityLabel={`${periodLabel}: ${formatINR(thisMonthPaise)}.${vs ? ` ${vs}.` : ""}${refundPaise > 0 ? ` Includes ${formatINR(refundPaise)} in refunds.` : ""}${refundsExceedSpend ? " Refunds exceed spending." : ""}`}
       >
         {cardBody}
       </View>
@@ -58,7 +59,7 @@ export function MoneyCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Spent in ${monthLabel}: ${formatINR(thisMonthPaise)}.${vs ? ` ${vs}.` : ""} Open payments for this period`}
+      accessibilityLabel={`${periodLabel}: ${formatINR(thisMonthPaise)}.${vs ? ` ${vs}.` : ""} Open payments for this period`}
       onPress={() => {
         Haptics.selectionAsync().catch(() => {});
         onPress();
