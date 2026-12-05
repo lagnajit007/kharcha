@@ -43,8 +43,7 @@ export default function LockSetup() {
     <Screen title="App lock" showSettings={false}>
       <View className="gap-4 px-5">
         <Text variant="caption">
-          Kharcha will ask for this PIN when you open it. There’s no way to reset it without losing the data, so pick
-          one you won’t forget.
+          Kharcha will ask for this PIN when you open it. If you forget it, use fingerprint or face unlock if enabled. Otherwise, you’ll need to reinstall Kharcha and restore a backup; changes since that backup will be lost.
         </Text>
         <Input
           label="PIN (4–6 digits)"
