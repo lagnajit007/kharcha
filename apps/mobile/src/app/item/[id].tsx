@@ -5,6 +5,7 @@ import Svg, { Circle, Line, Polyline } from "react-native-svg";
 import { useDb, useQuery } from "@/db/provider";
 import { deleteGoal, itemDetail, listGoalsWithProgress, upsertGoal } from "@/db/repo";
 import { formatINR, parseRupees } from "@/lib/money";
+import { BETA_FEATURES } from "@/lib/features";
 import { dayLabel, istDayKey, monthName } from "@/lib/days";
 import { itemEmoji } from "@/lib/starter";
 import { useNow } from "@/hooks/use-now";
@@ -163,59 +164,61 @@ export default function ItemDetail() {
           )}
         </Section>
 
-        <Section
-          title="Monthly goal"
-          action={
-            <Button
-              variant="tertiary"
-              size="md"
-              onPress={() => {
-                setEditingGoal((v) => !v);
-                setLimitText(existingGoal?.limitPaise ? String(existingGoal.limitPaise / 100) : "");
-                setError(undefined);
-              }}
-            >
-              {editingGoal ? "Cancel" : existingGoal ? "Edit" : "+ Set goal"}
-            </Button>
-          }
-        >
-          {existingGoal && !editingGoal && (
-            <View className="gap-2">
-              <GoalCard
-                name={existingGoal.name}
-                emoji={emoji}
-                spentPaise={existingGoal.spentPaise}
-                limitPaise={existingGoal.limitPaise ?? 0}
-                spentCount={existingGoal.count}
-                limitCount={existingGoal.limitCount ?? undefined}
-                countLabel={existingGoal.count ? `${existingGoal.count}×` : undefined}
-              />
-              <Button variant="tertiary" size="md" onPress={() => mutate((db) => deleteGoal(db, existingGoal.id))}>
-                Remove goal
+        {BETA_FEATURES.goals && (
+          <Section
+            title="Monthly goal"
+            action={
+              <Button
+                variant="tertiary"
+                size="md"
+                onPress={() => {
+                  setEditingGoal((v) => !v);
+                  setLimitText(existingGoal?.limitPaise ? String(existingGoal.limitPaise / 100) : "");
+                  setError(undefined);
+                }}
+              >
+                {editingGoal ? "Cancel" : existingGoal ? "Edit" : "+ Set goal"}
               </Button>
-            </View>
-          )}
-          {!existingGoal && !editingGoal && (
-            <Text variant="caption">Keep a monthly limit on {detail.item.name} to track progress here.</Text>
-          )}
-          {editingGoal && (
-            <View className="gap-2">
-              <TextInput
-                accessibilityLabel="Monthly limit in rupees"
-                placeholder="Monthly limit (₹)"
-                placeholderTextColor={colors.textFaint}
-                keyboardType="decimal-pad"
-                value={limitText}
-                onChangeText={setLimitText}
-                className={inputClass}
-              />
-              {error && <Text className="text-label text-sindoor">{error}</Text>}
-              <Button size="md" onPress={saveGoal}>
-                Save goal
-              </Button>
-            </View>
-          )}
-        </Section>
+            }
+          >
+            {existingGoal && !editingGoal && (
+              <View className="gap-2">
+                <GoalCard
+                  name={existingGoal.name}
+                  emoji={emoji}
+                  spentPaise={existingGoal.spentPaise}
+                  limitPaise={existingGoal.limitPaise ?? 0}
+                  spentCount={existingGoal.count}
+                  limitCount={existingGoal.limitCount ?? undefined}
+                  countLabel={existingGoal.count ? `${existingGoal.count}×` : undefined}
+                />
+                <Button variant="tertiary" size="md" onPress={() => mutate((db) => deleteGoal(db, existingGoal.id))}>
+                  Remove goal
+                </Button>
+              </View>
+            )}
+            {!existingGoal && !editingGoal && (
+              <Text variant="caption">Keep a monthly limit on {detail.item.name} to track progress here.</Text>
+            )}
+            {editingGoal && (
+              <View className="gap-2">
+                <TextInput
+                  accessibilityLabel="Monthly limit in rupees"
+                  placeholder="Monthly limit (₹)"
+                  placeholderTextColor={colors.textFaint}
+                  keyboardType="decimal-pad"
+                  value={limitText}
+                  onChangeText={setLimitText}
+                  className={inputClass}
+                />
+                {error && <Text className="text-label text-sindoor">{error}</Text>}
+                <Button size="md" onPress={saveGoal}>
+                  Save goal
+                </Button>
+              </View>
+            )}
+          </Section>
+        )}
       </ScrollView>
     </Screen>
   );

@@ -10,6 +10,8 @@ Nov 28, 2026 · @Shrut Makde
 
 **Focus.** Kharcha is not a full finance app. It does one job better than anyone: turn "₹20 to Umbika Shahu" into "Cigarettes × 1" with almost no effort, and show habits by item. Taxes, investments, net worth and group splitting are out of scope.
 
+> **Product principle:** Kharcha is an offline-first expense tracking and spending-awareness app, not a general-purpose personal finance platform. Every feature must directly improve transaction capture, organisation, accuracy, spending awareness or data ownership. Advanced capabilities should never make everyday expense tracking harder.
+
 **What changed from v1**
 
 | Area              | v1 (web)                                              | v2 (this document)                                                                                          |

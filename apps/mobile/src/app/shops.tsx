@@ -6,8 +6,10 @@ import {
   listShopDetails,
   mergeShops,
   renameShop,
+  setShopMerchantIdentity,
   type ShopRow,
 } from "@/db/repo";
+import { BUNDLED_BRANDS } from "@/merchants/bundled";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { MerchantAvatar } from "@/components/kharcha/merchant-avatar";
 import {
@@ -52,6 +54,10 @@ export default function Shops() {
   const [openId, setOpenId] = useState<number | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState<string>();
+  const [identityKind, setIdentityKind] = useState<ShopRow["merchantKind"]>("unknown");
+  const [identityBrandKey, setIdentityBrandKey] = useState<string | null>(null);
+  const [identityQuery, setIdentityQuery] = useState("");
+  const [identityError, setIdentityError] = useState<string>();
   const [renameTarget, setRenameTarget] = useState<ShopRow | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [renameError, setRenameError] = useState<string>();
@@ -81,11 +87,36 @@ export default function Shops() {
     return list.slice(0, 30);
   }, [shops, mergePickerFrom, mergePickerQuery]);
 
+  const identityBrands = useMemo(() => {
+    const q = identityQuery.trim().toLowerCase();
+    const brands = q
+      ? BUNDLED_BRANDS.filter((brand) => `${brand.displayName} ${brand.category} ${brand.aliases.join(" ")}`.toLowerCase().includes(q))
+      : BUNDLED_BRANDS;
+    return brands.slice(0, 8);
+  }, [identityQuery]);
+
   const select = (s: ShopRow) => {
     setOpenId(openId === s.id ? null : s.id);
     setName(s.displayName);
     setError(undefined);
+    setIdentityKind(s.merchantKind);
+    setIdentityBrandKey(s.identityBrandKey);
+    setIdentityQuery("");
+    setIdentityError(undefined);
   };
+
+  function saveIdentity() {
+    if (!open) return;
+    try {
+      mutate((db) =>
+        setShopMerchantIdentity(db, open.id, identityKind, identityKind === "business" ? identityBrandKey : null),
+      );
+      setIdentityError(undefined);
+      notify("Shop identity updated");
+    } catch (e) {
+      setIdentityError(e instanceof InputError ? e.message : "Couldn't update this shop. Please try again.");
+    }
+  }
 
   function save() {
     if (!open) return;
@@ -229,6 +260,57 @@ export default function Shops() {
                   </Button>
                 </View>
                 {error && <Text className="text-sindoor">{error}</Text>}
+                <View className="gap-2 rounded-card border border-border bg-surface p-3">
+                  <Text variant="label">Shop identity</Text>
+                  <Text variant="caption">Correct whether this is a business or person. Choose a brand only when you’re sure.</Text>
+                  <View className="flex-row flex-wrap gap-2">
+                    {([
+                      ["business", "Business"],
+                      ["individual", "Person"],
+                      ["unknown", "Not sure"],
+                    ] as const).map(([kind, label]) => (
+                      <Chip
+                        key={kind}
+                        label={label}
+                        selected={identityKind === kind}
+                        onPress={() => {
+                          setIdentityKind(kind);
+                          if (kind !== "business") setIdentityBrandKey(null);
+                        }}
+                      />
+                    ))}
+                  </View>
+                  {identityKind === "business" && (
+                    <>
+                      <SearchField
+                        value={identityQuery}
+                        onChangeText={setIdentityQuery}
+                        placeholder="Find a brand (optional)"
+                        accessibilityLabel="Find a merchant brand"
+                      />
+                      <View className="flex-row flex-wrap gap-2">
+                        <Chip label="No brand" selected={!identityBrandKey} onPress={() => setIdentityBrandKey(null)} />
+                        {identityBrands.map((brand) => (
+                          <Chip
+                            key={brand.key}
+                            label={brand.displayName}
+                            selected={identityBrandKey === brand.key}
+                            onPress={() => setIdentityBrandKey(brand.key)}
+                          />
+                        ))}
+                      </View>
+                      {identityBrands.length === 0 && <Text variant="caption">No matching brand. You can leave this unbranded.</Text>}
+                    </>
+                  )}
+                  {identityError && <Text className="text-sindoor">{identityError}</Text>}
+                  <Button
+                    variant="secondary"
+                    onPress={saveIdentity}
+                    disabled={identityKind === s.merchantKind && identityBrandKey === s.identityBrandKey}
+                  >
+                    Save identity
+                  </Button>
+                </View>
                 {shops.length > 1 && (
                   <>
                     <Text variant="label">Same shop as…</Text>

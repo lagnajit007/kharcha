@@ -10,6 +10,10 @@ const LOCATION_OR_STORE_NOISE =
 const BUSINESS_MARKERS =
   /\b(?:mart|supermarket|store|stores|shop|stall|tapri|kirana|pharmacy|chemist|medical|hospital|clinic|cafe|coffee|tea|bakery|restaurant|hotel|dhaba|kitchen|canteen|foods|food|motors|travels|fuel|petrol|petroleum|diesel|electronics|mobiles|telecom|broadband|fiber|cable|studio|salon|gym|fitness|books|stationery|hardware|jewellers|textiles|garments|traders|associates|agencies|agency|ventures|systems|pvt|ltd|llp|inc|corp|solutions|services|enterprises|technologies|online|payments|retail|market|bazar|bazaar|emporium|centre|center|diagnostics|lab|labs|optics|optical|cinema|multiplex|airways|airlines|railways|logistics|express|courier)\b/i;
 
+// Synthetic and operational labels are not reliable evidence of a person. Keep these
+// identities unclassified until a payment identifier or the user provides stronger evidence.
+const NON_PERSON_LABEL_MARKERS = /\b(?:qa|test|demo|dummy|sample|sandbox)\b/i;
+
 const AGGREGATOR_HANDLES =
   /^(?:paytmqr|paytm-|bharatpe|phonepemerchant|gpay|rzp|razorpay|cashfree|juspay|pinelabs|payu|easebuzz|mobikwik|freecharge|bajajfin|amazonpay|q\d+|yespay|vyapar|okbiz)/i;
 
@@ -132,6 +136,7 @@ export function classifyMerchantKind(
     }
   }
   if (vpaBrandSlug) return "business";
+  if (rawName && NON_PERSON_LABEL_MARKERS.test(rawName)) return "unknown";
   if (rawName) {
     const words = rawName.trim().split(/\s+/);
     if (words.length >= 2 && words.length <= 3 && words.every((w) => /^[A-Za-z.]{2,}$/.test(w))) {

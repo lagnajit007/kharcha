@@ -1,4 +1,4 @@
-﻿- Phase: 0/6 source reconciliation
-- Task: Commit beta application identity and QA/release safeguards
-- Status: The full suite includes four config-plugin tests; the generated debug Gradle file was source-reviewed to confirm only debug gets `.qa`, and release signing rejects debug keys. `app.json` holds version 1.0.0/code 2; last release version remains unverified. Existing full Jest/typecheck/lint and doctor pass.
-- Next step: Commit only app identity/assets/plugin/tests, then commit UX/theme/merchant source and docs. Keep SVG reference originals and local fixtures out unless runtime-used.
+﻿- Phase: 3 source reconciliation
+- Task: Commit beta UI system, merchant identity, empty states, and release-check client
+- Status: The exact working state passed the 33-suite / 216-test phase gate, typecheck and lint. Runtime references were checked before selecting logo/illustration assets; unreferenced QA screenshots, OCR fixtures, and the existing app-specific PROGRESS.md are preserved but not staged.
+- Next step: Commit UI/runtime dependencies, then make a final full gate after all source groups are committed and review the remaining untouched candidate inventory.

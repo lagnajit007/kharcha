@@ -3,6 +3,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { category, merchantAlias, merchantLogo, shop } from "@/db/schema";
 import type { Db } from "@/db/types";
+import { getBundledBrand } from "./bundled";
 import { extractMerchantFields } from "./extract";
 import { LruCache } from "./lru";
 import { canonicalizeName, formatDisplayName, isHighConfidenceFuzzyMatch, normalizeMerchant } from "./normalize";
@@ -208,7 +209,18 @@ export function resolveMerchantIdentity(
         ? uniq([...jsonList(existing.aliases), rawName])
         : jsonList(existing.aliases);
     const upiIds = upiId ? uniq([...jsonList(existing.upiIds), upiId]) : jsonList(existing.upiIds);
-    const nextKind = existing.merchantKind === "unknown" ? normalized.merchantKind : existing.merchantKind;
+    const nextKind = existing.userConfirmed
+      ? existing.merchantKind
+      : existing.merchantKind === "unknown"
+        ? normalized.merchantKind
+        : existing.merchantKind;
+    const confirmedBrand = existing.userConfirmed && nextKind === "business"
+      ? getBundledBrand(existing.canonicalKey)
+      : null;
+    const bundledKey = existing.userConfirmed ? (confirmedBrand?.key ?? null) : normalized.bundledKey;
+    const logoDomain = existing.userConfirmed
+      ? (confirmedBrand?.domain ?? null)
+      : candidateLogoDomain;
 
     tx.update(shop)
       .set({
@@ -216,8 +228,8 @@ export function resolveMerchantIdentity(
         upiIds,
         canonicalKey: existing.canonicalKey ?? normalized.canonicalKey,
         merchantKind: nextKind,
-        verifiedDomain: existing.verifiedDomain ?? verifiedDomain,
-        resolutionConfidence: Math.max(existing.resolutionConfidence, normalized.confidence),
+        verifiedDomain: existing.userConfirmed ? (confirmedBrand?.domain ?? existing.verifiedDomain) : (existing.verifiedDomain ?? verifiedDomain),
+        resolutionConfidence: existing.userConfirmed ? existing.resolutionConfidence : Math.max(existing.resolutionConfidence, normalized.confidence),
         resolutionSource: existing.resolutionSource ?? source,
         userConfirmed: existing.userConfirmed || !!input.userConfirmed,
       })
@@ -231,7 +243,7 @@ export function resolveMerchantIdentity(
     upsertAlias(tx, matchedShopId, normalized.vpaBrandSlug, normalized.vpaBrandSlug, "handle", "auto", 0.9, now);
     if (verifiedDomain) upsertAlias(tx, matchedShopId, verifiedDomain, verifiedDomain, "domain", "auto", 0.95, now);
 
-    ensureLogoRow(tx, matchedShopId, normalized.bundledKey, candidateLogoDomain, nextKind, now);
+    ensureLogoRow(tx, matchedShopId, bundledKey, logoDomain, nextKind, now);
     invalidateMerchantCache(matchedShopId);
     return { shopId: matchedShopId, source, merchantKind: nextKind };
   }
@@ -340,8 +352,12 @@ export function syncShopAliasesAfterEdit(tx: Db, shopId: number, now = Date.now(
   const row = tx.select().from(shop).where(eq(shop.id, shopId)).get();
   if (!row) return;
   const { key } = canonicalizeName(row.displayName);
+  const existingBrand = row.merchantKind === "business" ? getBundledBrand(row.canonicalKey) : null;
   tx.update(shop)
-    .set({ canonicalKey: key || row.displayName.toLowerCase(), userConfirmed: true })
+    .set({
+      canonicalKey: existingBrand?.key ?? `user:${key || row.displayName.toLowerCase()}`,
+      userConfirmed: true,
+    })
     .where(eq(shop.id, shopId))
     .run();
   upsertAlias(tx, shopId, row.displayName, row.displayName, "name", "user", 1, now);
@@ -367,6 +383,7 @@ export function getMerchantPresentations(db: Db, shopIds: number[]): Map<number,
       .select({
         shopId: shop.id,
         displayName: shop.displayName,
+        canonicalKey: shop.canonicalKey,
         merchantKind: shop.merchantKind,
         verifiedDomain: shop.verifiedDomain,
         userConfirmed: shop.userConfirmed,
@@ -388,7 +405,10 @@ export function getMerchantPresentations(db: Db, shopIds: number[]): Map<number,
         displayName: r.displayName,
         merchantKind: r.merchantKind,
         logoUri: r.logoStatus === "resolved" ? (r.localPath ?? r.remoteUrl ?? null) : null,
-        bundledKey: r.logoStatus === "user_cleared" ? null : (r.bundledKey ?? null),
+        bundledKey:
+          r.logoStatus === "user_cleared"
+            ? null
+            : (r.bundledKey ?? (r.merchantKind === "business" ? getBundledBrand(r.canonicalKey)?.key : null) ?? null),
         cacheKey: r.cacheKey ?? null,
         domain: r.domain ?? r.verifiedDomain ?? null,
         logoStatus: (r.logoStatus as MerchantLogoStatus | null) ?? null,

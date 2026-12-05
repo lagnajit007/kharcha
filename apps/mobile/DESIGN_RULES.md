@@ -108,23 +108,25 @@ Kharcha's primary navigation has three destinations:
 - **Payments:** Transaction management.
 - **Items:** Item or purchase management, following the existing product definition.
 
-Quick Add is an action, not a navigation destination.
+Add payment is an action, not a navigation destination.
 
 ### Bottom navigation rules
 
 - Keep Home, Payments, and Items as the three primary navigation destinations unless product requirements explicitly change.
 - Give the three destinations equal navigation importance.
 - Do not place Quick Add as a fourth tab competing with the destinations.
-- Use a separate floating action button (FAB) for Quick Add, positioned above the bottom navigation surface.
+- Use a separate floating Add payment action on Home and Payments, positioned above the bottom navigation surface.
 - Respect Android navigation/system-bar insets and ensure the FAB does not cover content.
 - Keep the bottom navigation visually quiet and consistent across primary screens.
 - Clearly distinguish the selected destination using more than color alone where appropriate.
 - Do not add more bottom tabs just because new features are introduced. Prefer contextual navigation within the relevant destination.
 
-### Quick Add
+### Add payment
 
-- Make Quick Add accessible from the primary app destinations.
-- Open a compact bottom sheet or the established quick-action surface.
+- Show “Add payment” beside the plus icon before the tap; the label names the action and keeps it separate from destination navigation.
+- Make the action available on Home and Payments only; omit it on Items.
+- Open the Add payment form directly.
+- Use a 52 dp lime pill with neem icon and text; collapse it to a 52 dp icon button while scrolling down and expand it at the top or while scrolling up.
 - Include only actions that the app genuinely supports, such as adding an expense, income, or item.
 - Keep action labels explicit; do not rely on icons alone.
 - Make dismissal, back handling, and outside-tap behaviour consistent with other sheets.
@@ -442,7 +444,7 @@ Never:
 
 - Redesign unrelated screens while implementing a focused request.
 - Change transaction, categorization, tagging, or financial calculations as a side effect of visual work.
-- Add a fourth bottom-navigation destination for Quick Add.
+- Add a fourth bottom-navigation destination for Add payment.
 - Add filters simply because they are technically possible.
 - Put every filter permanently on a data-heavy screen.
 - Use fake transaction data in production UI.

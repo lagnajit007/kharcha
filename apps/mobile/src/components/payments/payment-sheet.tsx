@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDb, useQuery } from "@/db/provider";
 import { InputError, listItems, listShops, savePayment, suggestItems, updatePayment, type PaymentRow } from "@/db/repo";
 import { formatINR, parseRupees } from "@/lib/money";
+import { BETA_FEATURES } from "@/lib/features";
 import { UPI_APPS } from "@/lib/starter";
 import { dispatchPendingAlerts } from "@/capture/alerts";
 import { Button, Chip, Text, cn, inputClass } from "@/components/ui/primitives";
@@ -28,7 +29,7 @@ const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 const fieldClass = inputClass;
 
 /**
- * Quick add (A4) and edit (A5) in one form. For a known shop: amount → tap the shop chip → Save,
+ * Add payment (A4) and edit (A5) in one form. For a known shop: amount → tap the shop chip → Save,
  * with items and UPI app pre-filled from shop memory.
  */
 export function PaymentForm({
@@ -191,8 +192,14 @@ export function PaymentForm({
             idempotencyKey: submissionKey,
           });
         }
-        dispatchPendingAlerts(db);
       });
+      // The payment is already committed here. A local notification is optional platform work;
+      // if it fails, do not report the saved payment as a failed save or leave its list stale.
+      try {
+        mutate((currentDb) => dispatchPendingAlerts(currentDb));
+      } catch {
+        // This optional platform step must not change the committed payment's save feedback.
+      }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       onDone(`${editing ? "Updated" : "Saved"} ${formatINR(built.input.amountPaise)} at ${shopName.trim()}`);
     } catch (e) {
@@ -208,8 +215,8 @@ export function PaymentForm({
     <View className="flex-1">
       <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pb-6">
         <View className="flex-row items-center justify-between gap-2">
-          <Text variant="title">{editing ? "Edit payment" : duplicate ? "Duplicate payment" : "Quick add"}</Text>
-          {!seed && onPasteReceipt && (
+          <Text variant="title">{editing ? "Edit payment" : duplicate ? "Duplicate payment" : "Add payment"}</Text>
+          {BETA_FEATURES.receiptShareOcr && !seed && onPasteReceipt && (
             <Button variant="tertiary" size="md" onPress={onPasteReceipt}>
               Paste receipt
             </Button>

@@ -34,7 +34,7 @@ zig-zag edge as the brand motif, and rupee-first number styling.
 
 | Token          | Hex       | Use                                                                         |
 | -------------- | --------- | --------------------------------------------------------------------------- |
-| `lime`         | `#B6F36A` | Primary buttons, selected chips, FAB, active tab indicator, progress fill   |
+| `lime`         | `#B6F36A` | Primary buttons, selected chips, Add payment action, progress fill   |
 | `lime-strong`  | `#A3E555` | Pressed state of lime surfaces                                              |
 | `lime-soft`    | `#E6FAD0` | Selected row background, success tint, tag-suggestion background            |
 | `neem`         | `#12332A` | Deep brand green: text on lime, hero card background, links, icons on light |
@@ -134,7 +134,7 @@ No exclamation marks except for genuine milestones.
 2. **Receipt edge (Kharcha's own).** The bottom edge of the transaction detail sheet, the tag sheet and the
    monthly recap card is a zig-zag "torn receipt" edge (8 px teeth). Use it only on these three surfaces.
 3. **Item chips.** Items are pills with an optional emoji or 16 px icon. Selected = lime fill + neem text; suggested = `lime-soft` fill; unselected = `surface-muted`.
-4. **Lime FAB.** 56 dp lime circle with a neem "+" in the bottom bar's centre slot.
+4. **Add payment action.** On Home and Payments, show a 52 dp lime pill with a neem "+" and “Add payment” at the lower right above the bottom navigation. Collapse it to the 52 dp icon button while scrolling down; expand it at the top or while scrolling up. It opens the Add payment form directly. It is a floating action because the label names the action before the tap and it does not need a tab destination.
 
 ---
 
@@ -165,8 +165,7 @@ Primary button "Save" only appears after a change; a single chip tap saves immed
 Item name + emoji, `title` amount, count ("70 packs"), a 6 dp progress bar: lime fill → haldi at ≥80% → sindoor at ≥100%.
 
 **Bottom navigation**
-Three tabs (Home, Payments, Items) + centre lime FAB. Active tab: neem icon + label with a lime pill
-behind the icon (24 × 64). Inactive: `text-muted`.
+Three tabs (Home, Payments, Items). The selected tab uses a lime-soft pill behind the icon only and a bold neem label below it; inactive tabs use `text-muted`. Keep this small icon highlight as the only prominent lime shape in the bar. The separate Add payment action appears only on Home and Payments.
 
 **Inputs**
 `surface-muted` fill, radius 14, no border until focused (then 1.5 px neem). Amount input uses `hero` size, numeric keypad, ₹ prefix.
