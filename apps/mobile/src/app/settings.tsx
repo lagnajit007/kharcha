@@ -1,18 +1,26 @@
-import { Alert, Pressable, ScrollView, Switch, View } from "react-native";
+import { Alert, Linking, Platform, Pressable, ScrollView, Share, Switch, View } from "react-native";
+import { useState } from "react";
 import { router } from "expo-router";
+import Constants from "expo-constants";
 import { useDb, useQuery } from "@/db/provider";
 import { deleteEverything, exportPaymentsCsv } from "@/db/backup";
 import { getSetting } from "@/db/repo";
 import { istDayKey } from "@/lib/days";
+import { BETA_FEATURES } from "@/lib/features";
 import { filesAvailable, saveDocumentFile } from "@/lib/files";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { TIMEOUT_CHOICES, useLock } from "@/lock/lock";
 import { AI_RECEIPT_ENABLED_KEY, deleteGeminiApiKey } from "@/lib/ai-receipt";
-import { clearNotificationQueue } from "@/capture/notifications";
+import { clearNotificationQueue, setNotificationsEnabled } from "@/capture/notifications";
+import { stopBackgroundCapture, unregisterBackgroundCapture } from "@/capture/background";
+import { setSmsEnabled } from "@/capture/sms";
 import { useCapture } from "@/capture/capture-provider";
+import { checkForKharchaUpdate, isVersionNewer } from "@/lib/updates";
+import { KharchaMark } from "@/components/kharcha/brand-mark";
 import { Chip, Divider, ListGroup, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { ChevronRight } from "@/components/ui/icons";
+import { useThemePreference } from "@/components/ui/theme";
 
 function Row({
   label,
@@ -56,11 +64,52 @@ function SettingsGroup({ title, children }: { title: string; children: React.Rea
 
 /** Settings (PRD §7): app lock, capture, prompts & rules, shops, items, backup, CSV export & wipe. */
 export default function Settings() {
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const { db, mutate } = useDb();
   const { notify } = usePaymentsUi();
+  const { preference, setPreference } = useThemePreference();
   const lock = useLock();
   const capture = useCapture();
   const aiEnabled = useQuery((db) => getSetting(db, AI_RECEIPT_ENABLED_KEY, "0") === "1");
+  const appVersion = Constants.expoConfig?.version ?? "1.0.0";
+
+  async function handleSendFeedback() {
+    try {
+      await Share.share({
+        title: "Kharcha Beta feedback",
+        message: `Kharcha ${appVersion} (${Platform.OS} ${Platform.Version}) feedback:\n\n`,
+      });
+    } catch {
+      notify("Could not open share sheet");
+    }
+  }
+
+  async function handleCheckForUpdates() {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    try {
+      const update = await checkForKharchaUpdate();
+      const currentVersion = Constants.expoConfig?.version ?? "0.1.0";
+      if (!isVersionNewer(update.version, currentVersion)) {
+        Alert.alert("You’re up to date", `Kharcha ${currentVersion} is the latest available version.`);
+      } else {
+        Alert.alert(
+          `Kharcha ${update.version} is available`,
+          update.apkUrl
+            ? "Open the GitHub release page to review and download the signed APK."
+            : "Open the GitHub release page for release details.",
+          [
+            { text: "Later", style: "cancel" },
+            { text: "View release", onPress: () => void Linking.openURL(update.releaseUrl) },
+          ],
+        );
+      }
+    } catch (error) {
+      Alert.alert("Could not check for updates", error instanceof Error ? error.message : "Try again later.");
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
 
   async function handleExportCsv() {
     if (!filesAvailable()) {
@@ -71,28 +120,70 @@ export default function Settings() {
       const csv = exportPaymentsCsv(db);
       const saved = await saveDocumentFile(`kharcha-payments-${istDayKey(Date.now())}.csv`, "text/csv", csv);
       if (saved) notify("Saved CSV export");
+      else Alert.alert("CSV not saved", "No CSV file was saved. The save may have been cancelled; choose a location and try again.");
     } catch {
       Alert.alert("Could not save CSV", "Check storage permissions or free space and try again.");
     }
   }
 
+  async function deleteAllKharchaData() {
+    capture.stopCapture();
+    stopBackgroundCapture();
+    try {
+      mutate((db) => {
+        setSmsEnabled(db, false);
+        setNotificationsEnabled(db, false);
+      });
+      await unregisterBackgroundCapture();
+      clearNotificationQueue();
+    } catch {
+      Alert.alert(
+        "Could not stop automatic capture",
+        "Automatic capture has been switched off where possible, but Kharcha did not erase your records. Try again before deleting.",
+      );
+      return;
+    }
+
+    try {
+      mutate((d) => deleteEverything(d));
+    } catch {
+      Alert.alert("Could not delete Kharcha data", "Your data may still be present. Nothing was reported as deleted.");
+      return;
+    }
+
+    const cleanupFailures: string[] = [];
+    try {
+      await lock.disable();
+    } catch {
+      cleanupFailures.push("app-lock credential");
+    }
+    try {
+      await deleteGeminiApiKey();
+    } catch {
+      cleanupFailures.push("saved AI key");
+    }
+
+    router.replace("/");
+    if (cleanupFailures.length) {
+      Alert.alert(
+        "Kharcha data deleted with a cleanup issue",
+        `Your records were erased, but Kharcha could not remove the ${cleanupFailures.join(" and ")}. You can try deleting Kharcha data again from Settings.`,
+      );
+      return;
+    }
+    notify("All Kharcha data erased");
+  }
+
   function confirmDeleteAll() {
     Alert.alert(
       "Delete everything?",
-      "All payments, shops, rules, goals, and captured messages on this phone will be erased. Save an encrypted backup first if you want a copy.",
+      "All Kharcha payments, shops, rules, goals, and captured messages on this phone will be erased. Save an encrypted backup first if you want a copy. Files you exported separately will not be deleted.",
       [
         { text: "Keep my data", style: "cancel" },
         {
           text: "Delete everything",
           style: "destructive",
-          onPress: async () => {
-            mutate((d) => deleteEverything(d));
-            clearNotificationQueue();
-            if (lock.settings.enabled) await lock.disable();
-            await deleteGeminiApiKey().catch(() => {});
-            notify("All data erased");
-            router.replace("/");
-          },
+          onPress: () => void deleteAllKharchaData(),
         },
       ],
     );
@@ -109,6 +200,39 @@ export default function Settings() {
   return (
     <Screen title="Settings" showSettings={false}>
       <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
+        <SettingsGroup title="Appearance">
+          <View className="gap-1 px-4 pb-3 pt-4">
+            <Text variant="body-strong">Theme</Text>
+            <Text variant="caption">Choose how Kharcha looks on your device.</Text>
+          </View>
+          <Divider className="mx-4" />
+          {([
+            ["system", "System default", "Follows your device settings."],
+            ["light", "Light", "Always use the light appearance."],
+            ["dark", "Dark", "Always use the dark appearance."],
+          ] as const).map(([value, label, hint]) => {
+            const selected = preference === value;
+            return (
+              <Pressable
+                key={value}
+                accessibilityRole="radio"
+                accessibilityLabel={`${label}. ${hint}`}
+                accessibilityState={{ selected }}
+                onPress={() => setPreference(value)}
+                className="min-h-[64px] flex-row items-center gap-3 px-4 py-2 active:bg-surface-muted/60"
+              >
+                <View className={`h-5 w-5 items-center justify-center rounded-full border-2 ${selected ? "border-neem" : "border-text-faint"}`}>
+                  {selected && <View className="h-2.5 w-2.5 rounded-full bg-lime" />}
+                </View>
+                <View className="flex-1 gap-0.5">
+                  <Text className="font-sans-medium">{label}</Text>
+                  <Text variant="caption">{hint}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </SettingsGroup>
+
         <SettingsGroup title="App lock">
           <Row
             label="Lock Kharcha"
@@ -152,17 +276,8 @@ export default function Settings() {
 
         <SettingsGroup title="Capture">
           <Row
-            label="Automatic capture"
-            hint={
-              capture.enabled && capture.notificationsEnabled
-                ? "On: bank SMS and UPI alerts"
-                : capture.enabled
-                  ? "On: reading bank SMS"
-                  : capture.notificationsEnabled
-                    ? "On: reading UPI alerts"
-                    : "Off: read payments from bank SMS or UPI alerts"
-            }
-            onPress={() => router.push("/capture")}
+            label="Bank SMS capture"
+            hint="Not in this beta. Add payments manually."
           />
           <Divider className="mx-4" />
           <Row
@@ -170,12 +285,16 @@ export default function Settings() {
             hint="Tag notifications, quiet hours, and repeat rules"
             onPress={() => router.push("/prompts")}
           />
-          <Divider className="mx-4" />
-          <Row
-            label="AI receipt fallback"
-            hint={aiEnabled ? "On: opt-in only when tapped, own key" : "Off: screenshots read only on this phone"}
-            onPress={() => router.push("/ai-settings")}
-          />
+          {BETA_FEATURES.aiReceiptLookup && (
+            <>
+              <Divider className="mx-4" />
+              <Row
+                label="AI receipt fallback"
+                hint={aiEnabled ? "On: opt-in only when tapped, own key" : "Off: screenshots read only on this phone"}
+                onPress={() => router.push("/ai-settings")}
+              />
+            </>
+          )}
         </SettingsGroup>
 
         <SettingsGroup title="Your data">
@@ -196,8 +315,34 @@ export default function Settings() {
             hint="Save or restore a password-locked .kharcha file"
             onPress={() => router.push("/backup")}
           />
+          {BETA_FEATURES.csvExport && (
+            <>
+              <Divider className="mx-4" />
+              <Row label="Export to CSV" hint="Spreadsheet copy of every payment" onPress={handleExportCsv} />
+            </>
+          )}
+        </SettingsGroup>
+
+        <SettingsGroup title="Feedback & About">
+          <View className="flex-row items-center gap-3 px-4 py-3.5">
+            <KharchaMark size={40} />
+            <View className="flex-1 gap-0.5">
+              <Text variant="body-strong">Kharcha</Text>
+              <Text variant="caption">Version {appVersion} · Offline &amp; encrypted</Text>
+            </View>
+          </View>
           <Divider className="mx-4" />
-          <Row label="Export to CSV" hint="Spreadsheet copy of every payment" onPress={handleExportCsv} />
+          <Row
+            label="Send feedback"
+            hint="Share notes or bugs with a friend"
+            onPress={() => void handleSendFeedback()}
+          />
+          <Divider className="mx-4" />
+          <Row
+            label={checkingUpdate ? "Checking for updates…" : "Check for updates"}
+            hint="Checks GitHub Releases only when you tap"
+            onPress={checkingUpdate ? undefined : handleCheckForUpdates}
+          />
         </SettingsGroup>
 
         <SettingsGroup title="Danger zone">
@@ -210,7 +355,7 @@ export default function Settings() {
         </SettingsGroup>
 
         <Text variant="caption" className="px-2 pt-1 text-center">
-          Kharcha keeps everything on this phone, encrypted. Nothing is sent anywhere.
+          Your financial data stays on this phone. Update checks contact public GitHub only when you tap.
         </Text>
       </ScrollView>
     </Screen>

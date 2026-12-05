@@ -2,7 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AppState } from "react-native";
 import { router, usePathname } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
+import type { Db } from "@/db/types";
 import { reparseStored, type IngestStats } from "./ingest";
+import { BETA_FEATURES } from "@/lib/features";
 import { backfill, backfillCursor, hasSmsPermission, isSmsEnabled, onNewSms } from "./sms";
 import {
   drainPendingNotifications,
@@ -35,6 +37,8 @@ type Ctx = {
   lastError: string | null;
   /** Read new SMS and queued UPI notifications now. */
   runNow: () => Promise<CheckSummary | null>;
+  /** Stop current and queued capture work before a privacy-sensitive data wipe. */
+  stopCapture: () => void;
   refreshHealth: () => void;
 };
 
@@ -48,9 +52,12 @@ const CaptureContext = createContext<Ctx>({
   last: null,
   lastError: null,
   runNow: async () => null,
+  stopCapture: () => {},
   refreshHealth: () => {},
 });
 export const useCapture = () => useContext(CaptureContext);
+
+class CaptureStoppedError extends Error {}
 
 /**
  * Keeps SMS and UPI notification capture current (B2, B4): back-fills SMS and drains queued
@@ -63,7 +70,8 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     pathnameRef.current = pathname;
   }, [pathname]);
-  const enabled = useQuery(isSmsEnabled);
+  const storedSmsEnabled = useQuery(isSmsEnabled);
+  const enabled = BETA_FEATURES.smsCapture && storedSmsEnabled;
   const notificationsEnabled = useQuery(isNotificationsEnabled);
   const [notificationAccess, setNotificationAccess] = useState(hasNotificationAccess);
   const [notificationHealth, setNotificationHealth] = useState<NotificationHealth | null>(getNotificationHealth);
@@ -72,6 +80,13 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   const [last, setLast] = useState<CheckSummary | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const busy = useRef(false);
+  const stopped = useRef(false);
+  const generation = useRef(0);
+
+  const stopCapture = useCallback(() => {
+    stopped.current = true;
+    generation.current++;
+  }, []);
 
   const refreshHealth = useCallback(() => {
     setNotificationAccess(hasNotificationAccess());
@@ -79,19 +94,36 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const runNotifs = useCallback(async () => {
+    if (stopped.current) return null;
+    const runGeneration = generation.current;
+    const run = <T,>(fn: (db: Db) => T): T => {
+      if (stopped.current || generation.current !== runGeneration) throw new CaptureStoppedError();
+      return mutate((db) => {
+        if (stopped.current || generation.current !== runGeneration) throw new CaptureStoppedError();
+        return fn(db);
+      });
+    };
     const access = hasNotificationAccess();
     setNotificationAccess(access);
     setNotificationHealth(getNotificationHealth());
-    if (!notificationsEnabled || !access) return null;
-    const stats = await drainPendingNotifications(mutate);
+    if (!BETA_FEATURES.notificationCapture || !notificationsEnabled || !access) return null;
+    const stats = await drainPendingNotifications(run);
     setNotificationHealth(getNotificationHealth());
     return stats;
   }, [mutate, notificationsEnabled]);
 
   const runNow = useCallback(async () => {
-    if (busy.current) return null;
-    const smsOk = enabled && hasSmsPermission();
-    const notifOk = notificationsEnabled && hasNotificationAccess();
+    if (busy.current || stopped.current) return null;
+    const runGeneration = generation.current;
+    const run = <T,>(fn: (db: Db) => T): T => {
+      if (stopped.current || generation.current !== runGeneration) throw new CaptureStoppedError();
+      return mutate((db) => {
+        if (stopped.current || generation.current !== runGeneration) throw new CaptureStoppedError();
+        return fn(db);
+      });
+    };
+    const smsOk = BETA_FEATURES.smsCapture && enabled && hasSmsPermission();
+    const notifOk = BETA_FEATURES.notificationCapture && notificationsEnabled && hasNotificationAccess();
     if (!smsOk && !notifOk) {
       refreshHealth();
       return null;
@@ -102,16 +134,16 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     setProgress(0);
     setLastError(null);
     try {
-      mutate((db) => reparseStored(db));
+      run((db) => reparseStored(db));
       let smsStats: IngestStats = { seen: 0, duplicates: 0, created: 0, merged: 0, ignored: 0, unrecognised: 0 };
       if (smsOk) {
-        const cursor = mutate((db) => backfillCursor(db));
-        smsStats = await backfill(mutate, cursor.sinceMs, setProgress, cursor.sinceId);
+        const cursor = run((db) => backfillCursor(db));
+        smsStats = await backfill(run, cursor.sinceMs, setProgress, cursor.sinceId);
       }
       let notifStats: IngestStats = { seen: 0, duplicates: 0, created: 0, merged: 0, ignored: 0, unrecognised: 0 };
       if (notifOk) {
         if (!getNotificationHealth()?.listenerConnected) requestNotificationRebind();
-        notifStats = await drainPendingNotifications(mutate);
+        notifStats = await drainPendingNotifications(run);
       }
       const combined: CheckSummary = {
         seen: smsStats.seen + notifStats.seen,
@@ -126,9 +158,10 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
       };
       setLast(combined);
       refreshHealth();
-      mutate((db) => dispatchPendingAlerts(db));
+      run((db) => dispatchPendingAlerts(db));
       return combined;
     } catch (e) {
+      if (e instanceof CaptureStoppedError) return null;
       setLastError(e instanceof Error ? e.message : "Could not check new messages right now.");
       refreshHealth();
       return null;
@@ -139,11 +172,12 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   }, [enabled, mutate, notificationsEnabled, refreshHealth]);
 
   useEffect(() => {
-    if (enabled) registerBackgroundCapture().catch(() => {});
+    if (enabled || notificationsEnabled) stopped.current = false;
+    if (BETA_FEATURES.smsCapture && enabled) registerBackgroundCapture().catch(() => {});
     const timers: ReturnType<typeof setTimeout>[] = [];
     let checkingShare = false;
     const checkShare = () => {
-      if (checkingShare) return;
+      if (!BETA_FEATURES.receiptShareOcr || checkingShare) return;
       checkingShare = true;
       consumePendingShare()
         .then((payload) => {
@@ -180,7 +214,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         runNow().catch(() => {});
       }
     });
-    const sms = enabled
+    const sms = BETA_FEATURES.smsCapture && enabled
       ? onNewSms(() => {
           timers.push(setTimeout(() => runNow().catch(() => {}), 1500));
           timers.push(setTimeout(() => runNow().catch(() => {}), 5000));
@@ -194,9 +228,11 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     const tagAction = onTagPromptAction(() => {
       timers.push(setTimeout(() => drainPendingTagActions(mutate).catch(() => {}), 0));
     });
-    const shareSub = onShareText(() => {
-      timers.push(setTimeout(checkShare, 50));
-    });
+    const shareSub = BETA_FEATURES.receiptShareOcr
+      ? onShareText(() => {
+          timers.push(setTimeout(checkShare, 50));
+        })
+      : { remove() {} };
     return () => {
       app.remove();
       sms.remove();
@@ -219,6 +255,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         last,
         lastError,
         runNow,
+        stopCapture,
         refreshHealth,
       }}
     >

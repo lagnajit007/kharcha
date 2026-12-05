@@ -22,15 +22,13 @@ import {
 import { formatINR, formatINRCompact } from "@/lib/money";
 import { monthName } from "@/lib/days";
 import { categoryColour, itemEmoji } from "@/lib/starter";
-import { useCapture } from "@/capture/capture-provider";
-import { IMPORT_CHOICES, hasSmsPermission, requestSmsPermission, setSmsEnabled } from "@/capture/sms";
 import { dismissTagPrompt } from "@/capture/tag-prompts";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { useNow } from "@/hooks/use-now";
 import { TransactionRow } from "@/components/kharcha/transaction-row";
 import { MoneyCard } from "@/components/kharcha/money-card";
 import { InboxCard } from "@/components/kharcha/inbox-card";
-import { Button, Chip, Divider, Empty, Section, Text, cn } from "@/components/ui/primitives";
+import { Button, Divider, Empty, Section, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { ChevronLeft, ChevronRight } from "@/components/ui/icons";
 import { useQuickAddScrollReporter } from "@/components/navigation/quick-add-scroll-context";
@@ -84,12 +82,10 @@ function Bars({
  */
 export default function Home() {
   const { mutate } = useDb();
-  const capture = useCapture();
   const { openAdd, openDetail, notify, isPendingDelete } = usePaymentsUi();
   const reportScrollY = useQuickAddScrollReporter();
   const now = useNow();
   const [monthOffset, setMonthOffset] = useState(0);
-  const [importDays, setImportDays] = useState<number>(90);
   const totalPayments = useQuery((db) => countPayments(db));
   const taggedCount = useQuery(countTaggedPayments);
   const s = useQuery((db) => monthSummary(db, now, monthOffset), [now, monthOffset]);
@@ -101,56 +97,15 @@ export default function Home() {
   const owedRows = owed.rows.filter((p) => !isPendingDelete(p.id));
   const recentRows = s.recent.filter((p) => !isPendingDelete(p.id));
 
-  const smsActive = capture.enabled && hasSmsPermission();
-
-  async function quickEnableSms(days: number) {
-    const ok = await requestSmsPermission();
-    if (!ok) {
-      router.push("/capture");
-      return;
-    }
-    mutate((db) => setSmsEnabled(db, true, days));
-    notify(`Checking bank SMS from the last ${days} days`);
-  }
-
   if (totalPayments === 0 && !owedRows.length) {
     return (
-      <Screen title="kharcha" headerBrand={<BrandLockup />} settingsAlertDot={!smsActive} bottomInset={false}>
+      <Screen title="kharcha" headerBrand={<BrandLockup />} bottomInset={false}>
         <Empty
           layout="centered"
-          illustration="emptyHomeSms"
-          title="Fill payments from bank messages"
-          body={
-            smsActive
-              ? "Bank SMS capture is active. Pull in recent messages or add a payment yourself."
-              : "Whenever you pay by UPI, Kharcha logs the amount and asks what it was."
-          }
-          action={
-            <View className="w-full gap-3">
-              {!smsActive ? (
-                <>
-                  <Button onPress={() => router.push("/capture")}>Allow SMS</Button>
-                  <Button variant="secondary" onPress={() => openAdd()}>
-                    Add payment yourself
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <View className="flex-row justify-center gap-2">
-                    {IMPORT_CHOICES.map((d) => (
-                      <Chip key={d} label={`${d} days`} selected={importDays === d} onPress={() => setImportDays(d)} />
-                    ))}
-                  </View>
-                  <Button onPress={() => void quickEnableSms(importDays)} loading={capture.running}>
-                    Import {importDays} days
-                  </Button>
-                  <Button variant="secondary" onPress={() => openAdd()}>
-                    Add payment yourself
-                  </Button>
-                </>
-              )}
-            </View>
-          }
+          illustration="emptyPaymentsLedger"
+          title="Add your first payment"
+          body="Bank SMS capture is not in this beta. You add payments yourself."
+          action={<Button onPress={() => openAdd()}>Add payment</Button>}
         />
       </Screen>
     );
@@ -192,7 +147,6 @@ export default function Home() {
       title="kharcha"
       headerBrand={<BrandLockup />}
       headerCenter={headerCenter}
-      settingsAlertDot={!smsActive}
       bottomInset={false}
     >
       <ScrollView

@@ -24,6 +24,7 @@ import {
   setNotificationsEnabled,
 } from "@/capture/notifications";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
+import { BETA_FEATURES } from "@/lib/features";
 import { useNow } from "@/hooks/use-now";
 import { Button, Card, Chip, Divider, Section, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
@@ -75,6 +76,16 @@ export default function Capture() {
   const [range, setRange] = useState<number>(days);
   const [showTroubleshooting, setShowTroubleshooting] = useState(false);
   const restricted = capture.enabled && batteryRestricted();
+
+  if (!BETA_FEATURES.smsCapture) {
+    return (
+      <Screen title="Bank SMS capture" showSettings={false}>
+        <View className="px-5">
+          <Text>Bank SMS capture is not in this beta. Add payments manually.</Text>
+        </View>
+      </Screen>
+    );
+  }
 
   async function turnOn() {
     const ok = await requestSmsPermission();
@@ -146,7 +157,7 @@ export default function Capture() {
               <Text variant="body-strong">Bank SMS</Text>
               <StatusPill label={smsStatus.label} tone={smsStatus.tone} />
             </View>
-            {notificationCaptureAvailable() && (
+            {BETA_FEATURES.notificationCapture && notificationCaptureAvailable() && (
               <>
                 <Divider />
                 <View className="flex-row items-center justify-between gap-3">
@@ -271,7 +282,7 @@ export default function Capture() {
           </>
         )}
 
-        {notificationCaptureAvailable() && (
+        {BETA_FEATURES.notificationCapture && notificationCaptureAvailable() && (
           <Section
             title="UPI app alerts"
             action={

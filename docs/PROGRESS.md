@@ -1,6 +1,6 @@
 # Beta implementation progress
 
 - Phase: 3
-- Task: U4 theme token audit
-- Status: Moved component foreground literals into semantic theme tokens; focused theme test, typecheck, targeted lint pass; Phase 2 full Jest gate passed (25 suites, 194 tests)
-- Next step: Audit and complete the remaining Phase 3 deliverables in blueprint order; device appearance and layout checks still need a successful candidate build
+- Task: Manual-only beta gate for SMS capture
+- Status: Central SMS flag is off; Home has one manual Add action, Settings explains SMS is unavailable, direct capture route is informational, and provider cannot read/register SMS while disabled; feature test, typecheck, targeted lint pass
+- Next step: Continue Phase 3 remaining design-system and copy requirements; physical theme/layout checks still need a successful candidate build
