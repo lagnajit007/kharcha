@@ -5,3 +5,4 @@
 - SMS and CSV remain disabled in the beta; their UI must state the limitation without requesting permission.
 - Feedback endpoint and founder/support copy are not invented. Missing owner-controlled service/content will be logged as a blocker and no placeholder may ship.
 - For this manual-only beta, retain the existing two-row linked split representation and block splits after item tagging; defer the new allocation column/read-time scaling to roadmap unless another beta invariant requires it.
+- For this beta, an unlinked refund remains counted in the month received; refund allocation against a split is deferred with the allocation model because current credit tagging has no original-purchase association.
