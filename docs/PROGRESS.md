@@ -1,6 +1,6 @@
 # Beta implementation progress
 
-- Phase: 3
-- Task: Phase 3 source lint guards
-- Status: ESLint now rejects console calls throughout app source and raw hex literals in components (theme palette exempt); both rules verified with stdin probes; full lint has 0 errors/1 existing warning and typecheck passes
-- Next step: Resolve remaining Phase 3 system-bar and copy evidence; run Phase 3 full Jest gate after those source tasks
+- Phase: 4
+- Task: Home and period-selection source audit
+- Status: Phase 3 source deliverables are implemented; full Jest passed (28 suites, 198 tests), typecheck and lint passed (0 errors, 1 existing warning). Device visual criteria are recorded in BLOCKED.md because candidate APK build fails.
+- Next step: Review H1-H10 and P1-P8 against current Home, shared period state, Payments, Items, and existing tests; fix verified source gaps in blueprint order
