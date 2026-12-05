@@ -2,12 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState, Dimensions, Pressable, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { router, useSegments } from "expo-router";
-import {
-  BottomSheetBackdrop,
-  BottomSheetModal,
-  BottomSheetScrollView,
-  type BottomSheetBackgroundProps,
-} from "@gorhom/bottom-sheet";
+import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import type { BottomSheetModal } from "@gorhom/bottom-sheet";
+import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
 import { Pencil } from "@/components/ui/icons";
@@ -70,20 +67,7 @@ export const usePaymentsUi = () => useContext(PaymentsUiContext);
 
 const UNDO_MS = 5000;
 
-const backdrop = (props: React.ComponentProps<typeof BottomSheetBackdrop>) => (
-  <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} />
-);
-
 /** Sheets follow DESIGN.md §4 & Redesign §10: clean white surface, 28 dp top corners, Android drag handle. */
-const surfaceBackground = ({ style }: BottomSheetBackgroundProps) => (
-  <View style={style} className="rounded-t-sheet bg-surface" />
-);
-const handle = () => (
-  <View className="items-center rounded-t-sheet bg-surface py-3">
-    <View className="h-1 w-10 rounded-full bg-border" />
-  </View>
-);
-const sheetChrome = { backdropComponent: backdrop, backgroundComponent: surfaceBackground, handleComponent: handle };
 const MAX_SHEET_HEIGHT = Math.round(Dimensions.get("window").height * 0.88);
 
 const isUntaggedSpend = (p: PaymentRow) => p.status === "untagged" && p.direction === "debit" && p.kind === "spend";
@@ -237,11 +221,10 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
     >
       {children}
 
-      <BottomSheetModal
+      <AppBottomSheetModal
         ref={formRef}
         snapPoints={["92%"]}
         enableDynamicSizing={false}
-        {...sheetChrome}
         onChange={(idx) => setFormOpen(idx >= 0)}
         keyboardBehavior="interactive"
         android_keyboardInputMode="adjustResize"
@@ -260,13 +243,12 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
             router.push("/share");
           }}
         />
-      </BottomSheetModal>
+      </AppBottomSheetModal>
 
-      <BottomSheetModal
+      <AppBottomSheetModal
         ref={tagRef}
         enableDynamicSizing
         maxDynamicContentSize={MAX_SHEET_HEIGHT}
-        {...sheetChrome}
         keyboardBehavior="interactive"
         android_keyboardInputMode="adjustResize"
         onDismiss={() => setTagId(null)}
@@ -279,13 +261,12 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
           }}
           onDetails={(p) => startEdit(p)}
         />
-      </BottomSheetModal>
+      </AppBottomSheetModal>
 
-      <BottomSheetModal
+      <AppBottomSheetModal
         ref={detailRef}
         enableDynamicSizing
         maxDynamicContentSize={MAX_SHEET_HEIGHT}
-        {...sheetChrome}
         onDismiss={() => setDetailId(null)}
       >
         {detailId !== null && (
@@ -302,7 +283,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
             }}
           />
         )}
-      </BottomSheetModal>
+      </AppBottomSheetModal>
 
       {toast && (
         <Animated.View

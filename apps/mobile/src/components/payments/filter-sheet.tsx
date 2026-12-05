@@ -1,12 +1,8 @@
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import {
-  BottomSheetBackdrop,
-  BottomSheetModal,
-  BottomSheetScrollView,
-  BottomSheetTextInput,
-  type BottomSheetBackgroundProps,
-} from "@gorhom/bottom-sheet";
+import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
+import type { BottomSheetModal } from "@gorhom/bottom-sheet";
+import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@/db/provider";
 import { countPayments, listCategories, listShops, type PaymentFilters } from "@/db/repo";
@@ -68,17 +64,16 @@ export function activeAdvancedCount(s: StagedFilters): number {
   return n;
 }
 
-const backdrop = (props: React.ComponentProps<typeof BottomSheetBackdrop>) => (
-  <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} />
-);
-const surfaceBg = ({ style }: BottomSheetBackgroundProps) => (
-  <View style={style} className="rounded-t-sheet bg-surface" />
-);
-const handle = () => (
-  <View className="items-center rounded-t-sheet bg-surface py-3">
-    <View className="h-1 w-10 rounded-full bg-border" />
-  </View>
-);
+function amountFilterError(s: StagedFilters): string | null {
+  const minText = s.minRupees.trim();
+  const maxText = s.maxRupees.trim();
+  const min = minText ? parseRupees(minText) : null;
+  const max = maxText ? parseRupees(maxText) : null;
+  if (minText && min === null) return "Enter a valid minimum amount greater than zero, with up to two decimal places.";
+  if (maxText && max === null) return "Enter a valid maximum amount greater than zero, with up to two decimal places.";
+  if (min !== null && max !== null && min > max) return "Minimum amount must be less than or equal to maximum amount.";
+  return null;
+}
 
 /**
  * Reusable advanced filter bottom sheet (DESIGN_RULES §7, §10): staged filters with searchable
@@ -104,6 +99,7 @@ export function FilterSheet({
   const [draft, setDraft] = useState<StagedFilters>(applied);
   const [catSearch, setCatSearch] = useState("");
   const [shopSearch, setShopSearch] = useState("");
+  const amountError = amountFilterError(draft);
 
   const draftSql = useMemo(() => toPaymentFilters(draft, query, now), [draft, query, now]);
   const matchCount = useQuery((db) => countPayments(db, draftSql), [draftSql]);
@@ -127,13 +123,10 @@ export function FilterSheet({
   };
 
   return (
-    <BottomSheetModal
+    <AppBottomSheetModal
       ref={sheetRef}
       snapPoints={["88%"]}
       enableDynamicSizing={false}
-      backdropComponent={backdrop}
-      backgroundComponent={surfaceBg}
-      handleComponent={handle}
       keyboardBehavior="interactive"
       android_keyboardInputMode="adjustResize"
       onChange={(idx) => {
@@ -275,6 +268,11 @@ export function FilterSheet({
                 className="min-h-12 flex-1 rounded-input bg-surface-muted px-4 font-sans text-body text-text"
               />
             </View>
+            {amountError && (
+              <Text className="text-label text-sindoor" accessibilityRole="alert" accessibilityLiveRegion="polite">
+                {amountError}
+              </Text>
+            )}
           </View>
 
           <View className="gap-2">
@@ -297,15 +295,16 @@ export function FilterSheet({
           style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
         >
           <Button
+            disabled={amountError !== null}
             onPress={() => {
               onApply(draft);
               sheetRef.current?.dismiss();
             }}
           >
-            {`Show ${matchCount} ${matchCount === 1 ? "payment" : "payments"}`}
+            {amountError ? "Fix amount filters" : `Show ${matchCount} ${matchCount === 1 ? "payment" : "payments"}`}
           </Button>
         </View>
       </View>
-    </BottomSheetModal>
+    </AppBottomSheetModal>
   );
 }

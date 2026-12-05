@@ -1,6 +1,6 @@
 # Beta implementation progress
 
 - Phase: 3
-- Task: Branded shared switches
-- Status: Added a theme-aware AppSwitch and replaced native switches across settings and secondary controls; component test, typecheck, targeted lint pass
-- Next step: Complete remaining Phase 3 shared-sheet, system-bar, and beta copy requirements; physical appearance/layout checks need a successful candidate build
+- Task: Shared branded bottom sheet
+- Status: Added AppBottomSheetModal with common backdrop, surface, and drag handle; payment and filter sheets now use it; component test, typecheck, targeted lint pass
+- Next step: Review Android system-bar theming and finish Phase 3 copy/visual acceptance; device checks need a successful candidate build
