@@ -908,8 +908,10 @@ export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
         )
         .get()?.s ?? 0,
     );
-    return Math.max(0, spent - refunded);
+    return { paise: Math.max(0, spent - refunded), refundsExceedSpend: refunded > spent };
   };
+  const currentTotal = total(cur.from, cur.to);
+  const previousTotal = total(prev.from, prev.to);
   const receivedPaise = Number(
     db
       .select({ s: sql<number>`coalesce(sum(${payment.amountPaise}), 0)` })
@@ -983,8 +985,9 @@ export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
     .all();
 
   return {
-    thisMonthPaise: total(cur.from, cur.to),
-    lastMonthPaise: total(prev.from, prev.to),
+    thisMonthPaise: currentTotal.paise,
+    lastMonthPaise: previousTotal.paise,
+    refundsExceedSpend: currentTotal.refundsExceedSpend,
     receivedPaise,
     topItems,
     topCategories,

@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
 import {
+  countPayments,
+  countTaggedPayments,
   countToTag,
   createAutoRule,
   listOwedToMe,
@@ -19,17 +22,22 @@ import {
 import { formatINR, formatINRCompact } from "@/lib/money";
 import { monthName } from "@/lib/days";
 import { categoryColour, itemEmoji } from "@/lib/starter";
+import { useCapture } from "@/capture/capture-provider";
+import { IMPORT_CHOICES, hasSmsPermission, requestSmsPermission, setSmsEnabled } from "@/capture/sms";
 import { dismissTagPrompt } from "@/capture/tag-prompts";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { useNow } from "@/hooks/use-now";
 import { TransactionRow } from "@/components/kharcha/transaction-row";
 import { MoneyCard } from "@/components/kharcha/money-card";
 import { InboxCard } from "@/components/kharcha/inbox-card";
-import { Button, Divider, Empty, Section, Text, cn } from "@/components/ui/primitives";
+import { Button, Chip, Divider, Empty, Section, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
-import { ChevronRight, Wallet } from "@/components/ui/icons";
+import { ChevronLeft, ChevronRight } from "@/components/ui/icons";
+import { useQuickAddScrollReporter } from "@/components/navigation/quick-add-scroll-context";
+import { BrandLockup } from "@/components/kharcha/brand-lockup";
 
 const RECENT_ROWS = 5;
+const TAGGED_NEEDED = 5;
 
 /** Horizontal bars (DESIGN.md §6 charts): category colour fill, amount at the end. */
 function Bars({
@@ -76,27 +84,71 @@ function Bars({
  */
 export default function Home() {
   const { mutate } = useDb();
-  const { openAdd, openDetail, notify } = usePaymentsUi();
+  const capture = useCapture();
+  const { openAdd, openDetail, notify, isPendingDelete } = usePaymentsUi();
+  const reportScrollY = useQuickAddScrollReporter();
   const now = useNow();
-  const s = useQuery((db) => monthSummary(db, now), [now]);
+  const [monthOffset, setMonthOffset] = useState(0);
+  const [importDays, setImportDays] = useState<number>(90);
+  const totalPayments = useQuery((db) => countPayments(db));
+  const taggedCount = useQuery(countTaggedPayments);
+  const s = useQuery((db) => monthSummary(db, now, monthOffset), [now, monthOffset]);
   const toTagCount = useQuery(countToTag);
-  const toTag = useQuery((db) => listToTag(db, 3));
-  const tops = useQuery((db) => new Map(toTag.map((p) => [p.id, tagSuggestions(db, p.id, 1)[0] ?? null])), [toTag]);
+  const toTagRaw = useQuery((db) => listToTag(db, 3));
+  const toTag = toTagRaw.filter((p) => !isPendingDelete(p.id));
+  const tops = useQuery((db) => new Map(toTagRaw.map((p) => [p.id, tagSuggestions(db, p.id, 1)[0] ?? null])), [toTagRaw]);
   const owed = useQuery(listOwedToMe);
+  const owedRows = owed.rows.filter((p) => !isPendingDelete(p.id));
+  const recentRows = s.recent.filter((p) => !isPendingDelete(p.id));
 
-  if (!s.recent.length && !owed.rows.length) {
+  const smsActive = capture.enabled && hasSmsPermission();
+
+  async function quickEnableSms(days: number) {
+    const ok = await requestSmsPermission();
+    if (!ok) {
+      router.push("/capture");
+      return;
+    }
+    mutate((db) => setSmsEnabled(db, true, days));
+    notify(`Checking bank SMS from the last ${days} days`);
+  }
+
+  if (totalPayments === 0 && !owedRows.length) {
     return (
-      <Screen title="Kharcha" bottomInset={false}>
+      <Screen title="kharcha" headerBrand={<BrandLockup />} settingsAlertDot={!smsActive} bottomInset={false}>
         <Empty
-          icon={<Wallet size={24} className="text-neem" />}
-          title="No payments yet"
-          body="Kharcha can read your bank SMS and bring payments in by itself."
+          layout="centered"
+          illustration="emptyHomeSms"
+          title="Fill payments from bank messages"
+          body={
+            smsActive
+              ? "Bank SMS capture is active. Pull in recent messages or add a payment yourself."
+              : "Whenever you pay by UPI, Kharcha logs the amount and asks what it was."
+          }
           action={
-            <View className="w-full gap-2">
-              <Button onPress={() => router.push("/capture")}>Fill automatically</Button>
-              <Button variant="tertiary" onPress={() => openAdd()}>
-                Add one by hand
-              </Button>
+            <View className="w-full gap-3">
+              {!smsActive ? (
+                <>
+                  <Button onPress={() => router.push("/capture")}>Allow SMS</Button>
+                  <Button variant="secondary" onPress={() => openAdd()}>
+                    Add payment yourself
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <View className="flex-row justify-center gap-2">
+                    {IMPORT_CHOICES.map((d) => (
+                      <Chip key={d} label={`${d} days`} selected={importDays === d} onPress={() => setImportDays(d)} />
+                    ))}
+                  </View>
+                  <Button onPress={() => void quickEnableSms(importDays)} loading={capture.running}>
+                    Import {importDays} days
+                  </Button>
+                  <Button variant="secondary" onPress={() => openAdd()}>
+                    Add payment yourself
+                  </Button>
+                </>
+              )}
             </View>
           }
         />
@@ -104,19 +156,64 @@ export default function Home() {
     );
   }
 
+  const canGoNext = monthOffset < 0;
+  const headerCenter = (
+    <View className="min-w-0 flex-1 flex-row items-center justify-center">
+      <View className="flex-row items-center rounded-full bg-surface-muted px-1 py-0.5">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Previous month"
+          hitSlop={6}
+          onPress={() => setMonthOffset((m) => m - 1)}
+          className="h-9 w-9 items-center justify-center rounded-full active:bg-surface"
+        >
+          <ChevronLeft size={16} className="text-text" />
+        </Pressable>
+        <Text variant="label" className="px-1.5" numberOfLines={1}>
+          {monthName(now, monthOffset)}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Next month"
+          accessibilityState={{ disabled: !canGoNext }}
+          disabled={!canGoNext}
+          hitSlop={6}
+          onPress={() => setMonthOffset((m) => Math.min(0, m + 1))}
+          className={cn("h-9 w-9 items-center justify-center rounded-full", canGoNext ? "active:bg-surface" : "opacity-35")}
+        >
+          <ChevronRight size={16} className="text-text" />
+        </Pressable>
+      </View>
+    </View>
+  );
+
   return (
-    <Screen title="Kharcha" bottomInset={false}>
-      <ScrollView contentContainerClassName="gap-3 px-5 pb-28">
+    <Screen
+      title="kharcha"
+      headerBrand={<BrandLockup />}
+      headerCenter={headerCenter}
+      settingsAlertDot={!smsActive}
+      bottomInset={false}
+    >
+      <ScrollView
+        contentContainerClassName="gap-3 px-5 pb-28"
+        onScroll={(event) => reportScrollY(event.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={16}
+      >
         <MoneyCard
-          monthLabel={monthName(now)}
+          monthLabel={monthOffset === 0 ? `${monthName(now, 0)} (to date)` : monthName(now, monthOffset)}
           thisMonthPaise={s.thisMonthPaise}
           lastMonthPaise={s.lastMonthPaise}
-          lastMonthLabel={monthName(now, -1)}
+          lastMonthLabel={monthOffset === 0 ? `${monthName(now, -1)} (full month)` : monthName(now, monthOffset - 1)}
+          receivedPaise={s.receivedPaise}
+          refundsExceedSpend={s.refundsExceedSpend}
+          onPress={() => router.navigate("/items")}
         />
 
         <InboxCard
-          total={toTagCount}
+          total={toTag.length === 0 && toTagCount <= toTagRaw.length ? 0 : toTagCount}
           rows={toTag}
+          showWhenEmpty={monthOffset === 0}
           topSuggestion={(id) => tops.get(id) ?? null}
           onOpen={openDetail}
           onReviewAll={() => router.navigate({ pathname: "/payments", params: { status: "untagged" } })}
@@ -208,7 +305,7 @@ export default function Home() {
           </View>
         )}
 
-        {owed.rows.length > 0 && (
+        {owedRows.length > 0 && (
           <Section
             title="Owed to me"
             action={
@@ -217,7 +314,7 @@ export default function Home() {
               </Text>
             }
           >
-            {owed.rows.slice(0, 3).map((o, i, arr) => (
+            {owedRows.slice(0, 3).map((o, i, arr) => (
               <View key={o.id}>
                 <View className="flex-row items-center gap-2">
                   <View className="flex-1">
@@ -242,7 +339,7 @@ export default function Home() {
           </Section>
         )}
 
-        {s.topItems.length > 1 && !(toTagCount > 0 && owed.rows.length > 0) && (
+        {taggedCount >= TAGGED_NEEDED && s.topItems.length > 1 && !(toTag.length > 0 && owedRows.length > 0) && (
           <Section
             title="Top items"
             action={
@@ -271,14 +368,18 @@ export default function Home() {
             </Button>
           }
         >
-          {s.recent.slice(0, RECENT_ROWS).map((p, i, arr) => (
-            <TransactionRow
-              key={p.id}
-              payment={p}
-              onPress={openDetail}
-              showDivider={i < arr.length - 1}
-            />
-          ))}
+          {recentRows.length ? (
+            recentRows.slice(0, RECENT_ROWS).map((p, i, arr) => (
+              <TransactionRow
+                key={p.id}
+                payment={p}
+                onPress={openDetail}
+                showDivider={i < arr.length - 1}
+              />
+            ))
+          ) : (
+            <Text variant="caption">No payments recorded in {monthName(now, monthOffset)}.</Text>
+          )}
         </Section>
       </ScrollView>
     </Screen>

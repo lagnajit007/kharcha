@@ -795,6 +795,17 @@ describe("monthSummary (A6)", () => {
     expect(oct.lastMonthPaise).toBe(0);
     expect(oct.recent).toHaveLength(1);
   });
+
+  it("flags when monthly refunds exceed own spending while keeping the displayed total at zero", async () => {
+    const { db } = await fresh();
+    savePayment(db, { amountPaise: 10_000, shopName: "Market", upiApp: "gpay", occurredAt: NOW, lines: [] }, NOW);
+    const refundId = savePayment(db, { amountPaise: 12_000, shopName: "Market", upiApp: "gpay", occurredAt: NOW, lines: [] }, NOW);
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { sql: rawSql } = require("drizzle-orm");
+    db.run(rawSql`update payment set direction = 'credit', kind = 'refund' where id = ${refundId}`);
+
+    expect(monthSummary(db, NOW)).toMatchObject({ thisMonthPaise: 0, refundsExceedSpend: true });
+  });
 });
 
 describe("payment history day totals", () => {
