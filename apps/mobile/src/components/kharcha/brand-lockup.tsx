@@ -22,7 +22,7 @@ export function BrandLockup() {
         style={{ width: 104, height: 34 }}
       />
       <View className="rounded-full bg-lime-soft px-2 py-1">
-        <Text className="font-sans-semibold text-caption text-neem">
+        <Text maxFontSizeMultiplier={1.2} className="font-sans-semibold text-caption text-neem">
           BETA
         </Text>
       </View>

@@ -144,8 +144,8 @@ export default function Home() {
         >
           <ChevronLeft size={16} className="text-text" />
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Choose month, ${monthName(now, monthOffset)}`} onPress={openMonthPicker} className="min-h-9 justify-center px-1.5">
-          <Text variant="label" numberOfLines={1}>{monthName(now, monthOffset)}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Choose month, ${monthName(now, monthOffset)}`} onPress={openMonthPicker} className="min-h-9 max-w-[132px] justify-center px-1.5">
+          <Text variant="label" maxFontSizeMultiplier={1.25} numberOfLines={1}>{monthName(now, monthOffset)}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"

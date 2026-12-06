@@ -41,15 +41,15 @@ export function InboxCard({
       <View
         accessible
         accessibilityLabel="Nothing to tag. All caught up."
-        className="flex-row items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3.5"
+        className="flex-row flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface px-4 py-3.5"
       >
-        <View className="flex-row items-center gap-2.5">
-          <View className="h-8 w-8 items-center justify-center rounded-full bg-lime-soft">
+        <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
+          <View className="h-8 w-8 shrink-0 items-center justify-center rounded-full bg-lime-soft">
             <CircleCheck size={18} className="text-neem" />
           </View>
-          <Text variant="body-strong">Nothing to tag</Text>
+          <Text variant="body-strong" className="shrink">Nothing to tag</Text>
         </View>
-        <Text variant="caption">All caught up</Text>
+        <Text variant="caption" className="shrink-0">All caught up</Text>
       </View>
     );
   }
