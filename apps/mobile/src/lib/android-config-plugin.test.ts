@@ -86,6 +86,16 @@ describe("Kharcha Android config plugin", () => {
     })).rejects.toThrow("Conflicting reactNativeArchitectures");
   });
 
+  it("embeds JS bundle in debug only when kharcha.bundleInDebug=true is passed", async () => {
+    const withReact = `react {\n    autolinkLibrariesWithApp()\n}\n${GRADLE_TEMPLATE}`;
+    const once = await transformAppGradle(withReact);
+    const twice = await transformAppGradle(once);
+
+    expect(once).toContain("findProperty('kharcha.bundleInDebug')");
+    expect(once).toContain("debuggableVariants = []");
+    expect(twice.match(/kharcha\.bundleInDebug/g)).toHaveLength(1);
+  });
+
   it("writes a distinct Kharcha QA launcher name only under the debug resource set", async () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "kharcha-qa-plugin-"));
     try {

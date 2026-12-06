@@ -8,6 +8,7 @@ const QA_SUFFIX_MARKER = `applicationIdSuffix '${QA_SUFFIX}'`;
 const ARCHITECTURES = "armeabi-v7a,arm64-v8a";
 const SIGNING_MARKER = "// KHARCHA_RELEASE_SIGNING";
 const RELEASE_GUARD_MARKER = "// KHARCHA_RELEASE_SIGNING_GUARD";
+const BUNDLE_DEBUG_MARKER = "// KHARCHA_BUNDLE_IN_DEBUG";
 
 function findBlock(contents, expression) {
   const match = expression.exec(contents);
@@ -205,6 +206,20 @@ function withQaAppName(config) {
   ]);
 }
 
+function withBundleInDebugProperty(config) {
+  return withAppBuildGradle(config, (cfg) => {
+    const contents = cfg.modResults.contents;
+    if (contents.includes(BUNDLE_DEBUG_MARKER) || contents.includes("findProperty('kharcha.bundleInDebug')")) {
+      return cfg;
+    }
+    const reactBlock = findBlock(contents, /\breact\s*\{/);
+    if (!reactBlock) return cfg;
+    const snippet = `\n    ${BUNDLE_DEBUG_MARKER}\n    if ((findProperty('kharcha.bundleInDebug') ?: 'false').toBoolean()) {\n        debuggableVariants = []\n    }\n`;
+    cfg.modResults.contents = `${contents.slice(0, reactBlock.end)}${snippet}${contents.slice(reactBlock.end)}`;
+    return cfg;
+  });
+}
+
 module.exports = function withKharchaQaAndroid(config) {
-  return withQaAppName(withReleaseSigning(withQaArchitectures(withQaApplicationId(config))));
+  return withQaAppName(withBundleInDebugProperty(withReleaseSigning(withQaArchitectures(withQaApplicationId(config)))));
 };
