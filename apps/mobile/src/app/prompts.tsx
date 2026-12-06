@@ -9,6 +9,13 @@ import {
   requestPostNotificationPermission,
   writePromptSettings,
 } from "@/capture/tag-prompts";
+import {
+  EVENING_TIME_CHOICES,
+  isEveningTimeInQuietHours,
+  readEveningReminderSettings,
+  syncEveningReminder,
+  writeEveningReminderSettings,
+} from "@/capture/evening-reminder";
 import type { PromptMode } from "@/lib/prompts";
 import { useLock } from "@/lock/lock";
 import { Delete } from "@/components/ui/icons";
@@ -32,8 +39,11 @@ export default function PromptsAndRules() {
   const { mutate } = useDb();
   const lock = useLock();
   const settings = useQuery(readPromptSettings);
+  const evening = useQuery(readEveningReminderSettings);
   const rules = useQuery(listAutoRules);
   const [notifAllowed, setNotifAllowed] = useState(hasPostNotificationPermission);
+  const eveningInQuietHours =
+    evening.enabled && isEveningTimeInQuietHours(evening.hour, settings.quietStartHour, settings.quietEndHour);
 
   return (
     <Screen title="Prompts & auto-tag" showSettings={false}>
@@ -69,6 +79,49 @@ export default function PromptsAndRules() {
           </View>
         </Section>
 
+        <Section
+          title="Evening check-in"
+          action={
+            <AppSwitch
+              accessibilityLabel="Evening payment reminder"
+              value={evening.enabled}
+              onValueChange={async (on) => {
+                if (on && !hasPostNotificationPermission()) {
+                  const ok = await requestPostNotificationPermission();
+                  setNotifAllowed(ok);
+                  if (!ok) return;
+                }
+                mutate((db) => writeEveningReminderSettings(db, { enabled: on }));
+              }}
+            />
+          }
+        >
+          <Text variant="caption">
+            Off by default. Sends at most one calm reminder per day to log anything paid without an SMS alert.
+          </Text>
+          {evening.enabled && (
+            <>
+              <View className="flex-row flex-wrap gap-2">
+                {EVENING_TIME_CHOICES.map((c) => (
+                  <Chip
+                    key={c.label}
+                    label={c.label}
+                    selected={evening.hour === c.hour && evening.minute === c.minute}
+                    onPress={() =>
+                      mutate((db) => writeEveningReminderSettings(db, { hour: c.hour, minute: c.minute }))
+                    }
+                  />
+                ))}
+              </View>
+              {eveningInQuietHours && (
+                <Text variant="caption" className="text-haldi">
+                  Your quiet hours cover this time, so the reminder won&apos;t fire until quiet hours end.
+                </Text>
+              )}
+            </>
+          )}
+        </Section>
+
         <Section title="Quiet hours">
           <Text variant="caption">No tag prompt notifications during these hours.</Text>
           <View className="flex-row flex-wrap gap-2">
@@ -78,7 +131,10 @@ export default function PromptsAndRules() {
                 label={q.label}
                 selected={settings.quietStartHour === q.start && settings.quietEndHour === q.end}
                 onPress={() =>
-                  mutate((db) => writePromptSettings(db, { quietStartHour: q.start, quietEndHour: q.end }))
+                  mutate((db) => {
+                    writePromptSettings(db, { quietStartHour: q.start, quietEndHour: q.end });
+                    syncEveningReminder(db);
+                  })
                 }
               />
             ))}

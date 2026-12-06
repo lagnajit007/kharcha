@@ -17,6 +17,7 @@ import {
 } from "./notifications";
 import { drainPendingTagActions, onTagPromptAction } from "./tag-prompts";
 import { dispatchPendingAlerts } from "./alerts";
+import { syncEveningReminder } from "./evening-reminder";
 import { consumePendingShare, onShareText } from "./share";
 import { registerBackgroundCapture } from "./background";
 
@@ -202,6 +203,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     };
     timers.push(setTimeout(() => drainPendingTagActions(mutate).catch(() => {}), 0));
     timers.push(setTimeout(() => mutate((db) => dispatchPendingAlerts(db)), 200));
+    timers.push(setTimeout(() => mutate((db) => syncEveningReminder(db)), 250));
     timers.push(setTimeout(checkShare, 150));
     if (enabled || notificationsEnabled) {
       timers.push(setTimeout(() => runNow().catch(() => {}), 0));

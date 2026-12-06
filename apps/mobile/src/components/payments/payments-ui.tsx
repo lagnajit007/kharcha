@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AppState, Dimensions, Pressable, View } from "react-native";
+import { AppState, Dimensions, Linking, Pressable, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { router, useSegments } from "expo-router";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
@@ -169,6 +169,18 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
     setFormKey((k) => k + 1);
     formRef.current?.present();
   }, []);
+
+  useEffect(() => {
+    const handleUrl = (url?: string | null) => {
+      if (!url) return;
+      if (url.startsWith("kharcha://add") || url.includes("action=add")) {
+        openAdd();
+      }
+    };
+    Linking.getInitialURL().then(handleUrl).catch(() => {});
+    const sub = Linking.addEventListener("url", (event) => handleUrl(event.url));
+    return () => sub.remove();
+  }, [openAdd]);
 
   const openTagById = useCallback((id: number) => {
     setTagId(id);

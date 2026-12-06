@@ -5,7 +5,7 @@ import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-shee
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDb, useQuery } from "@/db/provider";
-import { InputError, listItems, listShops, savePayment, suggestItems, updatePayment, type PaymentRow } from "@/db/repo";
+import { getSetting, InputError, listItems, listShops, savePayment, setSetting, suggestItems, updatePayment, type PaymentRow } from "@/db/repo";
 import { formatINR, parseRupees } from "@/lib/money";
 import { BETA_FEATURES } from "@/lib/features";
 import { UPI_APPS } from "@/lib/starter";
@@ -24,6 +24,7 @@ import {
 } from "./payment-form";
 
 const MAX_SHOP_CHIPS = 6;
+const LAST_UPI_APP_KEY = "payments.lastUpiApp";
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
 const fieldClass = inputClass;
@@ -58,12 +59,13 @@ export function PaymentForm({
     [seed],
   );
 
+  const lastUpiApp = useQuery((d) => getSetting(d, LAST_UPI_APP_KEY, "gpay"));
   const [amountText, setAmountText] = useState(
     seed ? String(seed.amountPaise / 100) : prefillAmountPaise ? String(prefillAmountPaise / 100) : "",
   );
   const [discountPaise, setDiscountPaise] = useState(seed?.discountPaise ?? 0);
   const [shopName, setShopName] = useState(seed?.shopName ?? "");
-  const [upiApp, setUpiApp] = useState(seed?.upiApp ?? "gpay");
+  const [upiApp, setUpiApp] = useState(seed?.upiApp ?? lastUpiApp);
   const [selected, setSelected] = useState<string[]>(initialLines?.selected ?? []);
   const [splitText, setSplitText] = useState<Record<string, string>>(initialLines?.splitText ?? {});
   const [qtyByKey, setQtyByKey] = useState<Record<string, number>>(initialLines?.qtyByKey ?? {});
@@ -74,14 +76,16 @@ export function PaymentForm({
   const [dayOffset, setDayOffset] = useState(0);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const [footerHeight, setFooterHeight] = useState(96);
   const [submissionKey] = useState(() => Crypto.randomUUID());
   const submissionTimestampRef = useRef<number | null>(null);
   const savingRef = useRef(false);
   const amountRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const scrollRef = useRef<ComponentRef<typeof BottomSheetScrollView>>(null);
 
   useEffect(() => {
     if (seed) return;
-    const t = setTimeout(() => amountRef.current?.focus(), 350);
+    const t = setTimeout(() => amountRef.current?.focus(), 220);
     return () => clearTimeout(t);
   }, [seed]);
 
@@ -183,6 +187,7 @@ export function PaymentForm({
     try {
       const submissionTime = editing ? undefined : (submissionTimestampRef.current ??= Date.now());
       mutate((db) => {
+        setSetting(db, LAST_UPI_APP_KEY, upiApp);
         if (editing) {
           updatePayment(db, editing.id, built.input);
         } else {
@@ -211,9 +216,18 @@ export function PaymentForm({
 
   const labelFor = (key: string) => itemChips.find((c) => c.key === key)?.label ?? key.slice(4);
 
+  const scrollFieldIntoView = () => {
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 160);
+  };
+
   return (
     <View className="flex-1">
-      <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pb-6">
+      <BottomSheetScrollView
+        ref={scrollRef}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: footerHeight + 36 }}
+        contentContainerClassName="gap-5 px-5 pt-1"
+      >
         <View className="flex-row items-center justify-between gap-2">
           <Text variant="title">{editing ? "Edit payment" : duplicate ? "Duplicate payment" : "Add payment"}</Text>
           {BETA_FEATURES.receiptShareOcr && !seed && onPasteReceipt && (
@@ -225,8 +239,14 @@ export function PaymentForm({
 
         <View className="gap-2">
           <Text variant="label">Amount</Text>
-          <View className="flex-row items-center rounded-input border border-border bg-surface px-3">
-            <Text className="font-sans-semibold text-heading text-text-muted">₹</Text>
+          <View className="min-h-[72px] flex-row items-center rounded-input border border-border bg-surface px-3.5 py-2">
+            <Text
+              maxFontSizeMultiplier={1.4}
+              style={{ fontSize: 26, lineHeight: 34, includeFontPadding: false }}
+              className="font-sans-semibold text-text-muted"
+            >
+              ₹
+            </Text>
             <BottomSheetTextInput
               ref={amountRef as never}
               accessibilityLabel="Amount"
@@ -239,7 +259,15 @@ export function PaymentForm({
               }}
               placeholder="0"
               placeholderTextColor={colors.textFaint}
-              className="h-16 flex-1 px-2 font-sans-semibold text-hero text-text"
+              maxFontSizeMultiplier={1.4}
+              style={{
+                fontSize: 44,
+                lineHeight: 54,
+                includeFontPadding: false,
+                textAlignVertical: "center",
+                fontVariant: ["tabular-nums"],
+              }}
+              className="min-h-[56px] flex-1 px-2 py-1 font-sans-semibold text-text"
             />
           </View>
         </View>
@@ -285,12 +313,14 @@ export function PaymentForm({
               <Chip key={c.key} label={c.label} selected={selected.includes(c.key)} onPress={() => toggle(c.key)} />
             ))}
           </View>
-          <View className="flex-row gap-2">
+          <View className="flex-row items-center gap-2">
             <BottomSheetTextInput
               accessibilityLabel="Something else?"
               placeholder="Something else?"
+              placeholderTextColor={colors.textFaint}
               value={itemDraft}
               onChangeText={setItemDraft}
+              onFocus={scrollFieldIntoView}
               onSubmitEditing={addItem}
               className={cn(fieldClass, "flex-1")}
               maxLength={60}
@@ -420,6 +450,7 @@ export function PaymentForm({
             accessibilityLabel="Note"
             value={note}
             onChangeText={setNote}
+            onFocus={scrollFieldIntoView}
             className={fieldClass}
             maxLength={500}
           />
@@ -428,6 +459,10 @@ export function PaymentForm({
 
       {/* Save stays in view so a known shop is amount → shop → Save, without scrolling. */}
       <View
+        onLayout={(e) => {
+          const h = Math.round(e.nativeEvent.layout.height);
+          if (h > 0 && Math.abs(h - footerHeight) > 2) setFooterHeight(h);
+        }}
         className="gap-2 border-t border-border bg-surface px-5 pt-3"
         style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
       >

@@ -22,6 +22,7 @@ type NativeSms = {
 const native = Platform.OS === "android" ? requireOptionalNativeModule<NativeSms>("KharchaSms") : null;
 
 export const SMS_ENABLED_KEY = "sms.enabled";
+export const SMS_ENABLED_AT_KEY = "sms.enabledAt";
 export const SMS_IMPORT_DAYS_KEY = "sms.importDays";
 export const IMPORT_CHOICES = [30, 60, 90] as const;
 const DAY_MS = 86_400_000;
@@ -95,7 +96,14 @@ export async function backfill(
   return total;
 }
 
-export function setSmsEnabled(db: Db, on: boolean, importDays?: number) {
-  setSetting(db, SMS_ENABLED_KEY, on && BETA_FEATURES.smsCapture ? "1" : "0");
+export function setSmsEnabled(db: Db, on: boolean, importDays?: number, now = Date.now()) {
+  const enabled = on && BETA_FEATURES.smsCapture;
+  setSetting(db, SMS_ENABLED_KEY, enabled ? "1" : "0");
+  if (enabled && !getSetting(db, SMS_ENABLED_AT_KEY, "")) {
+    setSetting(db, SMS_ENABLED_AT_KEY, String(now));
+  }
+  if (!enabled) {
+    setSetting(db, SMS_ENABLED_AT_KEY, "");
+  }
   if (importDays) setSetting(db, SMS_IMPORT_DAYS_KEY, String(importDays));
 }

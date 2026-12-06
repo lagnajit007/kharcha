@@ -356,7 +356,11 @@ export function Empty({
         !compact && (layout === "centered" ? "py-8" : "py-12"),
       )}
     >
-      {illustration ? <IllustrationView id={illustration} /> : icon && <View className="h-12 w-12 items-center justify-center rounded-tile bg-surface-muted">{icon}</View>}
+      {illustration ? (
+        <IllustrationView id={illustration} accessibilityMode="decorative" />
+      ) : (
+        icon && <View className="h-12 w-12 items-center justify-center rounded-tile bg-surface-muted">{icon}</View>
+      )}
       <Text variant="heading" className="text-center">
         {title}
       </Text>

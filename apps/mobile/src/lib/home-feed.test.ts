@@ -1,6 +1,8 @@
-import { excludeToTagFromRecent, shouldShowSwipeHint } from "./home-feed";
+import { excludeToTagFromRecent, shouldShowSmsGapBanner, shouldShowSwipeHint } from "./home-feed";
 
-describe("Home feed H13/H14 helpers", () => {
+const DAY_MS = 86_400_000;
+
+describe("Home feed H13/H14 and SMS-gap helpers", () => {
   it("excludes payments shown in To-tag from Recent (H13)", () => {
     const recent = [{ id: 1 }, { id: 2 }, { id: 3 }];
     const toTag = [{ id: 2 }, { id: 4 }];
@@ -13,5 +15,57 @@ describe("Home feed H13/H14 helpers", () => {
     expect(shouldShowSwipeHint(3, false)).toBe(true);
     expect(shouldShowSwipeHint(4, false)).toBe(false);
     expect(shouldShowSwipeHint(1, true)).toBe(false);
+  });
+
+  it("shows the calm SMS-gap line only after 3+ days without captured SMS while manual entries exist", () => {
+    const now = 1_760_000_000_000;
+    const fourDaysAgo = now - 4 * DAY_MS;
+    expect(
+      shouldShowSmsGapBanner({
+        smsEnabled: true,
+        smsPermissionGranted: true,
+        manualCount: 2,
+        latestSmsAt: fourDaysAgo,
+        smsEnabledAt: fourDaysAgo,
+        dismissedAt: null,
+        now,
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldShowSmsGapBanner({
+        smsEnabled: true,
+        smsPermissionGranted: true,
+        manualCount: 2,
+        latestSmsAt: now - 2 * DAY_MS,
+        smsEnabledAt: fourDaysAgo,
+        dismissedAt: null,
+        now,
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldShowSmsGapBanner({
+        smsEnabled: true,
+        smsPermissionGranted: true,
+        manualCount: 0,
+        latestSmsAt: fourDaysAgo,
+        smsEnabledAt: fourDaysAgo,
+        dismissedAt: null,
+        now,
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldShowSmsGapBanner({
+        smsEnabled: true,
+        smsPermissionGranted: true,
+        manualCount: 2,
+        latestSmsAt: fourDaysAgo,
+        smsEnabledAt: fourDaysAgo,
+        dismissedAt: now - 2 * DAY_MS,
+        now,
+      }),
+    ).toBe(false);
   });
 });

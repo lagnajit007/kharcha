@@ -2396,3 +2396,29 @@ export function attachReceiptToPayment(
     refreshSearch(tx, [paymentId]);
   });
 }
+
+export function getSmsGapSignals(db: Db): {
+  manualCount: number;
+  latestSmsAt: number | null;
+  smsEnabledAt: number | null;
+  dismissedAt: number | null;
+} {
+  const manualRow = db
+    .select({ count: sql<number>`count(*)` })
+    .from(payment)
+    .where(eq(payment.source, "manual"))
+    .get();
+  const smsRow = db
+    .select({ latest: sql<number | null>`max(coalesce(${payment.createdAt}, ${payment.occurredAt}))` })
+    .from(payment)
+    .where(eq(payment.source, "sms"))
+    .get();
+  const enabledRaw = Number(getSetting(db, "sms.enabledAt", "0"));
+  const dismissedRaw = Number(getSetting(db, "home.smsGapDismissedAt", "0"));
+  return {
+    manualCount: Number(manualRow?.count ?? 0),
+    latestSmsAt: smsRow?.latest ?? null,
+    smsEnabledAt: Number.isFinite(enabledRaw) && enabledRaw > 0 ? enabledRaw : null,
+    dismissedAt: Number.isFinite(dismissedRaw) && dismissedRaw > 0 ? dismissedRaw : null,
+  };
+}

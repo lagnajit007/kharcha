@@ -8,6 +8,7 @@ import {
   countToTag,
   createAutoRule,
   getSetting,
+  getSmsGapSignals,
   listOwedToMe,
   listToTag,
   monthSummary,
@@ -23,7 +24,15 @@ import {
 } from "@/db/repo";
 import { formatINR, formatINRCompact } from "@/lib/money";
 import { monthName, summaryAsOf } from "@/lib/days";
-import { excludeToTagFromRecent, shouldShowSwipeHint } from "@/lib/home-feed";
+import { BETA_FEATURES } from "@/lib/features";
+import { useCapture } from "@/capture/capture-provider";
+import { hasSmsPermission } from "@/capture/sms";
+import {
+  excludeToTagFromRecent,
+  shouldShowSmsGapBanner,
+  shouldShowSwipeHint,
+  SMS_GAP_DISMISSED_AT_KEY,
+} from "@/lib/home-feed";
 import { categoryColour, itemEmoji } from "@/lib/starter";
 import { dismissTagPrompt } from "@/capture/tag-prompts";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
@@ -33,7 +42,7 @@ import { MoneyCard } from "@/components/kharcha/money-card";
 import { InboxCard } from "@/components/kharcha/inbox-card";
 import { Button, Divider, Empty, Section, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
-import { ChevronLeft, ChevronRight } from "@/components/ui/icons";
+import { ChevronLeft, ChevronRight, X } from "@/components/ui/icons";
 import { useQuickAddScrollReporter } from "@/components/navigation/quick-add-scroll-context";
 import { useMonthPeriod } from "@/components/period/month-period";
 import { BrandLockup } from "@/components/kharcha/brand-lockup";
@@ -86,6 +95,7 @@ function Bars({
  */
 export default function Home() {
   const { mutate } = useDb();
+  const capture = useCapture();
   const { openAdd, openDetail, notify, isPendingDelete } = usePaymentsUi();
   const reportScrollY = useQuickAddScrollReporter();
   const now = useNow();
@@ -103,6 +113,16 @@ export default function Home() {
     s.recent.filter((p) => !isPendingDelete(p.id)),
     toTag,
   );
+  const gapSignals = useQuery(getSmsGapSignals);
+  const showSmsGapBanner = shouldShowSmsGapBanner({
+    smsEnabled: capture.enabled,
+    smsPermissionGranted: hasSmsPermission(),
+    manualCount: gapSignals.manualCount,
+    latestSmsAt: gapSignals.latestSmsAt,
+    smsEnabledAt: gapSignals.smsEnabledAt,
+    dismissedAt: gapSignals.dismissedAt,
+    now,
+  });
   const swipeHintSessions = useQuery((db) => Number(getSetting(db, "home.swipeHintSessions", "0")));
   const hasSwiped = useQuery((db) => getSetting(db, "home.swipeHintSwiped", "0") === "1");
   const countedSessionRef = useRef(false);
@@ -118,13 +138,28 @@ export default function Home() {
   if (totalPayments === 0 && !owedRows.length) {
     return (
       <Screen title="kharcha" headerBrand={<BrandLockup />} bottomInset={false}>
-        <Empty
-          layout="centered"
-          illustration="emptyPaymentsLedger"
-          title="Add your first payment"
-          body="Bank SMS capture is not in this beta. You add payments yourself."
-          action={<Button onPress={() => openAdd()}>Add payment</Button>}
-        />
+        <ScrollView contentContainerClassName="flex-grow justify-center px-2 pb-24" showsVerticalScrollIndicator={false}>
+          <Empty
+            layout="centered"
+            illustration="emptyHomeSms"
+            title="Add your first payment"
+            body={
+              BETA_FEATURES.smsCapture
+                ? "Add payments yourself, or fill them automatically from supported bank SMS."
+                : "Add payments yourself and tag what each one bought."
+            }
+            action={
+              <View className="flex-row flex-wrap items-center justify-center gap-3 pt-1">
+                <Button onPress={() => openAdd()}>Add payment</Button>
+                {BETA_FEATURES.smsCapture && (
+                  <Button variant="secondary" onPress={() => router.push("/capture")}>
+                    Fill automatically
+                  </Button>
+                )}
+              </View>
+            }
+          />
+        </ScrollView>
       </Screen>
     );
   }
@@ -185,6 +220,22 @@ export default function Home() {
           currentMonth={monthOffset === 0}
           onPress={() => router.navigate("/payments")}
         />
+
+        {showSmsGapBanner && (
+          <View className="flex-row items-center justify-between gap-2 rounded-card border border-border bg-surface px-4 py-2.5">
+            <Text variant="caption" className="flex-1 text-text-muted">
+              No bank SMS captured lately. Add payments yourself anytime.
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss reminder"
+              onPress={() => mutate((db) => setSetting(db, SMS_GAP_DISMISSED_AT_KEY, String(now)))}
+              className="h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
+            >
+              <X size={16} className="text-text-muted" />
+            </Pressable>
+          </View>
+        )}
 
         <InboxCard
           total={toTag.length === 0 && toTagCount <= toTagRaw.length ? 0 : toTagCount}
