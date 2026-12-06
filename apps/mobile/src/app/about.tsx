@@ -1,5 +1,5 @@
 import Constants from "expo-constants";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { ScrollView, View } from "react-native";
 import { KharchaMark } from "@/components/kharcha/brand-mark";
 import { Button, Section, Text } from "@/components/ui/primitives";
@@ -32,6 +32,7 @@ export default function AboutScreen() {
           <Text>{details.betaScope}</Text>
           <Text>{details.network}</Text>
         </Section>
+        <Button onPress={() => router.push("/feedback" as Href)}>Send feedback</Button>
         <Button variant="secondary" onPress={() => router.push("/backup")}>
           Backup and restore
         </Button>

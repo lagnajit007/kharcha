@@ -1,4 +1,4 @@
-import { Alert, Linking, Platform, Pressable, ScrollView, Share, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, View } from "react-native";
 import { useState } from "react";
 import { router, type Href } from "expo-router";
 import Constants from "expo-constants";
@@ -72,17 +72,6 @@ export default function Settings() {
   const capture = useCapture();
   const aiEnabled = useQuery((db) => getSetting(db, AI_RECEIPT_ENABLED_KEY, "0") === "1");
   const appVersion = Constants.expoConfig?.version ?? "1.0.0";
-
-  async function handleSendFeedback() {
-    try {
-      await Share.share({
-        title: "Kharcha Beta feedback",
-        message: `Kharcha ${appVersion} (${Platform.OS} ${Platform.Version}) feedback:\n\n`,
-      });
-    } catch {
-      notify("Could not open share sheet");
-    }
-  }
 
   async function handleCheckForUpdates() {
     if (checkingUpdate) return;
@@ -340,8 +329,8 @@ export default function Settings() {
           <Divider className="mx-4" />
           <Row
             label="Send feedback"
-            hint="Opens the share sheet; nothing is sent automatically"
-            onPress={() => void handleSendFeedback()}
+            hint="Report an issue or share an idea"
+            onPress={() => router.push("/feedback" as Href)}
           />
           <Divider className="mx-4" />
           <Row
