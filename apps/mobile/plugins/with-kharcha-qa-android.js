@@ -214,7 +214,7 @@ function withBundleInDebugProperty(config) {
     }
     const reactBlock = findBlock(contents, /\breact\s*\{/);
     if (!reactBlock) return cfg;
-    const snippet = `\n    ${BUNDLE_DEBUG_MARKER}\n    if ((findProperty('kharcha.bundleInDebug') ?: 'false').toBoolean()) {\n        debuggableVariants = []\n    }\n`;
+    const snippet = `\n    ${BUNDLE_DEBUG_MARKER}\n    if ((findProperty('kharcha.bundleInDebug') ?: 'false').toBoolean()) {\n        debuggableVariants = []\n        extraPackagerArgs = ["--max-workers", "1"]\n    }\n`;
     cfg.modResults.contents = `${contents.slice(0, reactBlock.end)}${snippet}${contents.slice(reactBlock.end)}`;
     return cfg;
   });
