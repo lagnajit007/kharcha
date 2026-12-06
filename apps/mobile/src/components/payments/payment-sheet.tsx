@@ -7,6 +7,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDb, useQuery } from "@/db/provider";
 import { getSetting, InputError, listItems, listShops, savePayment, setSetting, suggestItems, updatePayment, type PaymentRow } from "@/db/repo";
 import { formatINR, parseRupees } from "@/lib/money";
+import { fillLastWithRemainder } from "@/lib/split";
+import { ItemSplitTree } from "@/components/kharcha/ItemSplitTree";
 import { BETA_FEATURES } from "@/lib/features";
 import { UPI_APPS, appLabel, itemEmoji } from "@/data/seed";
 import { rankItemSuggestions } from "@/logic/suggestions";
@@ -85,6 +87,7 @@ export function PaymentForm({
   const [itemPickerOpen, setItemPickerOpen] = useState(false);
   const [showMoreDetails, setShowMoreDetails] = useState(Boolean(seed?.note));
   const [showCustomItem, setShowCustomItem] = useState(false);
+  const [swapItemKey, setSwapItemKey] = useState<string | null>(null);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [footerHeight, setFooterHeight] = useState(96);
@@ -413,62 +416,59 @@ export function PaymentForm({
           </View>
         )}
 
-        {(selected.length >= 2 || (selected.length === 1 && discountPaise > 0)) && (
-          <View className="gap-2">
-            <Text variant="label">Split the amount</Text>
-            {selected.map((key) => {
-              const q = qtyByKey[key] ?? 1;
-              return (
-                <View key={key} className="flex-row items-center gap-2">
-                  <Text className="flex-1" numberOfLines={1}>
-                    {labelFor(key)}
-                  </Text>
-                  <View className="flex-row items-center gap-1 rounded-full bg-surface-muted px-1.5 py-1">
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Decrease quantity for ${labelFor(key)}`}
-                      hitSlop={6}
-                      onPress={() => setQtyByKey((prev) => ({ ...prev, [key]: Math.max(1, q - 1) }))}
-                      className="h-9 w-9 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
-                    >
-                      <Text variant="label">−</Text>
-                    </Pressable>
-                    <Text variant="label" className="w-5 text-center" style={{ fontVariant: ["tabular-nums"] }}>
-                      {q}
-                    </Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Increase quantity for ${labelFor(key)}`}
-                      hitSlop={6}
-                      onPress={() => setQtyByKey((prev) => ({ ...prev, [key]: Math.min(99, q + 1) }))}
-                      className="h-9 w-9 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
-                    >
-                      <Text variant="label">+</Text>
-                    </Pressable>
-                  </View>
-                  <BottomSheetTextInput
-                    accessibilityLabel={`Amount for ${labelFor(key)}`}
-                    keyboardType="decimal-pad"
-                    value={splitText[key] ?? ""}
-                    onChangeText={(t) => setSplitText({ ...splitText, [key]: t })}
-                    className={cn(fieldClass, "w-28 text-right")}
-                  />
-                </View>
-              );
-            })}
-            <Text
-              className={status?.state === "ok" ? "text-label text-credit" : "text-label text-sindoor"}
-              accessibilityLiveRegion="polite"
-            >
-              {!status
-                ? "Enter the amount first"
-                : status.state === "ok"
-                  ? "Adds up to the total"
-                  : status.state === "left"
-                    ? `${formatINR(status.diff)} left to assign`
-                    : `${formatINR(status.diff)} over the total`}
+        {amountPaise && selected.length < 2 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Split items"
+            onPress={() => setItemPickerOpen(true)}
+            className="min-h-10 self-start justify-center active:opacity-75"
+          >
+            <Text variant="label" className="text-neem">
+              Split into multiple items
             </Text>
-          </View>
+          </Pressable>
+        ) : null}
+
+        {(selected.length >= 2 || (selected.length === 1 && discountPaise > 0)) && (
+          <ItemSplitTree
+            editable
+            useBottomSheetInputs
+            shopLabel={shopName.trim() || "Payment"}
+            totalPaise={(amountPaise ?? 0) + discountPaise}
+            status={status}
+            rows={selected.map((key) => ({
+              key,
+              label: labelFor(key),
+              qty: qtyByKey[key] ?? 1,
+              amountText: splitText[key] ?? "",
+            }))}
+            onChangeAmount={(key, next) => setSplitText((prev) => ({ ...prev, [key]: next }))}
+            onSwapItem={(key) => {
+              setSwapItemKey(key);
+              setItemPickerOpen(true);
+            }}
+            onChangeQty={(key, delta) =>
+              setQtyByKey((prev) => ({ ...prev, [key]: Math.min(99, Math.max(1, (prev[key] ?? 1) + delta)) }))
+            }
+            onSplitEqually={() => setSplitText(evenSplit(amountPaise, selected, discountPaise))}
+            onFillRemainder={() => {
+              const target = (amountPaise ?? 0) + discountPaise;
+              const filled = fillLastWithRemainder(
+                target,
+                selected.map((k) => parseRupees(splitText[k] ?? "")),
+              );
+              const nextMap: Record<string, string> = {};
+              selected.forEach((k, idx) => {
+                const paise = filled[idx] ?? 0;
+                nextMap[k] = (paise / 100).toFixed(2).replace(/\.00$/, "");
+              });
+              setSplitText(nextMap);
+            }}
+            onAddItem={() => {
+              setSwapItemKey(null);
+              setItemPickerOpen(true);
+            }}
+          />
         )}
 
         {showMoreDetails && (
@@ -488,14 +488,32 @@ export function PaymentForm({
 
       <PickerSheet
         open={itemPickerOpen}
-        title="What did you buy?"
-        value={selected[0] ?? null}
+        title={swapItemKey ? "Replace item" : "What did you buy?"}
+        value={swapItemKey ?? selected[0] ?? null}
         options={allPickerOptions}
-        onSelect={(key) => toggle(key)}
-        onClose={() => setItemPickerOpen(false)}
+        onSelect={(key) => {
+          if (swapItemKey) {
+            if (!selected.includes(key)) {
+              const replaced = selected.map((k) => (k === swapItemKey ? key : k));
+              const nextSplit = { ...splitText };
+              nextSplit[key] = nextSplit[swapItemKey] ?? "";
+              delete nextSplit[swapItemKey];
+              setSelected(replaced);
+              setSplitText(nextSplit);
+            }
+            setSwapItemKey(null);
+            return;
+          }
+          toggle(key);
+        }}
+        onClose={() => {
+          setSwapItemKey(null);
+          setItemPickerOpen(false);
+        }}
         footerAction={{
           label: "+ New item",
           onPress: () => {
+            setSwapItemKey(null);
             setShowCustomItem(true);
             scrollFieldIntoView();
           },

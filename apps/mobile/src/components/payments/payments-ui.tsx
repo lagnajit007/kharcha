@@ -30,6 +30,7 @@ import { appLabel, itemEmoji } from "@/lib/starter";
 import { Money } from "@/components/ui/money";
 import { Button, Card, Text } from "@/components/ui/primitives";
 import { MerchantAvatar } from "@/components/kharcha/merchant-avatar";
+import { ItemSplitTree } from "@/components/kharcha/ItemSplitTree";
 import { OwedForm } from "@/components/kharcha/owed-form";
 import { ReceiptEdge } from "@/components/kharcha/receipt-edge";
 import { TagSheet, type TagActionOffer } from "@/components/kharcha/tag-sheet";
@@ -533,7 +534,18 @@ export function PaymentDetail({
               <Text variant="label" className="text-text-muted">
                 What it bought
               </Text>
-              {p.lines.length ? (
+              {p.lines.length >= 2 ? (
+                <ItemSplitTree
+                  shopLabel={p.shopName ?? "Payment"}
+                  totalPaise={p.amountPaise}
+                  rows={p.lines.map((l) => ({
+                    key: String(l.id),
+                    label: `${itemEmoji(l.itemName ?? "")} ${l.itemName ?? "Item"}`,
+                    qty: l.qty,
+                    amountPaise: l.amountPaise,
+                  }))}
+                />
+              ) : p.lines.length === 1 ? (
                 p.lines.map((l) => (
                   <View key={l.id} className="min-h-12 flex-row items-center justify-between border-b border-border">
                     <Text>

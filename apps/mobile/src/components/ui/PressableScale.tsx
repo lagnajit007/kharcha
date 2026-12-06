@@ -5,7 +5,9 @@ import * as Haptics from "expo-haptics";
 import { useMotion } from "@/theme/motion";
 import { cn } from "@/lib/utils";
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const AnimatedPressable = Animated?.createAnimatedComponent
+  ? Animated.createAnimatedComponent(Pressable)
+  : Pressable;
 
 /**
  * UI-thread tactile press scale (`pressScale: 0.98`, `120 ms` duration).
