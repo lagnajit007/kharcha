@@ -287,7 +287,7 @@ export function Chip({
         onPress?.();
       }}
       className={cn(
-        "min-h-10 flex-row items-center justify-center gap-2 rounded-full px-4 active:opacity-85",
+        "min-h-[44px] flex-row items-center justify-center gap-2 rounded-full px-4 active:opacity-85",
         selected ? "bg-lime" : suggested ? "bg-lime-soft" : "bg-surface-muted",
         className,
       )}

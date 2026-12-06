@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import type { PaymentRow } from "@/db/repo";
 import { formatTime } from "@/lib/days";
+import { formatSpokenRupees } from "@/lib/split-math";
 import { appLabel, itemEmoji } from "@/lib/starter";
 import { MerchantAvatar } from "./merchant-avatar";
 import { Money } from "@/components/ui/money";
@@ -49,7 +50,7 @@ export function TransactionRow({
       <View className={cn("flex-row items-center gap-1", className)}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${p.shopName ?? "Payment"}, ${credit ? "received " : ""}${p.amountPaise / 100} rupees${untagged ? ", not tagged yet" : ""}`}
+          accessibilityLabel={`${p.shopName ?? "Payment"}, ${credit ? "received " : ""}${formatSpokenRupees(p.amountPaise)}${untagged ? ", not tagged yet" : ""}`}
           accessibilityHint={untagged ? "Opens What was it" : "Opens payment details"}
           onPress={() => onPress(p)}
           className="min-h-16 flex-1 flex-row items-center gap-3 rounded-tile px-2 py-2 active:bg-surface-muted"

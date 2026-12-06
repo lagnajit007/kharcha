@@ -12,6 +12,7 @@ export function aboutDetails(version: string, build: string) {
     betaScope: BETA_FEATURES.smsCapture
       ? "Optional bank SMS capture and CSV export are enabled on this device. Only messages from supported banks are recognised. Some banks don't send an SMS for every payment."
       : "This build is set up for manual expense tracking. Bank SMS capture and CSV export are off.",
-    network: "Update checks contact public GitHub only when you tap Check for updates.",
+    network:
+      "Update checks contact public GitHub only when you tap Check for updates, and Send feedback opens GitHub Issues or your share sheet if you choose to send a note.",
   };
 }

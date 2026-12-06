@@ -183,6 +183,13 @@ export function formatFeedbackShareText(draft: FeedbackDraft, metadata: Feedback
   return lines.join("\n");
 }
 
+export function buildGitHubIssueUrl(draft: FeedbackDraft, metadata: FeedbackMetadata): string {
+  const categoryLabel = FEEDBACK_CATEGORIES.find((c) => c.value === draft.category)?.label ?? "Other";
+  const title = `[${categoryLabel}] ${draft.subject.trim()}`.slice(0, 120);
+  const body = formatFeedbackShareText(draft, metadata);
+  return `https://github.com/lagnajit007/kharcha/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+}
+
 export function configuredFeedbackEndpoint(): string | undefined {
   const url = process.env.EXPO_PUBLIC_FEEDBACK_URL?.trim();
   return url && /^https:\/\//i.test(url) ? url : undefined;

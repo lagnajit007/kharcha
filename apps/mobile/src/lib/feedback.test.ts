@@ -1,6 +1,7 @@
 import { createTestDb } from "@/db/test-db";
 import {
   buildFeedbackPayload,
+  buildGitHubIssueUrl,
   clearFeedbackDraft,
   EMPTY_FEEDBACK_DRAFT,
   formatFeedbackShareText,
@@ -168,5 +169,19 @@ describe("feedback client logic", () => {
     expect(shareText).toContain("Category: Bug");
     expect(shareText).toContain("App: 1.0.0 (2)");
     expect(shareText).toContain("Android 15 · V2511");
+
+    const ghUrl = buildGitHubIssueUrl(
+      {
+        submissionId: "sub-1",
+        category: "bug",
+        subject: "Crash on lock",
+        message: "Screen stays dark",
+        steps: "Tap lock",
+        contact: "",
+      },
+      META,
+    );
+    expect(ghUrl).toContain("https://github.com/lagnajit007/kharcha/issues/new?");
+    expect(ghUrl).toContain("Crash%20on%20lock");
   });
 });

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Share, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, ScrollView, Share, View } from "react-native";
 import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
 import * as Device from "expo-device";
@@ -7,8 +7,10 @@ import { router } from "expo-router";
 import { useDb } from "@/db/provider";
 import {
   buildFeedbackPayload,
+  buildGitHubIssueUrl,
   categoryNeedsSteps,
   clearFeedbackDraft,
+  configuredFeedbackEndpoint,
   FEEDBACK_CATEGORIES,
   FEEDBACK_MAX_CONTACT,
   FEEDBACK_MAX_MESSAGE,
@@ -43,7 +45,8 @@ export default function FeedbackScreen() {
   const [sent, setSent] = useState(false);
   const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [showShareFallback, setShowShareFallback] = useState(false);
+  const endpointConfigured = Boolean(configuredFeedbackEndpoint());
+  const [showShareFallback, setShowShareFallback] = useState(!endpointConfigured);
   const sendingRef = useRef(false);
 
   const metadata: FeedbackMetadata = {
@@ -80,6 +83,23 @@ export default function FeedbackScreen() {
       return;
     }
 
+    if (!endpointConfigured) {
+      sendingRef.current = true;
+      setSending(true);
+      try {
+        await Linking.openURL(buildGitHubIssueUrl(draft, metadata));
+        mutate((d) => clearFeedbackDraft(d));
+        setSent(true);
+      } catch {
+        setStatusMessage("Couldn't open GitHub Issues. Use Share note below to send your feedback.");
+        setShowShareFallback(true);
+      } finally {
+        sendingRef.current = false;
+        setSending(false);
+      }
+      return;
+    }
+
     sendingRef.current = true;
     setSending(true);
     setFieldError(null);
@@ -97,7 +117,7 @@ export default function FeedbackScreen() {
       }
 
       setStatusMessage(result.message);
-      setShowShareFallback(result.status === "error");
+      setShowShareFallback(true);
     } finally {
       sendingRef.current = false;
       setSending(false);
@@ -110,7 +130,11 @@ export default function FeedbackScreen() {
         <View className="flex-1 justify-center gap-4 px-5 pb-10">
           <Card className="gap-2">
             <Text variant="heading">Thanks. We got it.</Text>
-            <Text variant="caption">Your message was sent without any payment or balance data.</Text>
+            <Text variant="caption">
+              {endpointConfigured
+                ? "Your message was sent without any payment or balance data."
+                : "Opened a prefilled note without any payment or balance data."}
+            </Text>
           </Card>
           <Button onPress={() => router.back()}>Done</Button>
         </View>
@@ -211,12 +235,16 @@ export default function FeedbackScreen() {
             onPress={() => void handleSend()}
             icon={sending ? <ActivityIndicator size="small" color={colors.onLime} /> : undefined}
           >
-            {sending ? "Sending…" : "Send feedback"}
+            {sending
+              ? "Opening…"
+              : endpointConfigured
+                ? "Send feedback"
+                : "Open on GitHub Issues"}
           </Button>
 
           {showShareFallback && (
             <Button variant="secondary" onPress={() => void handleShareFallback()}>
-              Share by email
+              Share note via app
             </Button>
           )}
         </ScrollView>

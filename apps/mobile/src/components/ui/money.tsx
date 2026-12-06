@@ -1,5 +1,6 @@
 import { Text as RNText, View } from "react-native";
 import { formatINR, inrParts } from "@/lib/money";
+import { formatSpokenRupees } from "@/lib/split-math";
 import { cn } from "./primitives";
 
 /** Tabular numbers for every amount (DESIGN.md §3). */
@@ -39,7 +40,7 @@ export function Money({
   colorClass?: string;
 }) {
   const color = colorClass ?? (credit ? "text-credit" : "text-text");
-  const spoken = `${credit ? "received " : ""}${formatINR(paise)}`;
+  const spoken = `${credit ? "received " : ""}${formatSpokenRupees(paise)}`;
   if (size === "row") {
     return (
       <RNText
