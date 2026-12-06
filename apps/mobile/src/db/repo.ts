@@ -1788,61 +1788,112 @@ export function deleteAutoRule(db: Db, id: number) {
   });
 }
 
+export type SplitUndoSnapshot = {
+  amountPaise: number;
+  discountPaise: number;
+  autoRuleId: number | null;
+  kind: "spend" | "self_transfer" | "refund" | "paid_for_other" | "reimbursable";
+  paidForName: string | null;
+  settledAt: number | null;
+  status: "untagged" | "tagged" | "ignored";
+};
+
+export type SplitShareInput = {
+  personName?: string | null;
+  amountPaise: number;
+};
+
 /**
  * Marks a payment as paid for someone else or reimbursable (PRD C6, edges 14, 15, 27).
- * If `mySharePaise` is between 1 and `amountPaise - 1`, splits off the owed share into its own row
+ * If `mySharePaise` is between 1 and `amountPaise - 1`, splits off the owed share(s) into linked rows
  * so own-spend keeps only `mySharePaise`.
  */
 export function markPaidForOther(
   db: Db,
   paymentId: number,
-  opts: { kind: "paid_for_other" | "reimbursable"; personName?: string | null; mySharePaise?: number | null },
+  opts: {
+    kind: "paid_for_other" | "reimbursable";
+    personName?: string | null;
+    mySharePaise?: number | null;
+    shares?: SplitShareInput[];
+  },
   now = Date.now(),
-) {
+): { createdIds: number[]; previousState: SplitUndoSnapshot } {
   const person = opts.personName?.trim() ? opts.personName.trim().slice(0, 80) : null;
-  db.transaction((tx) => {
+  return db.transaction((tx) => {
     const p = tx.select().from(payment).where(eq(payment.id, paymentId)).get();
     if (!p) throw new InputError("That payment no longer exists");
+    const previousState: SplitUndoSnapshot = {
+      amountPaise: p.amountPaise,
+      discountPaise: p.discountPaise,
+      autoRuleId: p.autoRuleId,
+      kind: p.kind,
+      paidForName: p.paidForName,
+      settledAt: p.settledAt,
+      status: p.status,
+    };
 
     const share = opts.mySharePaise;
     if (share !== undefined && share !== null) {
       if (!Number.isInteger(share) || share <= 0 || share >= p.amountPaise) {
         throw new InputError("Your share must be greater than zero and less than the payment total");
       }
-      const owedPaise = p.amountPaise - share;
+      const owedTotalPaise = p.amountPaise - share;
       const lines = tx.select().from(itemLine).where(eq(itemLine.paymentId, paymentId)).all();
       if (lines.length > 0) {
         throw new InputError("Items stay as bought. Split a payment before tagging items.");
       }
-      let ownStatus: "tagged" | "untagged" | "ignored" = p.status === "ignored" ? "ignored" : "tagged";
+
+      const shares: { personName: string | null; amountPaise: number }[] =
+        opts.shares && opts.shares.length > 0
+          ? opts.shares.map((s) => ({
+              personName: s.personName?.trim() ? s.personName.trim().slice(0, 80) : null,
+              amountPaise: s.amountPaise,
+            }))
+          : [{ personName: person, amountPaise: owedTotalPaise }];
+
+      if (shares.some((s) => !Number.isInteger(s.amountPaise) || s.amountPaise <= 0)) {
+        throw new InputError("Each split share must be greater than zero");
+      }
+      const sharesSum = shares.reduce((acc, s) => acc + s.amountPaise, 0);
+      if (sharesSum !== owedTotalPaise) {
+        throw new InputError("Split shares must add up to the payment total");
+      }
+
+      const ownStatus: "tagged" | "untagged" | "ignored" = p.status === "ignored" ? "ignored" : "tagged";
       tx.update(payment)
         .set({ amountPaise: share, discountPaise: 0, autoRuleId: null, kind: "spend", status: ownStatus, updatedAt: now })
         .where(eq(payment.id, paymentId))
         .run();
-      const owedId = tx
-        .insert(payment)
-        .values({
-          amountPaise: owedPaise,
-          direction: "debit",
-          occurredAt: p.occurredAt,
-          shopId: p.shopId,
-          upiApp: p.upiApp,
-          accountId: p.accountId,
-          status: "tagged",
-          kind: opts.kind,
-          paidForName: person,
-          note: p.note,
-          source: p.source,
-          linkedPaymentId: p.id,
-          rawPayee: p.rawPayee,
-          rawUpiId: p.rawUpiId,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning({ id: payment.id })
-        .get().id;
-      refreshSearch(tx, [paymentId, owedId]);
-      return;
+
+      const createdIds: number[] = [];
+      for (const s of shares) {
+        const owedId = tx
+          .insert(payment)
+          .values({
+            amountPaise: s.amountPaise,
+            direction: "debit",
+            occurredAt: p.occurredAt,
+            shopId: p.shopId,
+            upiApp: p.upiApp,
+            accountId: p.accountId,
+            status: "tagged",
+            kind: opts.kind,
+            paidForName: s.personName,
+            note: p.note,
+            source: p.source,
+            linkedPaymentId: p.id,
+            rawPayee: p.rawPayee,
+            rawUpiId: p.rawUpiId,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .returning({ id: payment.id })
+          .get().id;
+        createdIds.push(owedId);
+      }
+      refreshSearch(tx, [paymentId, ...createdIds]);
+      return { createdIds, previousState };
     }
 
     tx.update(payment)
@@ -1851,6 +1902,36 @@ export function markPaidForOther(
         paidForName: person,
         settledAt: null,
         status: p.status === "untagged" ? "tagged" : p.status,
+        updatedAt: now,
+      })
+      .where(eq(payment.id, paymentId))
+      .run();
+    refreshSearch(tx, [paymentId]);
+    return { createdIds: [], previousState };
+  });
+}
+
+export function undoPaidForOtherSplit(
+  db: Db,
+  paymentId: number,
+  previousState: SplitUndoSnapshot,
+  createdIds: number[],
+  now = Date.now(),
+) {
+  db.transaction((tx) => {
+    for (const cid of createdIds) {
+      tx.run(sql`delete from payment_fts where docid = ${cid}`);
+      tx.delete(payment).where(eq(payment.id, cid)).run();
+    }
+    tx.update(payment)
+      .set({
+        amountPaise: previousState.amountPaise,
+        discountPaise: previousState.discountPaise,
+        autoRuleId: previousState.autoRuleId,
+        kind: previousState.kind,
+        paidForName: previousState.paidForName,
+        settledAt: previousState.settledAt,
+        status: previousState.status,
         updatedAt: now,
       })
       .where(eq(payment.id, paymentId))

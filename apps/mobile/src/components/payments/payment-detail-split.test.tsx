@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { type PaymentRow } from "@/db/repo";
 import { PaymentDetail } from "./payments-ui";
 
-const mockPayment: PaymentRow = {
+const itemizedPayment: PaymentRow = {
   id: 1,
   occurredAt: 1_764_960_000_000,
   amountPaise: 24_700,
@@ -37,6 +37,17 @@ const mockPayment: PaymentRow = {
   },
   lines: [{ id: 10, itemId: 2, itemName: "Coffee", amountPaise: 24_700, qty: 1 }],
 };
+
+const untaggedPayment: PaymentRow = {
+  ...itemizedPayment,
+  id: 2,
+  amountPaise: 10_000,
+  status: "untagged",
+  lines: [],
+};
+
+let mockActivePayment: PaymentRow = itemizedPayment;
+const mockClearItems = jest.fn();
 
 jest.mock("react-native-reanimated", () => {
   const React = jest.requireActual("react");
@@ -106,7 +117,12 @@ jest.mock("@/hooks/use-now", () => ({
 jest.mock("@/db/provider", () => ({
   useDb: () => ({
     db: {},
-    mutate: () => {
+    mutate: (fn: (db: unknown) => unknown) => {
+      const code = fn.toString();
+      if (code.includes("untagPayment")) {
+        mockClearItems();
+        return undefined;
+      }
       const { InputError: RepoInputError } = jest.requireActual("@/db/repo");
       throw new RepoInputError("Items stay as bought. Split a payment before tagging items.");
     },
@@ -114,21 +130,51 @@ jest.mock("@/db/provider", () => ({
   useQuery: (fn: (db: unknown) => unknown) => {
     const text = fn.toString();
     if (text.includes("matchingOwedForCredit")) return [];
-    if (text.includes("getPayment") && !text.includes("linkedPaymentId")) return mockPayment;
+    if (text.includes("getPayment") && !text.includes("linkedPaymentId")) return mockActivePayment;
     return undefined;
   },
 }));
 
-describe("PaymentDetail split guard error", () => {
-  it("shows the InputError message while the split form remains open", async () => {
-    await render(
-      <PaymentDetail id={1} onEdit={jest.fn()} onNotify={jest.fn()} onDeleted={jest.fn()} />,
-    );
+describe("PaymentDetail split visual tree UX", () => {
+  beforeEach(() => {
+    mockClearItems.mockReset();
+  });
+
+  it("explains itemized payments clearly, disables split Save, and offers one-tap allowed actions", async () => {
+    mockActivePayment = itemizedPayment;
+    await render(<PaymentDetail id={1} onEdit={jest.fn()} onNotify={jest.fn()} onDeleted={jest.fn()} />);
 
     await fireEvent.press(screen.getByText("Paid for someone else"));
-    await fireEvent.press(screen.getByText("Group split"));
-    await fireEvent.press(screen.getByText("Save · ₹123.50 owed"));
+    await fireEvent.press(screen.getByText("Split equally"));
 
-    expect(screen.getByText("Items stay as bought. Split a payment before tagging items.")).toBeTruthy();
+    expect(screen.getByText("Items stay with the payment")).toBeTruthy();
+    expect(screen.getByText("Mark full ₹247 as owed")).toBeTruthy();
+    expect(screen.getByText("Clear items and split")).toBeTruthy();
+    const saveBtn = screen.getByRole("button", { name: /Save/ });
+    expect(saveBtn.props.accessibilityState?.disabled).toBe(true);
+
+    await fireEvent.press(screen.getByText("Clear items and split"));
+    expect(mockClearItems).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables Save when custom shares do not add up and enables it on balanced 3-way split with remainder", async () => {
+    mockActivePayment = untaggedPayment;
+    await render(<PaymentDetail id={2} onEdit={jest.fn()} onNotify={jest.fn()} onDeleted={jest.fn()} />);
+
+    await fireEvent.press(screen.getByText("Paid for someone else"));
+    await fireEvent.press(screen.getByText("Split equally"));
+
+    expect(screen.getByText("Adds up · ₹100")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("More people in split"));
+    expect(screen.getByText(/Includes 1p rounding remainder/)).toBeTruthy();
+    expect(screen.getByText("Adds up · ₹100")).toBeTruthy();
+
+    const shareInput = screen.getByLabelText("Your share in rupees");
+    await fireEvent.changeText(shareInput, "20");
+
+    expect(screen.getByText("Remaining ₹13.34")).toBeTruthy();
+    const saveBtn = screen.getByRole("button", { name: /Save/ });
+    expect(saveBtn.props.accessibilityState?.disabled).toBe(true);
   });
 });

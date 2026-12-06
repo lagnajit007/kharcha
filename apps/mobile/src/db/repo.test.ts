@@ -52,6 +52,7 @@ import {
   tagPayment,
   tagSuggestions,
   toggleAutoRule,
+  undoPaidForOtherSplit,
   unsettleOwedPayment,
   unskipPayment,
   untagPayment,
@@ -2079,5 +2080,76 @@ describe("Step 3 Phase B (payment lifecycle & DB cascade integrity)", () => {
     deletePayment(db, mergePayId);
     expect(db.select().from(shopItemStat).where(eq(shopItemStat.shopId, mergeNewShop)).all()).toEqual([]);
     expect(db.select().from(shopItemStatCredit).where(eq(shopItemStatCredit.paymentId, mergePayId)).all()).toEqual([]);
+  });
+
+  it("supports multi-person splits with remainder, undoes splits cleanly, and preserves items/notes/category on edit", async () => {
+    const { db } = await fresh();
+    const chai = itemId(db, "Chai");
+    const payId = savePayment(
+      db,
+      {
+        amountPaise: 10000,
+        shopName: "Cafe Tree",
+        upiApp: "gpay",
+        note: "Evening team chai",
+        lines: [],
+      },
+      NOW,
+    );
+
+    const res = markPaidForOther(
+      db,
+      payId,
+      {
+        kind: "paid_for_other",
+        personName: "Asha",
+        mySharePaise: 3334,
+        shares: [
+          { personName: "Asha", amountPaise: 3333 },
+          { personName: "Rohan", amountPaise: 3333 },
+        ],
+      },
+      NOW,
+    );
+    expect(res.createdIds).toHaveLength(2);
+    expect(getPayment(db, payId)?.amountPaise).toBe(3334);
+    expect(listOwedToMe(db).totalPaise).toBe(6666);
+
+    undoPaidForOtherSplit(db, payId, res.previousState, res.createdIds, NOW + 1000);
+    expect(getPayment(db, payId)?.amountPaise).toBe(10000);
+    expect(getPayment(db, payId)?.status).toBe("untagged");
+    expect(listOwedToMe(db).totalPaise).toBe(0);
+
+    // Itemized payment marked full owed keeps items, note, and category across edits
+    const itemPay = savePayment(
+      db,
+      {
+        amountPaise: 5000,
+        shopName: "Tea House",
+        upiApp: "gpay",
+        note: "Group treat",
+        lines: [{ itemId: chai, amountPaise: 5000, qty: 2 }],
+      },
+      NOW + 2000,
+    );
+    markPaidForOther(db, itemPay, { kind: "paid_for_other", personName: "Asha" }, NOW + 2100);
+    updatePayment(
+      db,
+      itemPay,
+      {
+        amountPaise: 5000,
+        shopName: "Tea House",
+        upiApp: "phonepe",
+        note: "Group treat edited",
+        lines: [{ itemId: chai, amountPaise: 5000, qty: 2 }],
+      },
+      NOW + 2200,
+    );
+    const afterEdit = getPayment(db, itemPay)!;
+    expect(afterEdit.kind).toBe("paid_for_other");
+    expect(afterEdit.paidForName).toBe("Asha");
+    expect(afterEdit.note).toBe("Group treat edited");
+    expect(afterEdit.lines[0]?.itemName).toBe("Chai");
+    expect(afterEdit.lines[0]?.categoryName).toBeTruthy();
   });
 });

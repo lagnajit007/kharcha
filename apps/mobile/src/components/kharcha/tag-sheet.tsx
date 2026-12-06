@@ -17,6 +17,7 @@ import {
   tagCreditChoice,
   tagPayment,
   tagSuggestions,
+  undoPaidForOtherSplit,
   unskipPayment,
   untagPayment,
   type ItemRow,
@@ -196,17 +197,23 @@ export function TagSheet({
       {mode === "owed" && (
         <OwedForm
           amountPaise={p.amountPaise}
+          shopName={p.shopName}
+          hasItems={p.lines.length > 0}
+          onClearItems={() => mutate((db) => untagPayment(db, paymentId))}
           onCancel={() => {
             setSplitError(undefined);
             setMode("main");
           }}
           onSave={(opts) => {
             try {
-              mutate((db) => markPaidForOther(db, paymentId, opts));
+              const res = mutate((db) => markPaidForOther(db, paymentId, opts));
               setSplitError(undefined);
               dismissTagPrompt(paymentId);
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              onTagged(opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you");
+              onTagged(
+                opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you",
+                () => mutate((db) => undoPaidForOtherSplit(db, paymentId, res.previousState, res.createdIds)),
+              );
             } catch (error) {
               setSplitError(error instanceof InputError ? error.message : "Couldn't split this payment. Try again.");
             }

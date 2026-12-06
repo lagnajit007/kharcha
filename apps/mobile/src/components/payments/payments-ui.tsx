@@ -19,7 +19,9 @@ import {
   matchingOwedForCredit,
   setPaymentKind,
   settleOwedPayment,
+  undoPaidForOtherSplit,
   unsettleOwedPayment,
+  untagPayment,
   type PaymentRow,
 } from "@/db/repo";
 import { formatINR } from "@/lib/money";
@@ -504,16 +506,22 @@ export function PaymentDetail({
         {owedMode ? (
           <OwedForm
             amountPaise={p.amountPaise}
+            shopName={p.shopName}
+            hasItems={p.lines.length > 0}
+            onClearItems={() => mutate((db) => untagPayment(db, p.id))}
             onCancel={() => {
               setSplitError(undefined);
               setOwedMode(false);
             }}
             onSave={(opts) => {
               try {
-                mutate((db) => markPaidForOther(db, p.id, opts));
+                const res = mutate((db) => markPaidForOther(db, p.id, opts));
                 setSplitError(undefined);
                 setOwedMode(false);
-                onNotify(opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you");
+                onNotify(
+                  opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you",
+                  () => mutate((db) => undoPaidForOtherSplit(db, p.id, res.previousState, res.createdIds)),
+                );
               } catch (error) {
                 setSplitError(error instanceof InputError ? error.message : "Couldn't split this payment. Try again.");
               }
