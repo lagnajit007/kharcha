@@ -1,19 +1,23 @@
-# Beta scope
+# Beta scope (`1.0.0-beta.1`)
 
-## In this beta
+## In this beta (`sideload` release APK)
 
-- Manual payment creation, editing, deletion, history, search, tagging, shops, categories, and essential local insights.
-- Local encrypted storage, app lock, encrypted manual backup and restore, confirmed data deletion, and release signing readiness.
-- Friends-beta feedback and an About screen once their Phase 5 acceptance checks are met.
+- Signed universal Android release APK (`app.kharcha.android`, `versionCode` 4, `arm64-v8a` + `armeabi-v7a`) distributed directly via GitHub Releases (`Kharcha.apk`).
+- Manual payment creation (focused amount, last-used UPI app preselected, shop autocomplete, 1-tap item chips), editing, deletion, search, tagging, shops, categories, split tracking (visual tree + undo + itemized guard), and local insights.
+- Optional on-device bank SMS capture (`READ_SMS`, `RECEIVE_SMS`), background SMS polling (`sideload` flavor), unrecognised SMS review, and optional evening check-in reminder (`off` by default).
+- Local encrypted storage (SQLCipher + FTS5), optional App Lock (4–6 digit PIN + biometric + `FLAG_SECURE`), encrypted `.kharcha` manual backup/restore (Argon2id + AES-256-GCM), CSV spreadsheet export (`15` columns including `Category` and `Source`), confirmed deletion, GitHub Releases update check, and GitHub Issues / share-sheet feedback fallback.
+
+## Build flavor separation (`sideload` vs `play`)
+
+- **`sideload` flavor:** `BuildConfig.IS_SIDELOAD = true`, retains `READ_SMS`, `RECEIVE_SMS`, and `SmsReceiver`, enabling SMS capture and CSV export locally.
+- **`play` flavor:** `BuildConfig.IS_SIDELOAD = false`; `apps/mobile/android/app/src/play/AndroidManifest.xml` strips `READ_SMS`, `RECEIVE_SMS`, `SmsReceiver`, and `UpiNotificationListener` at manifest merge time for future Google Play Store policy compliance.
 
 ## Explicit limitations
 
-- Bank SMS capture and CSV export are off. Payments are entered manually; the app does not request SMS permission.
-- **Google Play SMS policy compliance:** Google Play restricts `READ_SMS` and `RECEIVE_SMS` to core default SMS/assistant apps unless an approved exception applies. Keeping SMS capture disabled and unrequested in the public/Play-eligible beta keeps distribution compliant while preserving the local-first manual ledger; any future SMS-enabled build would require either direct sideload distribution with explicit disclosure or a Play-compliant alternative (such as user-initiated share/export flows).
-- Backups omit raw capture/SMS history and merchant logo assets. A forgotten backup password cannot recover a backup.
-- CSV, if enabled in a future release, is plaintext and is not a backup.
-- Automatic cloud backup, OCR, scheduled backup, notification capture, group ledger, arbitrary date ranges, and advanced analytics are deferred.
+- Backups omit raw capture/SMS history, merchant logo assets, and device app-lock settings. A forgotten backup password cannot recover a backup.
+- CSV export is plaintext and is not a backup or restore source.
+- Automatic cloud backup/sync, receipt OCR, scheduled backup, UPI notification listener capture, multi-currency ledger, and arbitrary date ranges are out of scope for beta.
 
-## Release gate
+## Release evidence
 
-Do not call the beta ready until the signed release build passes the blueprint's data integrity, backup/restore, lock, UX, feedback, signer, and on-device acceptance criteria. This page records intended scope; it is not evidence those checks have passed.
+See [docs/audits/accessibility.md](audits/accessibility.md), [docs/audits/security.md](audits/security.md), [docs/REPO_AUDIT.md](REPO_AUDIT.md), and [docs/BLOCKED.md](BLOCKED.md) for verified checks and remaining hardware/external exclusions.

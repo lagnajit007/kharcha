@@ -28,7 +28,10 @@
 
 # misc
 .DS_Store
+Thumbs.db
 *.pem
+hs_err_pid*.log
+replay_pid*.log
 
 # debug
 npm-debug.log*
@@ -36,7 +39,7 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files — secrets live in .env.local, only the template is committed
+# env files â€” secrets live locally, only .env.example is committed
 .env*
 .env.local
 !.env.example
@@ -47,3 +50,20 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# mobile build outputs, native intermediates, secrets, and QA artifacts
+/.tools/
+*.apk
+*.aab
+*.apks
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.mobileprovision
+apps/mobile/android/
+apps/mobile/ios/
+apps/mobile/android.prebuild-backup/
+apps/mobile/docs/screenshots/
+apps/mobile/tests/ocr-fixtures/
