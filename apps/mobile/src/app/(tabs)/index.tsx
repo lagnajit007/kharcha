@@ -24,6 +24,7 @@ import {
 } from "@/db/repo";
 import { formatINR, formatINRCompact } from "@/lib/money";
 import { monthName, summaryAsOf } from "@/lib/days";
+import { SCREEN_COPY } from "@/i18n/strings";
 import { BETA_FEATURES } from "@/lib/features";
 import { useCapture } from "@/capture/capture-provider";
 import { hasSmsPermission } from "@/capture/sms";
@@ -137,7 +138,7 @@ export default function Home() {
 
   if (totalPayments === 0 && !owedRows.length) {
     return (
-      <Screen title="kharcha" headerBrand={<BrandLockup />} bottomInset={false}>
+      <Screen title="kharcha" subtitle={SCREEN_COPY.home.subtitle} headerBrand={<BrandLockup />} bottomInset={false}>
         <ScrollView contentContainerClassName="flex-grow justify-center px-2 pb-24" showsVerticalScrollIndicator={false}>
           <Empty
             layout="centered"
@@ -200,6 +201,7 @@ export default function Home() {
   return (
     <Screen
       title="kharcha"
+      subtitle={SCREEN_COPY.home.subtitle}
       headerBrand={<BrandLockup />}
       headerCenter={headerCenter}
       bottomInset={false}

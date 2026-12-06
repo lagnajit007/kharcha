@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button, Chip, Empty, SearchField, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 import {
   Calendar,
   ChevronDown,
@@ -206,7 +207,7 @@ export default function Payments() {
 
   if (!anyPayments) {
     return (
-      <Screen title="Payments" bottomInset={false}>
+      <Screen title={SCREEN_COPY.payments.title} subtitle={SCREEN_COPY.payments.subtitle} bottomInset={false}>
         <Empty
           layout="centered"
           illustration="emptyPaymentsLedger"
@@ -232,7 +233,7 @@ export default function Payments() {
   }
 
   return (
-    <Screen title="Payments" bottomInset={false}>
+    <Screen title={SCREEN_COPY.payments.title} subtitle={SCREEN_COPY.payments.subtitle} bottomInset={false}>
       <View className="gap-3 px-5 pb-2">
         <SearchField value={query} onChangeText={setQuery} placeholder="Search merchant, item or note" />
 

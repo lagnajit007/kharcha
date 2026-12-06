@@ -47,6 +47,7 @@ import {
 import { EllipsisVertical, GitMerge, Pencil, Trash2 } from "@/components/ui/icons";
 import { Button, Chip, Input, SearchField, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 
 /** Categories and items (A7): search, add, rename, merge, archive, and remove unused items. */
 export default function ManageItems() {
@@ -126,7 +127,7 @@ export default function ManageItems() {
   const selectedBlockReason = selected ? blockReasonFor(selected.id) : undefined;
 
   return (
-    <Screen title="Manage items" showSettings={false}>
+    <Screen title={SCREEN_COPY.manageItems.title} subtitle={SCREEN_COPY.manageItems.subtitle} showSettings={false}>
       <View className="flex-row items-end gap-2 px-5 pb-3">
         <View className="flex-1">
           <Input

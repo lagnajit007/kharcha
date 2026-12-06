@@ -12,6 +12,7 @@ import { useNow } from "@/hooks/use-now";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { Button, Card, Chip, Section, Text, inputClass } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 import { useThemeColors } from "@/components/ui/theme";
 
 export default function BackupScreen() {
@@ -261,7 +262,7 @@ export default function BackupScreen() {
   const available = filesAvailable();
 
   return (
-    <Screen title="Backup & restore" showSettings={false}>
+    <Screen title={SCREEN_COPY.backup.title} subtitle={SCREEN_COPY.backup.subtitle} showSettings={false}>
       <ScrollView contentContainerClassName="gap-3 px-5 pb-10">
         <Card className="gap-1 bg-haldi-soft">
           <Text variant="label">Last backup</Text>

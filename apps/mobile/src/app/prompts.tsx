@@ -21,6 +21,7 @@ import { useLock } from "@/lock/lock";
 import { Delete } from "@/components/ui/icons";
 import { AppSwitch, Button, Chip, Section, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 
 const MODES: { value: PromptMode; label: string }[] = [
   { value: "every", label: "Every payment" },
@@ -46,7 +47,7 @@ export default function PromptsAndRules() {
     evening.enabled && isEveningTimeInQuietHours(evening.hour, settings.quietStartHour, settings.quietEndHour);
 
   return (
-    <Screen title="Prompts & auto-tag" showSettings={false}>
+    <Screen title={SCREEN_COPY.prompts.title} subtitle={SCREEN_COPY.prompts.subtitle} showSettings={false}>
       <ScrollView contentContainerClassName="gap-3 px-5 pb-10">
         {!notifAllowed && (
           <Section title="Notifications off">

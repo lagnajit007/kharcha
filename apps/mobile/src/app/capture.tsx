@@ -28,6 +28,7 @@ import { BETA_FEATURES } from "@/lib/features";
 import { useNow } from "@/hooks/use-now";
 import { AppSwitch, Button, Card, Chip, Divider, Section, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 import { ChevronDown, ChevronRight, ShieldCheck, Smartphone } from "@/components/ui/icons";
 
 function StatusPill({ label, tone }: { label: string; tone: "good" | "warn" | "bad" | "muted" }) {
@@ -79,7 +80,7 @@ export default function Capture() {
 
   if (!BETA_FEATURES.smsCapture) {
     return (
-      <Screen title="Bank SMS capture" showSettings={false}>
+      <Screen title="Bank SMS capture" subtitle={SCREEN_COPY.capture.subtitle} showSettings={false}>
         <View className="px-5">
           <Text>Bank SMS capture is not in this beta. Add payments manually.</Text>
         </View>
@@ -122,7 +123,7 @@ export default function Capture() {
 
   if (!smsAvailable()) {
     return (
-      <Screen title="Automatic capture" showSettings={false}>
+      <Screen title={SCREEN_COPY.capture.title} subtitle={SCREEN_COPY.capture.subtitle} showSettings={false}>
         <View className="px-5">
           <Text>Automatic capture needs the Android app. You can keep adding payments by hand.</Text>
         </View>

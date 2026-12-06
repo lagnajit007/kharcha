@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button, Chip, Empty, Input, SearchField, Text, cn, inputClass } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 import { EllipsisVertical, GitMerge, Pencil, Wallet } from "@/components/ui/icons";
 
 const fieldClass = cn(inputClass, "flex-1");
@@ -160,7 +161,7 @@ export default function Shops() {
   }
 
   return (
-    <Screen title="Shop names" showSettings={false}>
+    <Screen title={SCREEN_COPY.shops.title} subtitle={SCREEN_COPY.shops.subtitle} showSettings={false}>
       <FlatList
         data={shops}
         keyExtractor={(s) => String(s.id)}

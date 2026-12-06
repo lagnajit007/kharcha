@@ -18,8 +18,9 @@ import { useCapture } from "@/capture/capture-provider";
 import { checkForKharchaUpdate, isVersionNewer } from "@/lib/updates";
 import { KharchaMark } from "@/components/kharcha/brand-mark";
 import { AppSwitch, Chip, Divider, ListGroup, Text } from "@/components/ui/primitives";
+import { RowLink } from "@/components/ui/RowLink";
 import { Screen } from "@/components/ui/screen";
-import { ChevronRight } from "@/components/ui/icons";
+import { COMMON_COPY, SCREEN_COPY } from "@/i18n/strings";
 import { useThemePreference } from "@/components/ui/theme";
 
 function Row({
@@ -35,18 +36,21 @@ function Row({
   right?: React.ReactNode;
   destructive?: boolean;
 }) {
+  if (onPress && !right) {
+    return <RowLink label={label} subtitle={hint} danger={destructive} onPress={onPress} />;
+  }
   return (
     <Pressable
       accessibilityRole={onPress ? "button" : undefined}
       disabled={!onPress}
       onPress={onPress}
-      className="min-h-14 flex-row items-center gap-3 px-4 py-3 active:bg-surface-muted/60"
+      className="min-h-[64px] flex-row items-center gap-3 px-4 py-3 active:bg-surface-muted/60"
     >
       <View className="flex-1 gap-0.5">
         <Text className={destructive ? "font-sans-medium text-sindoor" : "font-sans-medium"}>{label}</Text>
         {hint && <Text variant="caption">{hint}</Text>}
       </View>
-      {right ?? (onPress && <ChevronRight size={18} className="text-text-muted" />)}
+      {right}
     </Pressable>
   );
 }
@@ -187,7 +191,7 @@ export default function Settings() {
   };
 
   return (
-    <Screen title="Settings" showSettings={false}>
+    <Screen title={SCREEN_COPY.settings.title} subtitle={SCREEN_COPY.settings.subtitle} showSettings={false}>
       <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
         <SettingsGroup title="Appearance">
           <View className="gap-1 px-4 pb-3 pt-4">
@@ -348,6 +352,12 @@ export default function Settings() {
             label={checkingUpdate ? "Checking for updates…" : "Check for updates"}
             hint="Checks GitHub Releases only when you tap"
             onPress={checkingUpdate ? undefined : handleCheckForUpdates}
+          />
+          <Divider className="mx-4" />
+          <Row
+            label={COMMON_COPY.replayIntro}
+            hint="Show the 3-screen welcome walkthrough again"
+            onPress={() => router.push("/welcome?replay=1" as Href)}
           />
         </SettingsGroup>
 
