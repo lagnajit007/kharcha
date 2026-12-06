@@ -1,6 +1,6 @@
 # Beta implementation progress
 
-- Phase: 6 (QA device acceptance matrix + standalone/APK checks + final report)
-- Task: Committed Phase 5 Feedback screen, client logic, and standalone Vercel endpoint
-- Status: Implemented `src/lib/feedback.ts` (+ test), `src/app/feedback.tsx`, wired `Settings`/`About`, and added standalone `services/feedback-api/` Vercel handler (`SERVER=0 TSC=0 LINT=0 JEST=0`).
-- Next step: Run the physical-device QA verification sweep on `app.kharcha.android.qa` (synthetic data only, cleaned up afterwards) covering Phases 1-5, check standalone JS bundle export/APK status, then run full Jest suite + expo-doctor and finalize BLOCKED.md.
+- Phase: 6 (QA device acceptance matrix + standalone APK check + final report)
+- Task: Committed Android hardware-back sheet dismissal fix (`AppBottomSheetModal`)
+- Status: Device QA revealed `keyevent 4` exited Kharcha instead of closing an open bottom sheet (`N1`). Added `BackHandler` dismissal to `AppBottomSheetModal` (`bottom-sheet.tsx`, `bottom-sheet.test.tsx`), verified `TSC=0 LINT=0 JEST=0`.
+- Next step: Verify back-dismissal, To-tag/Recent deduplication, split math, force-stop persistence, period picker sync, theme contrast, 200% font, Feedback/About, and Lock throttle on `app.kharcha.android.qa`, then build & verify a standalone offline debug APK.

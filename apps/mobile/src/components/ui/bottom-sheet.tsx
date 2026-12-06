@@ -1,5 +1,5 @@
-import { forwardRef } from "react";
-import { View } from "react-native";
+import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
+import { BackHandler, View } from "react-native";
 import {
   BottomSheetBackdrop,
   BottomSheetModal,
@@ -19,15 +19,49 @@ const handle = () => (
   </View>
 );
 
-/** Shared modal surface and drag handle for all branded Kharcha sheets. */
-export const AppBottomSheetModal = forwardRef<BottomSheetModal, BottomSheetModalProps>((props, ref) => (
-  <BottomSheetModal
-    {...props}
-    ref={ref}
-    backdropComponent={backdrop}
-    backgroundComponent={surface}
-    handleComponent={handle}
-  />
-));
+/** Shared modal surface, drag handle, and Android system-back dismissal for all branded Kharcha sheets. */
+export const AppBottomSheetModal = forwardRef<BottomSheetModal, BottomSheetModalProps>(
+  ({ onChange, ...props }, ref) => {
+    const innerRef = useRef<BottomSheetModal>(null);
+    const [open, setOpen] = useState(false);
+
+    const assignRef = useCallback(
+      (node: BottomSheetModal | null) => {
+        innerRef.current = node;
+        if (typeof ref === "function") ref(node);
+        else if (ref) ref.current = node;
+      },
+      [ref],
+    );
+
+    const handleChange = useCallback<NonNullable<BottomSheetModalProps["onChange"]>>(
+      (index, position, type) => {
+        setOpen(index >= 0);
+        onChange?.(index, position, type);
+      },
+      [onChange],
+    );
+
+    useEffect(() => {
+      if (!open) return;
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        innerRef.current?.dismiss();
+        return true;
+      });
+      return () => sub.remove();
+    }, [open]);
+
+    return (
+      <BottomSheetModal
+        {...props}
+        ref={assignRef}
+        onChange={handleChange}
+        backdropComponent={backdrop}
+        backgroundComponent={surface}
+        handleComponent={handle}
+      />
+    );
+  },
+);
 
 AppBottomSheetModal.displayName = "AppBottomSheetModal";
