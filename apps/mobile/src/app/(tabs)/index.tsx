@@ -27,7 +27,8 @@ import { monthName, summaryAsOf } from "@/lib/days";
 import { SCREEN_COPY } from "@/i18n/strings";
 import { BETA_FEATURES } from "@/lib/features";
 import { useCapture } from "@/capture/capture-provider";
-import { hasSmsPermission } from "@/capture/sms";
+import { dismissBalanceGap, listPendingBalanceGaps } from "@/capture/balance-gap";
+import { batteryRestricted, hasSmsPermission, openBatterySettings } from "@/capture/sms";
 import {
   excludeToTagFromRecent,
   shouldShowSmsGapBanner,
@@ -102,6 +103,9 @@ export default function Home() {
   const now = useNow();
   const { monthOffset, earliestOffset, setMonthOffset, openMonthPicker } = useMonthPeriod();
   const totalPayments = useQuery((db) => countPayments(db));
+  const balanceGaps = useQuery(listPendingBalanceGaps);
+  const batteryTipDismissed = useQuery((db) => getSetting(db, "capture.batteryTipDismissed", "0") === "1");
+  const showBatteryTip = capture.enabled && hasSmsPermission() && batteryRestricted() && !batteryTipDismissed;
   const taggedCount = useQuery(countTaggedPayments);
   const s = useQuery((db) => monthSummary(db, summaryAsOf(now), monthOffset), [now, monthOffset]);
   const toTagCount = useQuery(countToTag);
@@ -222,6 +226,63 @@ export default function Home() {
           currentMonth={monthOffset === 0}
           onPress={() => router.navigate("/payments")}
         />
+
+        {showBatteryTip && (
+          <View className="gap-2 rounded-card border border-border bg-surface p-4">
+            <View className="flex-row items-start justify-between gap-2">
+              <View className="flex-1 gap-1">
+                <Text variant="body-strong">Allow background SMS capture</Text>
+                <Text variant="caption">
+                  Android battery optimization may pause SMS capture while Kharcha is closed.
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss battery tip"
+                onPress={() => mutate((db) => setSetting(db, "capture.batteryTipDismissed", "1"))}
+                className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
+              >
+                <X size={16} className="text-text-muted" />
+              </Pressable>
+            </View>
+            <Button size="md" variant="secondary" onPress={openBatterySettings}>
+              Open battery settings
+            </Button>
+          </View>
+        )}
+
+        {balanceGaps[0] && (
+          <View className="gap-2 rounded-card bg-haldi-soft p-4">
+            <View className="flex-row items-start justify-between gap-2">
+              <View className="flex-1 gap-0.5">
+                <Text variant="body-strong">
+                  {formatINR(balanceGaps[0].missingPaise)} left your account (••{balanceGaps[0].last4}). Add it?
+                </Text>
+                <Text variant="caption">
+                  Your bank balance dropped between messages without a matching payment record.
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss missing payment suggestion"
+                onPress={() => mutate((db) => dismissBalanceGap(db, balanceGaps[0]!.id))}
+                className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
+              >
+                <X size={16} className="text-text-muted" />
+              </Pressable>
+            </View>
+            <Button
+              size="md"
+              onPress={() => {
+                const gap = balanceGaps[0]!;
+                mutate((db) => dismissBalanceGap(db, gap.id));
+                openAdd({ amountPaise: gap.missingPaise });
+              }}
+            >
+              Add payment
+            </Button>
+          </View>
+        )}
 
         {showSmsGapBanner && (
           <View className="flex-row items-center justify-between gap-2 rounded-card border border-border bg-surface px-4 py-2.5">
