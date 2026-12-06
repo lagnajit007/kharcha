@@ -20,6 +20,15 @@
       android:name="expo.modules.kharchasms.EveningReminderReceiver"
       android:exported="false" />
     <service
+      android:name="expo.modules.kharchasms.AddPaymentTileService"
+      android:label="Add payment"
+      android:exported="true"
+      android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter>
+        <action android:name="android.service.quicksettings.action.QS_TILE" />
+      </intent-filter>
+    </service>
+    <service
       android:name="expo.modules.kharchasms.UpiNotificationListener"
       android:label="Kharcha UPI alerts"
       android:exported="true"
