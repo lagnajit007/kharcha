@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
@@ -11,6 +11,7 @@ import { monthAtOffset, monthOffsetForTimestamp, monthOffsetForYearMonth } from 
 import { useNow } from "@/hooks/use-now";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTH_SHEET_SNAP_POINTS = ["70%"];
 
 type MonthPeriodContextValue = {
   monthOffset: number;
@@ -34,7 +35,7 @@ export function MonthPeriodProvider({ children }: { children: ReactNode }) {
   const earliestOffset = earliestAt === null ? 0 : Math.min(0, monthOffsetForTimestamp(now, earliestAt));
   const [storedOffset, setOffset] = useState(0);
   const monthOffset = Math.max(earliestOffset, Math.min(0, storedOffset));
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const sheetRef = useRef<BottomSheetModal>(null);
   const [pickerYear, setPickerYear] = useState(() => monthAtOffset(now, 0).year);
   const [monthsWithData, setMonthsWithData] = useState<number[]>([0]);
   const setMonthOffset = useCallback(
@@ -44,65 +45,61 @@ export function MonthPeriodProvider({ children }: { children: ReactNode }) {
   const openMonthPicker = useCallback(() => {
     setMonthsWithData(paymentMonthOffsets(db, now));
     setPickerYear(monthAtOffset(now, monthOffset).year);
-    setPickerOpen(true);
+    sheetRef.current?.present();
   }, [db, monthOffset, now]);
+  const closeMonthPicker = useCallback(() => {
+    sheetRef.current?.dismiss();
+  }, []);
   const value = { monthOffset, earliestOffset, setMonthOffset, openMonthPicker };
 
   return (
     <MonthPeriodContext.Provider value={value}>
       {children}
       <MonthPickerSheet
+        sheetRef={sheetRef}
         now={now}
         offset={monthOffset}
         earliestOffset={earliestOffset}
         year={pickerYear}
         monthsWithData={monthsWithData}
-        open={pickerOpen}
         setOffset={setMonthOffset}
         setYear={setPickerYear}
-        onDismiss={() => setPickerOpen(false)}
+        onClose={closeMonthPicker}
       />
     </MonthPeriodContext.Provider>
   );
 }
 
 function MonthPickerSheet({
+  sheetRef,
   now,
   offset,
   earliestOffset,
   year,
   monthsWithData,
-  open,
   setOffset,
   setYear,
-  onDismiss,
+  onClose,
 }: {
+  sheetRef: React.RefObject<BottomSheetModal | null>;
   now: number;
   offset: number;
   earliestOffset: number;
   year: number;
   monthsWithData: number[];
-  open: boolean;
   setOffset: (offset: number) => void;
   setYear: (year: number) => void;
-  onDismiss: () => void;
+  onClose: () => void;
 }) {
-  const sheetRef = useRef<BottomSheetModal>(null);
   const current = monthAtOffset(now, 0);
   const earliest = monthAtOffset(now, earliestOffset);
   const selected = monthAtOffset(now, offset);
 
-  useEffect(() => {
-    if (open) sheetRef.current?.present();
-    else sheetRef.current?.dismiss();
-  }, [open]);
-
   return (
     <AppBottomSheetModal
       ref={sheetRef}
-      snapPoints={["70%"]}
+      snapPoints={MONTH_SHEET_SNAP_POINTS}
       enableDynamicSizing={false}
-      onDismiss={onDismiss}
     >
       <BottomSheetScrollView contentContainerClassName="gap-5 px-5 pb-8">
         <View className="flex-row items-center justify-between">
@@ -112,7 +109,7 @@ function MonthPickerSheet({
             accessibilityLabel="This month"
             onPress={() => {
               setOffset(0);
-              onDismiss();
+              onClose();
             }}
             className="min-h-11 justify-center px-2"
           >
@@ -160,7 +157,7 @@ function MonthPickerSheet({
                 disabled={disabled}
                 onPress={() => {
                   setOffset(targetOffset);
-                  onDismiss();
+                  onClose();
                 }}
                 className={`w-1/3 items-center px-1 ${disabled ? "opacity-35" : ""}`}
               >
