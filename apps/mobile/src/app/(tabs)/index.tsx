@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
@@ -6,9 +7,11 @@ import {
   countTaggedPayments,
   countToTag,
   createAutoRule,
+  getSetting,
   listOwedToMe,
   listToTag,
   monthSummary,
+  setSetting,
   settleOwedPayment,
   shouldOfferAutoRule,
   skipPayment,
@@ -20,6 +23,7 @@ import {
 } from "@/db/repo";
 import { formatINR, formatINRCompact } from "@/lib/money";
 import { monthName, summaryAsOf } from "@/lib/days";
+import { excludeToTagFromRecent, shouldShowSwipeHint } from "@/lib/home-feed";
 import { categoryColour, itemEmoji } from "@/lib/starter";
 import { dismissTagPrompt } from "@/capture/tag-prompts";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
@@ -95,7 +99,21 @@ export default function Home() {
   const tops = useQuery((db) => new Map(toTagRaw.map((p) => [p.id, tagSuggestions(db, p.id, 1)[0] ?? null])), [toTagRaw]);
   const owed = useQuery(listOwedToMe);
   const owedRows = owed.rows.filter((p) => !isPendingDelete(p.id));
-  const recentRows = s.recent.filter((p) => !isPendingDelete(p.id));
+  const recentRows = excludeToTagFromRecent(
+    s.recent.filter((p) => !isPendingDelete(p.id)),
+    toTag,
+  );
+  const swipeHintSessions = useQuery((db) => Number(getSetting(db, "home.swipeHintSessions", "0")));
+  const hasSwiped = useQuery((db) => getSetting(db, "home.swipeHintSwiped", "0") === "1");
+  const countedSessionRef = useRef(false);
+
+  useEffect(() => {
+    if (countedSessionRef.current || toTag.length === 0 || hasSwiped) return;
+    countedSessionRef.current = true;
+    if (swipeHintSessions < 4) {
+      mutate((db) => setSetting(db, "home.swipeHintSessions", String(swipeHintSessions + 1)));
+    }
+  }, [hasSwiped, mutate, swipeHintSessions, toTag.length]);
 
   if (totalPayments === 0 && !owedRows.length) {
     return (
@@ -172,12 +190,14 @@ export default function Home() {
           total={toTag.length === 0 && toTagCount <= toTagRaw.length ? 0 : toTagCount}
           rows={toTag}
           showWhenEmpty={monthOffset === 0}
+          showHint={shouldShowSwipeHint(swipeHintSessions, hasSwiped)}
           topSuggestion={(id) => tops.get(id) ?? null}
           onOpen={openDetail}
           onReviewAll={() => router.navigate({ pathname: "/payments", params: { status: "untagged" } })}
           onAccept={(p, tag) => {
             const offer = mutate((db) => {
               tagPayment(db, p.id, [tag.itemId]);
+              setSetting(db, "home.swipeHintSwiped", "1");
               if (p.shopId && shouldOfferAutoRule(db, p.shopId, p.amountPaise, tag.itemId)) {
                 return { shopId: p.shopId, amountPaise: p.amountPaise, itemId: tag.itemId };
               }
@@ -196,7 +216,10 @@ export default function Home() {
             );
           }}
           onSkip={(p) => {
-            mutate((db) => skipPayment(db, p.id));
+            mutate((db) => {
+              skipPayment(db, p.id);
+              setSetting(db, "home.swipeHintSwiped", "1");
+            });
             dismissTagPrompt(p.id);
             notify(`Skipped ${formatINR(p.amountPaise)}`, () => mutate((db) => unskipPayment(db, p.id)));
           }}
@@ -318,27 +341,25 @@ export default function Home() {
           </Section>
         )}
 
-        <Section
-          title="Recent"
-          action={
-            <Button variant="tertiary" size="md" onPress={() => router.navigate("/payments")}>
-              See all
-            </Button>
-          }
-        >
-          {recentRows.length ? (
-            recentRows.slice(0, RECENT_ROWS).map((p, i, arr) => (
+        {recentRows.length > 0 && (
+          <Section
+            title="Recent"
+            action={
+              <Button variant="tertiary" size="md" onPress={() => router.navigate("/payments")}>
+                See all
+              </Button>
+            }
+          >
+            {recentRows.slice(0, RECENT_ROWS).map((p, i, arr) => (
               <TransactionRow
                 key={p.id}
                 payment={p}
                 onPress={openDetail}
                 showDivider={i < arr.length - 1}
               />
-            ))
-          ) : (
-            <Text variant="caption">No payments recorded in {monthName(now, monthOffset)}.</Text>
-          )}
-        </Section>
+            ))}
+          </Section>
+        )}
       </ScrollView>
     </Screen>
   );

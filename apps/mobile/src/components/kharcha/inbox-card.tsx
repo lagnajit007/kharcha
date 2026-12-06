@@ -23,6 +23,7 @@ export function InboxCard({
   onSkip,
   onReviewAll,
   showWhenEmpty = false,
+  showHint = true,
 }: {
   total: number;
   rows: PaymentRow[];
@@ -32,6 +33,7 @@ export function InboxCard({
   onSkip?: (p: PaymentRow) => void;
   onReviewAll?: () => void;
   showWhenEmpty?: boolean;
+  showHint?: boolean;
 }) {
   if (!total) {
     if (!showWhenEmpty) return null;
@@ -63,11 +65,13 @@ export function InboxCard({
           </Button>
         )}
       </View>
-      <Text variant="caption">
-        {onSkip
-          ? "Swipe right to tag, left to skip, or tap to choose."
-          : "Swipe right to accept the suggestion, or tap to choose."}
-      </Text>
+      {showHint && (
+        <Text variant="caption">
+          {onSkip
+            ? "Swipe right to tag, left to skip, or tap to choose."
+            : "Swipe right to accept the suggestion, or tap to choose."}
+        </Text>
+      )}
       {rows.map((p) => {
         const top = topSuggestion(p.id);
         return (
