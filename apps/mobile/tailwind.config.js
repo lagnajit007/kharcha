@@ -1,0 +1,62 @@
+/**
+ * DESIGN.md §11 theme mapping. Theme-dependent colours come from CSS variables in src/global.css
+ * (light and dark); brand fills that never change are fixed here. Components never use raw values.
+ */
+const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: ["./src/**/*.{ts,tsx}"],
+  presets: [require("nativewind/preset")],
+  theme: {
+    extend: {
+      colors: {
+        lime: { DEFAULT: "#B6F36A", strong: "#A3E555", soft: token("lime-soft") },
+        neem: { DEFAULT: token("neem"), strong: token("neem-strong") },
+        haldi: { DEFAULT: "#F4B740", soft: token("haldi-soft") },
+        sindoor: { DEFAULT: "#E5484D", soft: token("sindoor-soft") },
+        credit: token("credit"),
+        hero: token("hero"),
+        "on-hero": token("on-hero"),
+        "on-lime": token("on-lime"),
+        canvas: token("canvas"),
+        surface: token("surface"),
+        "surface-muted": token("surface-muted"),
+        border: token("border"),
+        text: token("text"),
+        "text-muted": token("text-muted"),
+        "text-faint": token("text-faint"),
+        // §2.4 category colours: dots and chart fills only, never text.
+        cat: {
+          food: "#4E9F6F",
+          travel: "#3F7FBF",
+          groceries: "#C9853A",
+          shopping: "#8A63B8",
+          habits: "#C25A7C",
+          bills: "#5A8C99",
+          other: "#9A9A6A",
+        },
+      },
+      borderRadius: { card: "20px", sheet: "28px", control: "16px", input: "14px", tile: "12px" },
+      fontFamily: {
+        // Inter files per weight (Android can't synthesise weights from one file).
+        sans: ["Inter_500Medium"],
+        "sans-semibold": ["Inter_600SemiBold"],
+        "sans-bold": ["Inter_700Bold"],
+        "sans-heavy": ["Inter_800ExtraBold"],
+      },
+      // §3 type scale: [size, line height]
+      fontSize: {
+        hero: ["44px", { lineHeight: "46px", letterSpacing: "-1.5px" }],
+        title: ["28px", { lineHeight: "32px", letterSpacing: "-0.8px" }],
+        heading: ["20px", { lineHeight: "26px" }],
+        "card-title": ["17px", { lineHeight: "23px" }],
+        body: ["16px", { lineHeight: "22px" }],
+        label: ["14px", { lineHeight: "18px" }],
+        caption: ["12px", { lineHeight: "16px" }],
+      },
+      spacing: { 18: "72px" },
+    },
+  },
+  plugins: [],
+};

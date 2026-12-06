@@ -1,0 +1,115 @@
+/** Dates in India time. IST is a fixed +05:30 with no daylight saving. Times are Unix ms. */
+
+const IST_OFFSET_MS = 330 * 60 * 1000;
+const DAY_MS = 86_400_000;
+
+/** YYYY-MM-DD of the moment in India. */
+export function istDayKey(ms: number) {
+  return new Date(ms + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** Start (inclusive) and end (exclusive) of an IST calendar month; offset -1 = last month. */
+export function monthRange(now: number, offset = 0) {
+  const [y, m] = istDayKey(now).split("-").map(Number);
+  return {
+    from: Date.UTC(y, m - 1 + offset, 1) - IST_OFFSET_MS,
+    to: Date.UTC(y, m + offset, 1) - IST_OFFSET_MS,
+  };
+}
+
+/** Use the actual read time for spending totals so a stale display clock cannot exclude a just-saved payment. */
+export function summaryAsOf(cachedNow: number, observedNow = Date.now()) {
+  return Math.max(cachedNow, observedNow);
+}
+
+export function monthOffsetForTimestamp(now: number, timestamp: number): number {
+  const [nowYear, nowMonth] = istDayKey(now).split("-").map(Number);
+  const [targetYear, targetMonth] = istDayKey(timestamp).split("-").map(Number);
+  return (targetYear - nowYear) * 12 + targetMonth - nowMonth;
+}
+
+export function monthAtOffset(now: number, offset: number): { year: number; month: number } {
+  const [year, month] = istDayKey(now).split("-").map(Number);
+  const index = year * 12 + month - 1 + offset;
+  return { year: Math.floor(index / 12), month: ((index % 12) + 12) % 12 + 1 };
+}
+
+export function monthOffsetForYearMonth(now: number, year: number, month: number): number {
+  const [nowYear, nowMonth] = istDayKey(now).split("-").map(Number);
+  return (year - nowYear) * 12 + month - nowMonth;
+}
+
+/** Exclusive end of a prior month at the same IST day and time as `now`, clamped for short months. */
+export function comparableMonthEnd(now: number, offset: number): number {
+  const current = monthRange(now, 0);
+  const target = monthRange(now, offset);
+  const currentDay = Math.floor((now - current.from) / DAY_MS);
+  const targetDays = Math.round((target.to - target.from) / DAY_MS);
+  const targetDay = Math.min(currentDay, targetDays - 1);
+  const timeOfDay = now - (current.from + currentDay * DAY_MS);
+  return target.from + targetDay * DAY_MS + timeOfDay + 1;
+}
+
+export type DatePreset = "all" | "this_month" | "last_month" | "last_7d" | "last_30d";
+
+export const DATE_PRESETS: { id: DatePreset; label: string }[] = [
+  { id: "all", label: "All time" },
+  { id: "this_month", label: "This month" },
+  { id: "last_month", label: "Last month" },
+  { id: "last_7d", label: "Last 7 days" },
+  { id: "last_30d", label: "Last 30 days" },
+];
+
+/** Inclusive `from` and exclusive `to` bounds in Unix ms for a date preset in IST. */
+export function datePresetRange(preset: DatePreset, now: number): { from?: number; to?: number } {
+  if (preset === "all") return {};
+  if (preset === "this_month") return monthRange(now, 0);
+  if (preset === "last_month") return monthRange(now, -1);
+  const [y, m, d] = istDayKey(now).split("-").map(Number);
+  const todayStart = Date.UTC(y, m - 1, d) - IST_OFFSET_MS;
+  const days = preset === "last_7d" ? 6 : 29;
+  return { from: todayStart - days * DAY_MS, to: todayStart + DAY_MS };
+}
+
+const dayFormat = new Intl.DateTimeFormat("en-IN", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+const timeFormat = new Intl.DateTimeFormat("en-IN", {
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+  timeZone: "Asia/Kolkata",
+});
+const monthFormat = new Intl.DateTimeFormat("en-IN", { month: "long", timeZone: "UTC" });
+
+export function dayLabel(key: string, now: number) {
+  if (key === istDayKey(now)) return "Today";
+  if (key === istDayKey(now - DAY_MS)) return "Yesterday";
+  return dayFormat.format(new Date(`${key}T00:00:00Z`));
+}
+
+export const formatTime = (ms: number) => timeFormat.format(new Date(ms));
+
+export function monthName(now: number, offset = 0) {
+  const [y, m] = istDayKey(now).split("-").map(Number);
+  return monthFormat.format(new Date(Date.UTC(y, m - 1 + offset, 15)));
+}
+
+/** A small allowance for clock drift; anything later is treated as a future-dated mistake (edge case 25). */
+export const FUTURE_TOLERANCE_MS = 5 * 60_000;
+export const isFuture = (ms: number, now: number) => ms > now + FUTURE_TOLERANCE_MS;
+
+export type DayGroup<T> = { key: string; label: string; items: T[] };
+
+/** Newest day first, newest first within a day. */
+export function groupByDay<T extends { occurredAt: number }>(rows: T[], now: number): DayGroup<T>[] {
+  const groups = new Map<string, T[]>();
+  for (const r of [...rows].sort((a, b) => b.occurredAt - a.occurredAt)) {
+    const key = istDayKey(r.occurredAt);
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  return [...groups].map(([key, items]) => ({ key, label: dayLabel(key, now), items }));
+}

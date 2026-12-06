@@ -1,0 +1,113 @@
+Repo tooling/instructions	AGENTS.md
+Mobile source/config/tests	apps/mobile/.gitignore
+Mobile source/config/tests	apps/mobile/AGENTS.md
+Mobile source/config/tests	apps/mobile/DESIGN.md
+Mobile source/config/tests	apps/mobile/DESIGN_RULES.md
+Mobile source/config/tests	apps/mobile/app.json
+Mobile brand/design assets	apps/mobile/assets/images/android-icon-background.png
+Mobile brand/design assets	apps/mobile/assets/images/android-icon-foreground.png
+Mobile brand/design assets	apps/mobile/assets/images/android-icon-monochrome.png
+Mobile brand/design assets	apps/mobile/assets/images/icon.png
+Mobile brand/design assets	apps/mobile/assets/images/splash-icon.png
+Mobile product/release documentation	apps/mobile/docs/MERCHANT-IDENTITY.md
+Mobile product/release documentation	apps/mobile/docs/PRD.md
+Mobile source/config/tests	apps/mobile/modules/kharcha-sms/android/src/main/java/expo/modules/kharchasms/KharchaSmsModule.kt
+Mobile source/config/tests	apps/mobile/modules/kharcha-sms/android/src/main/java/expo/modules/kharchasms/UpiNotificationListener.kt
+Mobile source/config/tests	apps/mobile/package-lock.json
+Mobile source/config/tests	apps/mobile/package.json
+Mobile source/config/tests	apps/mobile/src/app/(tabs)/_layout.tsx
+Mobile source/config/tests	apps/mobile/src/app/(tabs)/index.tsx
+Mobile source/config/tests	apps/mobile/src/app/(tabs)/items.tsx
+Mobile source/config/tests	apps/mobile/src/app/(tabs)/payments.tsx
+Mobile source/config/tests	apps/mobile/src/app/_layout.tsx
+Mobile source/config/tests	apps/mobile/src/app/ai-settings.tsx
+Mobile source/config/tests	apps/mobile/src/app/backup.tsx
+Mobile source/config/tests	apps/mobile/src/app/capture.tsx
+Mobile source/config/tests	apps/mobile/src/app/item/[id].tsx
+Mobile source/config/tests	apps/mobile/src/app/recap.tsx
+Mobile source/config/tests	apps/mobile/src/app/settings.tsx
+Mobile source/config/tests	apps/mobile/src/app/share.tsx
+Mobile source/config/tests	apps/mobile/src/app/shops.tsx
+Mobile source/config/tests	apps/mobile/src/app/unrecognised.tsx
+Mobile source/config/tests	apps/mobile/src/app/welcome.tsx
+Mobile source/config/tests	apps/mobile/src/capture/background.ts
+Mobile source/config/tests	apps/mobile/src/capture/capture-provider.tsx
+Mobile source/config/tests	apps/mobile/src/capture/notifications.ts
+Mobile source/config/tests	apps/mobile/src/capture/share.ts
+Mobile source/config/tests	apps/mobile/src/capture/sms.ts
+Mobile source/config/tests	apps/mobile/src/components/kharcha/inbox-card.tsx
+Mobile source/config/tests	apps/mobile/src/components/kharcha/money-card.tsx
+Mobile source/config/tests	apps/mobile/src/components/kharcha/tag-sheet.tsx
+Mobile source/config/tests	apps/mobile/src/components/payments/filter-sheet.tsx
+Mobile source/config/tests	apps/mobile/src/components/payments/payment-sheet.tsx
+Mobile source/config/tests	apps/mobile/src/components/payments/payments-ui.tsx
+Mobile source/config/tests	apps/mobile/src/components/ui/icons.ts
+Mobile source/config/tests	apps/mobile/src/components/ui/motion.ts
+Mobile source/config/tests	apps/mobile/src/components/ui/primitives.tsx
+Mobile source/config/tests	apps/mobile/src/components/ui/screen.tsx
+Mobile source/config/tests	apps/mobile/src/components/ui/theme.ts
+Mobile source/config/tests	apps/mobile/src/db/backup.test.ts
+Mobile source/config/tests	apps/mobile/src/db/backup.ts
+Mobile source/config/tests	apps/mobile/src/db/repo.test.ts
+Mobile source/config/tests	apps/mobile/src/db/repo.ts
+Mobile source/config/tests	apps/mobile/src/lib/ai-receipt.ts
+Mobile source/config/tests	apps/mobile/src/lib/backup-crypto.test.ts
+Mobile source/config/tests	apps/mobile/src/lib/backup-crypto.ts
+Mobile source/config/tests	apps/mobile/src/lock/lock.tsx
+Mobile source/config/tests	apps/mobile/src/merchants/bundled.ts
+Mobile source/config/tests	apps/mobile/src/merchants/merchants.test.ts
+Mobile source/config/tests	apps/mobile/src/merchants/normalize.ts
+Mobile source/config/tests	apps/mobile/src/merchants/resolver.ts
+Mobile source/config/tests	apps/mobile/tsconfig.json
+Root web app changes; out of mobile scope	src/app/globals.css
+Root web app changes; out of mobile scope	src/lib/auth/paths.test.ts
+Root web app changes; out of mobile scope	src/lib/auth/paths.ts
+Root web app changes; out of mobile scope	src/proxy.ts
+Repo tooling/instructions	.agents/
+Repo tooling/instructions	.github/
+Repo tooling/instructions	.vscode/
+Repo tooling/instructions	AGENTS.md.backup-20261202-201250
+Mobile product/release documentation	apps/mobile/RELEASING.md
+Mobile brand/design assets	apps/mobile/assets/images/brand/
+Mobile brand/design assets	apps/mobile/assets/images/illustrations/
+Mobile product/release documentation	apps/mobile/docs/ARCHITECTURE.md
+Mobile product/release documentation	apps/mobile/docs/README.md
+Mobile product/release documentation	apps/mobile/docs/SCREEN_UX_SPEC.md
+Generated/unknown mobile artifacts; exclude pending review	apps/mobile/false/
+Generated/unknown mobile artifacts; exclude pending review	apps/mobile/modules/kharcha-sms/android/.gradle/
+Generated/unknown mobile artifacts; exclude pending review	apps/mobile/modules/kharcha-sms/android/src/release/
+Mobile source/config/tests	apps/mobile/plugins/with-kharcha-qa-android.js
+Mobile source/config/tests	apps/mobile/preservation-prototype/
+Mobile source/config/tests	apps/mobile/src/components/kharcha/brand-lockup.test.tsx
+Mobile source/config/tests	apps/mobile/src/components/kharcha/brand-lockup.tsx
+Mobile source/config/tests	apps/mobile/src/components/kharcha/brand-mark.tsx
+Mobile source/config/tests	apps/mobile/src/components/kharcha/illustrations.test.tsx
+Mobile source/config/tests	apps/mobile/src/components/kharcha/illustrations.tsx
+Mobile source/config/tests	apps/mobile/src/components/kharcha/onboarding-illustration.tsx
+Mobile source/config/tests	apps/mobile/src/components/navigation/
+Mobile source/config/tests	apps/mobile/src/components/ui/empty.test.tsx
+Mobile source/config/tests	apps/mobile/src/components/ui/theme.test.tsx
+Mobile source/config/tests	apps/mobile/src/components/ui/theme.tsx
+Mobile source/config/tests	apps/mobile/src/lib/android-config-plugin.test.ts
+Mobile source/config/tests	apps/mobile/src/lib/expo-crypto-aes-test-mock.ts
+Mobile source/config/tests	apps/mobile/src/lib/features.ts
+Mobile source/config/tests	apps/mobile/src/lib/updates.test.ts
+Mobile source/config/tests	apps/mobile/src/lib/updates.ts
+Mobile source/config/tests	apps/mobile/tests/ocr-fixtures/
+User blueprint source; read-only	docs/Kharcha Beta Implementation Blueprint.md
+QA screenshots/evidence; never stage	end.png
+QA screenshots/evidence; never stage	kharcha-home-new.png
+QA screenshots/evidence; never stage	kharcha-visual-review.png
+QA screenshots/evidence; never stage	qa-after-reload.png
+QA screenshots/evidence; never stage	qa-current-final.png
+QA screenshots/evidence; never stage	qa-evidence/
+QA screenshots/evidence; never stage	qa-final.png
+QA screenshots/evidence; never stage	qa-screen-retry.png
+QA screenshots/evidence; never stage	qa-screen-retry2.png
+QA screenshots/evidence; never stage	qa-working.png
+QA screenshots/evidence; never stage	splash-final.png
+Root web app changes; out of mobile scope	src/app/beta/
+QA screenshots/evidence; never stage	state.png
+QA screenshots/evidence; never stage	verify-current.png
+QA screenshots/evidence; never stage	verify-recheck.png
+QA screenshots/evidence; never stage	verify-tx2-ready.png

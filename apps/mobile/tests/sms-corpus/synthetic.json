@@ -1,0 +1,235 @@
+[
+  {
+    "sender": "VM-HDFCBK-S",
+    "receivedAt": 1762335000000,
+    "body": "Sent Rs.250.00\nFrom HDFC Bank A/C *1234\nTo RAVI SHARMA\nOn 05/11/25\nRef 512345678901\nNot You?\nCall 18002586161/SMS BLOCK UPI to 7308080808",
+    "synthetic": true,
+    "expected": {
+      "amountPaise": 25000,
+      "direction": "debit",
+      "last4": "1234",
+      "payee": "RAVI SHARMA",
+      "upiRef": "512345678901",
+      "date": "2025-11-05",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "VM-HDFCBK-S",
+    "receivedAt": 1762421400000,
+    "body": "Credit Alert!\nRs.500.00 credited to HDFC Bank A/c XX1234 on 06-11-25 from VPA ravi123@okaxis (UPI 512345678902)",
+    "synthetic": true,
+    "expected": {
+      "amountPaise": 50000,
+      "direction": "credit",
+      "last4": "1234",
+      "payee": "ravi123@okaxis",
+      "upiRef": "512345678902",
+      "date": "2025-11-06",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "VM-HDFCBK-S",
+    "receivedAt": 1762507800000,
+    "body": "Spent Rs.1,250.00 On HDFC Bank Card 5678 At AMAZON PAY On 2025-11-07:20:15:11 Bal Rs.45,000.00 Not You? Call 18002586161/SMS BLOCK CC 5678 to 7308080808",
+    "synthetic": true,
+    "expected": {
+      "amountPaise": 125000,
+      "direction": "debit",
+      "last4": "5678",
+      "payee": "AMAZON PAY",
+      "upiRef": null,
+      "date": "2025-11-07",
+      "balancePaise": 4500000,
+      "card": true
+    }
+  },
+  {
+    "sender": "VM-HDFCBK-S",
+    "receivedAt": 1762594200000,
+    "body": "Payment of Rs 5,000.00 has been received towards your HDFC Bank Credit Card ending 5678. Thank you.",
+    "synthetic": true,
+    "expected": {
+      "amountPaise": 500000,
+      "direction": "credit",
+      "last4": "5678",
+      "payee": null,
+      "upiRef": null,
+      "date": null,
+      "balancePaise": null,
+      "kind": "card_bill",
+      "card": true
+    }
+  },
+  {
+    "sender": "JD-ICICIT-S",
+    "receivedAt": 1762594200000,
+    "body": "ICICI Bank Acct XX123 debited for Rs 299.00 on 08-Nov-25; GREEN MART credited. UPI:512345678903. Call 18002662 for dispute. SMS BLOCK 123 to 9215676766.",
+    "synthetic": true,
+    "expected": {
+      "amountPaise": 29900,
+      "direction": "debit",
+      "last4": "123",
+      "payee": "GREEN MART",
+      "upiRef": "512345678903",
+      "date": "2025-11-08",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JD-ICICIT-S",
+    "receivedAt": 1762680600000,
+    "body": "Dear Customer, Acct XX123 is credited with Rs 1,000.00 on 09-Nov-25 from RAVI SHARMA. UPI:512345678904-ICICI Bank.",
+    "synthetic": true,
+    "expected": {
+      "amountPaise": 100000,
+      "direction": "credit",
+      "last4": "123",
+      "payee": "RAVI SHARMA",
+      "upiRef": "512345678904",
+      "date": "2025-11-09",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JD-ICICIT-S",
+    "receivedAt": 1762767000000,
+    "body": "INR 640.00 spent using ICICI Bank Card XX4321 on 10-Nov-25 on SWIGGY. Avl Limit: INR 59,360.00. If not you, call 1800 2662/SMS BLOCK 4321 to 9215676766.",
+    "synthetic": true,
+    "expected": {
+      "amountPaise": 64000,
+      "direction": "debit",
+      "last4": "4321",
+      "payee": "SWIGGY",
+      "upiRef": null,
+      "date": "2025-11-10",
+      "balancePaise": null,
+      "card": true
+    }
+  },
+  {
+    "sender": "AX-AXISBK-S",
+    "receivedAt": 1762853400000,
+    "body": "INR 150.00 debited\nA/c no. XX5678\n11-11-25, 14:22:10\nUPI/P2M/512345678905/NEW BALAJI TEA\nNot you? SMS BLOCKUPI Cust ID to 919951860002\nAxis Bank",
+    "synthetic": true,
+    "expected": {
+      "amountPaise": 15000,
+      "direction": "debit",
+      "last4": "5678",
+      "payee": "NEW BALAJI TEA",
+      "upiRef": "512345678905",
+      "date": "2025-11-11",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "AX-AXISBK-S",
+    "receivedAt": 1762939800000,
+    "body": "INR 2,000.00 credited\nA/c no. XX5678\n12-11-25, 09:01:44 IST\nUPI/P2A/512345678906/RAVI SHARMA\nAxis Bank",
+    "synthetic": true,
+    "expected": {
+      "amountPaise": 200000,
+      "direction": "credit",
+      "last4": "5678",
+      "payee": "RAVI SHARMA",
+      "upiRef": "512345678906",
+      "date": "2025-11-12",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "VM-KOTAKB-S",
+    "receivedAt": 1763026200000,
+    "body": "Sent Rs.80.00 from Kotak Bank AC X9012 to raj456@okicici on 13-11-25.UPI Ref 512345678907. Not you, https://kotak.com/x",
+    "synthetic": true,
+    "expected": {
+      "amountPaise": 8000,
+      "direction": "debit",
+      "last4": "9012",
+      "payee": "raj456@okicici",
+      "upiRef": "512345678907",
+      "date": "2025-11-13",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "VM-KOTAKB-S",
+    "receivedAt": 1763112600000,
+    "body": "Received Rs.300.00 in your Kotak Bank AC X9012 from ravi123@okaxis on 14-11-25.UPI Ref:512345678908.",
+    "synthetic": true,
+    "expected": {
+      "amountPaise": 30000,
+      "direction": "credit",
+      "last4": "9012",
+      "payee": "ravi123@okaxis",
+      "upiRef": "512345678908",
+      "date": "2025-11-14",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "JK-SBIUPI-S",
+    "receivedAt": 1763199000000,
+    "body": "Dear UPI user A/C X9970 debited by 149.0 on date 15Nov25 trf to NETFLIX Refno 512345678909 If not u? call-1800111109 for other services-18001234-SBI",
+    "synthetic": true,
+    "expected": {
+      "amountPaise": 14900,
+      "direction": "debit",
+      "last4": "9970",
+      "payee": "NETFLIX",
+      "upiRef": "512345678909",
+      "date": "2025-11-15",
+      "balancePaise": null
+    }
+  },
+  {
+    "sender": "VM-HDFCBK-S",
+    "receivedAt": 1763285400000,
+    "body": "Your UPI transaction of Rs.150.00 to raj456@okicici has FAILED. Ref 512345678910. Amount if debited will be refunded.",
+    "synthetic": true,
+    "expected": {
+      "type": "ignore",
+      "reason": "failed"
+    }
+  },
+  {
+    "sender": "JD-ICICIT-S",
+    "receivedAt": 1763371800000,
+    "body": "123456 is the OTP for your transaction of INR 640.00 at SWIGGY on ICICI Bank Card XX4321. Valid for 10 mins. Do not share it with anyone.",
+    "synthetic": true,
+    "expected": {
+      "type": "ignore",
+      "reason": "otp"
+    }
+  },
+  {
+    "sender": "AX-AXISBK-S",
+    "receivedAt": 1763458200000,
+    "body": "Get a pre-approved Personal Loan of up to Rs 5,00,000 at attractive rates. Apply now: https://axis.bank.in/x T&C apply.",
+    "synthetic": true,
+    "expected": {
+      "type": "ignore",
+      "reason": "promo"
+    }
+  },
+  {
+    "sender": "VM-KOTAKB-S",
+    "receivedAt": 1763544600000,
+    "body": "Your UPI transaction of Rs.80.00 is pending. Do not retry. Final status will be updated shortly.",
+    "synthetic": true,
+    "expected": {
+      "type": "ignore",
+      "reason": "pending"
+    }
+  },
+  {
+    "sender": "AD-SBIUPI-S",
+    "receivedAt": 1763631000000,
+    "body": "आपके खाते X9970 से रु.50.00 डेबिट किए गए हैं।",
+    "synthetic": true,
+    "expected": {
+      "type": "unrecognised"
+    }
+  }
+]

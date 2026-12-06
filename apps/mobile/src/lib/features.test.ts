@@ -1,0 +1,17 @@
+import { BETA_FEATURES, DISTRIBUTION_FLAVOR, resolveDistributionFlavor } from "./features";
+
+describe("beta feature scope", () => {
+  it("defaults to sideload with SMS capture and CSV export enabled", () => {
+    expect(DISTRIBUTION_FLAVOR).toBe("sideload");
+    expect(BETA_FEATURES.smsCapture).toBe(true);
+    expect(BETA_FEATURES.csvExport).toBe(true);
+    expect(BETA_FEATURES.notificationCapture).toBe(false);
+    expect(BETA_FEATURES.receiptShareOcr).toBe(false);
+  });
+
+  it("maps play flavor cleanly when requested", () => {
+    expect(resolveDistributionFlavor("play", "sideload")).toBe("play");
+    expect(resolveDistributionFlavor(null, "play")).toBe("play");
+    expect(resolveDistributionFlavor(null, undefined)).toBe("sideload");
+  });
+});

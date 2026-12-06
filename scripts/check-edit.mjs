@@ -18,7 +18,11 @@ if (!file) process.exit(0);
 
 const rel = relative(root, resolve(file));
 const inProject =
-  !rel.startsWith("..") && !rel.startsWith("node_modules") && !rel.startsWith(".next");
+  !rel.startsWith("..") &&
+  !rel.startsWith("node_modules") &&
+  !rel.startsWith(".next") &&
+  !rel.startsWith("apps/mobile") &&
+  !rel.startsWith("apps\\mobile");
 if (!inProject || !/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(rel)) process.exit(0);
 
 const run = (args) => {

@@ -3,6 +3,8 @@
 Mobile-first PWA that tracks UPI spending at item level (what was bought, not just where).
 Spec: @docs/PRD.md · Flow and IA: @docs/USER_FLOW.md · Account setup: docs/SETUP.md · Next.js notes: @AGENTS.md
 
+The Android app lives in `apps/mobile` (its spec is `apps/mobile/docs/PRD.md` and its rules are `apps/mobile/CLAUDE.md`). These web rules do not apply there.
+
 ## Stack
 
 Next.js 16 (App Router, TS, `src/`) · UI Arc free components in `src/components/arc/` (CSS modules + tokens)

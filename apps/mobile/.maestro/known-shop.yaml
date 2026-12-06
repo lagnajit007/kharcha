@@ -1,0 +1,20 @@
+# A4 acceptance: a known shop is logged in <= 3 taps after the amount (shop chip -> Save).
+appId: app.kharcha.android
+---
+- launchApp
+- repeat:
+    times: 3
+    commands:
+      - tapOn: "Add a payment"
+      - tapOn: "Amount"
+      - inputText: "20"
+      - tapOn: "Paid to"
+      - inputText: "Tapri"
+      - tapOn: "Chai"
+      - tapOn: "Save"
+- tapOn: "Add a payment"
+- tapOn: "Amount"
+- inputText: "20"
+- tapOn: "Tapri" # tap 1: shop chip; Chai is pre-selected from shop memory
+- tapOn: "Save" # tap 2
+- assertVisible: "Saved ₹20 at Tapri"

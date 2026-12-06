@@ -1,0 +1,369 @@
+import { Alert, Linking, Pressable, ScrollView, View } from "react-native";
+import { useState } from "react";
+import { router, type Href } from "expo-router";
+import Constants from "expo-constants";
+import { useDb, useQuery } from "@/db/provider";
+import { deleteEverything, exportPaymentsCsv } from "@/db/backup";
+import { getSetting } from "@/db/repo";
+import { istDayKey } from "@/lib/days";
+import { BETA_FEATURES } from "@/lib/features";
+import { filesAvailable, saveDocumentFile } from "@/lib/files";
+import { usePaymentsUi } from "@/components/payments/payments-ui";
+import { TIMEOUT_CHOICES, useLock } from "@/lock/lock";
+import { AI_RECEIPT_ENABLED_KEY, deleteGeminiApiKey } from "@/lib/ai-receipt";
+import { clearNotificationQueue, setNotificationsEnabled } from "@/capture/notifications";
+import { stopBackgroundCapture, unregisterBackgroundCapture } from "@/capture/background";
+import { hasSmsPermission, setSmsEnabled } from "@/capture/sms";
+import { useCapture } from "@/capture/capture-provider";
+import { checkForKharchaUpdate, isVersionNewer } from "@/lib/updates";
+import { KharchaMark } from "@/components/kharcha/brand-mark";
+import { AppSwitch, Chip, Divider, ListGroup, Text } from "@/components/ui/primitives";
+import { Screen } from "@/components/ui/screen";
+import { ChevronRight } from "@/components/ui/icons";
+import { useThemePreference } from "@/components/ui/theme";
+
+function Row({
+  label,
+  hint,
+  onPress,
+  right,
+  destructive = false,
+}: {
+  label: string;
+  hint?: string;
+  onPress?: () => void;
+  right?: React.ReactNode;
+  destructive?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole={onPress ? "button" : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      className="min-h-14 flex-row items-center gap-3 px-4 py-3 active:bg-surface-muted/60"
+    >
+      <View className="flex-1 gap-0.5">
+        <Text className={destructive ? "font-sans-medium text-sindoor" : "font-sans-medium"}>{label}</Text>
+        {hint && <Text variant="caption">{hint}</Text>}
+      </View>
+      {right ?? (onPress && <ChevronRight size={18} className="text-text-muted" />)}
+    </Pressable>
+  );
+}
+
+function SettingsGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <View className="gap-1.5">
+      <Text variant="label" className="px-1 text-text-muted">
+        {title}
+      </Text>
+      <ListGroup>{children}</ListGroup>
+    </View>
+  );
+}
+
+/** Settings (PRD §7): app lock, capture, prompts & rules, shops, items, backup, CSV export & wipe. */
+export default function Settings() {
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const { db, mutate } = useDb();
+  const { notify } = usePaymentsUi();
+  const { preference, setPreference } = useThemePreference();
+  const lock = useLock();
+  const capture = useCapture();
+  const aiEnabled = useQuery((db) => getSetting(db, AI_RECEIPT_ENABLED_KEY, "0") === "1");
+  const appVersion = Constants.expoConfig?.version ?? "1.0.0";
+
+  async function handleCheckForUpdates() {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    try {
+      const update = await checkForKharchaUpdate();
+      const currentVersion = Constants.expoConfig?.version ?? "0.1.0";
+      if (!isVersionNewer(update.version, currentVersion)) {
+        Alert.alert("You’re up to date", `Kharcha ${currentVersion} is the latest available version.`);
+      } else {
+        Alert.alert(
+          `Kharcha ${update.version} is available`,
+          update.apkUrl
+            ? "Open the GitHub release page to review and download the signed APK."
+            : "Open the GitHub release page for release details.",
+          [
+            { text: "Later", style: "cancel" },
+            { text: "View release", onPress: () => void Linking.openURL(update.releaseUrl) },
+          ],
+        );
+      }
+    } catch (error) {
+      Alert.alert("Could not check for updates", error instanceof Error ? error.message : "Try again later.");
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
+
+  async function handleExportCsv() {
+    if (!filesAvailable()) {
+      Alert.alert("Unavailable here", "CSV export requires the Android native build.");
+      return;
+    }
+    try {
+      const csv = exportPaymentsCsv(db);
+      const saved = await saveDocumentFile(`kharcha-payments-${istDayKey(Date.now())}.csv`, "text/csv", csv);
+      if (saved) notify("Saved CSV export");
+      else Alert.alert("CSV not saved", "No CSV file was saved. The save may have been cancelled; choose a location and try again.");
+    } catch {
+      Alert.alert("Could not save CSV", "Check storage permissions or free space and try again.");
+    }
+  }
+
+  async function deleteAllKharchaData() {
+    capture.stopCapture();
+    stopBackgroundCapture();
+    try {
+      mutate((db) => {
+        setSmsEnabled(db, false);
+        setNotificationsEnabled(db, false);
+      });
+      await unregisterBackgroundCapture();
+      clearNotificationQueue();
+    } catch {
+      Alert.alert(
+        "Could not stop automatic capture",
+        "Automatic capture has been switched off where possible, but Kharcha did not erase your records. Try again before deleting.",
+      );
+      return;
+    }
+
+    try {
+      mutate((d) => deleteEverything(d));
+    } catch {
+      Alert.alert("Could not delete Kharcha data", "Your data may still be present. Nothing was reported as deleted.");
+      return;
+    }
+
+    const cleanupFailures: string[] = [];
+    try {
+      await lock.disable();
+    } catch {
+      cleanupFailures.push("app-lock credential");
+    }
+    try {
+      await deleteGeminiApiKey();
+    } catch {
+      cleanupFailures.push("saved AI key");
+    }
+
+    router.replace("/");
+    if (cleanupFailures.length) {
+      Alert.alert(
+        "Kharcha data deleted with a cleanup issue",
+        `Your records were erased, but Kharcha could not remove the ${cleanupFailures.join(" and ")}. You can try deleting Kharcha data again from Settings.`,
+      );
+      return;
+    }
+    notify("All Kharcha data erased");
+  }
+
+  function confirmDeleteAll() {
+    Alert.alert(
+      "Delete everything?",
+      "All Kharcha payments, shops, rules, goals, and captured messages on this phone will be erased. Save an encrypted backup first if you want a copy. Files you exported separately will not be deleted.",
+      [
+        { text: "Keep my data", style: "cancel" },
+        {
+          text: "Delete everything",
+          style: "destructive",
+          onPress: () => void deleteAllKharchaData(),
+        },
+      ],
+    );
+  }
+
+  const toggleLock = (on: boolean) => {
+    if (on) return router.push("/lock-setup");
+    Alert.alert("Turn off app lock?", "Anyone holding your unlocked phone will be able to open Kharcha.", [
+      { text: "Keep it on", style: "cancel" },
+      { text: "Turn off", style: "destructive", onPress: () => lock.disable() },
+    ]);
+  };
+
+  return (
+    <Screen title="Settings" showSettings={false}>
+      <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
+        <SettingsGroup title="Appearance">
+          <View className="gap-1 px-4 pb-3 pt-4">
+            <Text variant="body-strong">Theme</Text>
+            <Text variant="caption">Choose how Kharcha looks on your device.</Text>
+          </View>
+          <Divider className="mx-4" />
+          {([
+            ["system", "System default", "Follows your device settings."],
+            ["light", "Light", "Always use the light appearance."],
+            ["dark", "Dark", "Always use the dark appearance."],
+          ] as const).map(([value, label, hint]) => {
+            const selected = preference === value;
+            return (
+              <Pressable
+                key={value}
+                accessibilityRole="radio"
+                accessibilityLabel={`${label}. ${hint}`}
+                accessibilityState={{ selected }}
+                onPress={() => setPreference(value)}
+                className="min-h-[64px] flex-row items-center gap-3 px-4 py-2 active:bg-surface-muted/60"
+              >
+                <View className={`h-5 w-5 items-center justify-center rounded-full border-2 ${selected ? "border-neem" : "border-text-faint"}`}>
+                  {selected && <View className="h-2.5 w-2.5 rounded-full bg-lime" />}
+                </View>
+                <View className="flex-1 gap-0.5">
+                  <Text className="font-sans-medium">{label}</Text>
+                  <Text variant="caption">{hint}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </SettingsGroup>
+
+        <SettingsGroup title="App lock">
+          <Row
+            label="Lock Kharcha"
+            hint="PIN or fingerprint; hides amounts in recent apps"
+            right={
+              <AppSwitch accessibilityLabel="Lock Kharcha" value={lock.settings.enabled} onValueChange={toggleLock} />
+            }
+          />
+          {lock.settings.enabled && (
+            <>
+              <Divider className="mx-4" />
+              <Row
+                label="Fingerprint or face"
+                right={
+                  <AppSwitch
+                    accessibilityLabel="Fingerprint or face"
+                    value={lock.settings.biometric}
+                    onValueChange={lock.setBiometric}
+                  />
+                }
+              />
+              <Divider className="mx-4" />
+              <View className="gap-2 px-4 py-3">
+                <Text variant="label" className="text-text-muted">
+                  Lock after leaving the app
+                </Text>
+                <View className="flex-row flex-wrap gap-2">
+                  {TIMEOUT_CHOICES.map((c) => (
+                    <Chip
+                      key={c.ms}
+                      label={c.label}
+                      selected={lock.settings.timeoutMs === c.ms}
+                      onPress={() => lock.setTimeoutMs(c.ms)}
+                    />
+                  ))}
+                </View>
+              </View>
+            </>
+          )}
+        </SettingsGroup>
+
+        <SettingsGroup title="Capture">
+          {BETA_FEATURES.smsCapture ? (
+            <Row
+              label="Bank SMS capture"
+              hint={
+                !capture.enabled
+                  ? "Off · tap to read supported bank SMS on this phone"
+                  : hasSmsPermission()
+                    ? "On · reading supported bank SMS locally"
+                    : "Permission missing · tap to fix or add manually"
+              }
+              onPress={() => router.push("/capture")}
+            />
+          ) : (
+            <Row label="Bank SMS capture" hint="Not in this build. Add payments manually." />
+          )}
+          <Divider className="mx-4" />
+          <Row
+            label="Prompts & auto-tag rules"
+            hint="Tag notifications, quiet hours, and repeat rules"
+            onPress={() => router.push("/prompts")}
+          />
+          {BETA_FEATURES.aiReceiptLookup && (
+            <>
+              <Divider className="mx-4" />
+              <Row
+                label="AI receipt fallback"
+                hint={aiEnabled ? "On: opt-in only when tapped, own key" : "Off: screenshots read only on this phone"}
+                onPress={() => router.push("/ai-settings")}
+              />
+            </>
+          )}
+        </SettingsGroup>
+
+        <SettingsGroup title="Your data">
+          <Row
+            label="Shop names"
+            hint="Rename shops or merge duplicates"
+            onPress={() => router.push("/shops")}
+          />
+          <Divider className="mx-4" />
+          <Row
+            label="Categories and items"
+            hint="Add, rename, merge or archive"
+            onPress={() => router.push("/manage-items")}
+          />
+          <Divider className="mx-4" />
+          <Row
+            label="Backup and restore"
+            hint="Save or restore a password-locked .kharcha file"
+            onPress={() => router.push("/backup")}
+          />
+          {BETA_FEATURES.csvExport && (
+            <>
+              <Divider className="mx-4" />
+              <Row label="Export to CSV" hint="Spreadsheet copy of every payment" onPress={handleExportCsv} />
+            </>
+          )}
+        </SettingsGroup>
+
+        <SettingsGroup title="Feedback & About">
+          <View className="flex-row items-center gap-3 px-4 py-3.5">
+            <KharchaMark size={40} />
+            <View className="flex-1 gap-0.5">
+              <Text variant="body-strong">Kharcha</Text>
+              <Text variant="caption">Version {appVersion} · Offline &amp; encrypted</Text>
+            </View>
+          </View>
+          <Divider className="mx-4" />
+          <Row
+            label="About Kharcha"
+            hint="Beta scope, data storage and backup limits"
+            onPress={() => router.push("/about" as Href)}
+          />
+          <Divider className="mx-4" />
+          <Row
+            label="Send feedback"
+            hint="Report an issue or share an idea"
+            onPress={() => router.push("/feedback" as Href)}
+          />
+          <Divider className="mx-4" />
+          <Row
+            label={checkingUpdate ? "Checking for updates…" : "Check for updates"}
+            hint="Checks GitHub Releases only when you tap"
+            onPress={checkingUpdate ? undefined : handleCheckForUpdates}
+          />
+        </SettingsGroup>
+
+        <SettingsGroup title="Danger zone">
+          <Row
+            label="Delete everything"
+            hint="Erase all payments and reset this phone's copy"
+            destructive
+            onPress={confirmDeleteAll}
+          />
+        </SettingsGroup>
+
+        <Text variant="caption" className="px-2 pt-1 text-center">
+          Your financial data stays on this phone. Update checks contact public GitHub only when you tap.
+        </Text>
+      </ScrollView>
+    </Screen>
+  );
+}

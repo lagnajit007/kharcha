@@ -1,0 +1,208 @@
+name: Android release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Exact 40-character commit SHA to build from the protected default-branch workflow
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-candidate
+  cancel-in-progress: false
+
+jobs:
+  build-candidate:
+    name: Validate and package signed candidate
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: android-signing
+    steps:
+      - name: Validate requested commit SHA
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$SOURCE_SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "source_ref must be an exact 40-character commit SHA." >&2
+            exit 1
+          fi
+
+      - name: Check out requested source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_ref }}
+
+      - name: Record source commit
+        id: source
+        shell: bash
+        env:
+          REQUESTED_SOURCE_SHA: ${{ inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          source_sha="$(git rev-parse HEAD)"
+          if [[ "${source_sha,,}" != "${REQUESTED_SOURCE_SHA,,}" ]]; then
+            echo "Checked-out commit does not match the requested source SHA." >&2
+            exit 1
+          fi
+          echo "Building source commit: $source_sha"
+          echo "commit_sha=$source_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.13.0
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install locked mobile dependencies
+        working-directory: apps/mobile
+        run: npm ci
+
+      - name: Generate Android project from Expo config
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Confirm Android release identity and version
+        id: app-version
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          const config = require('./apps/mobile/app.json').expo;
+          const gradle = fs.readFileSync('./apps/mobile/android/app/build.gradle', 'utf8');
+          const versionName = gradle.match(/versionName\s+"([^"]+)"/)?.[1];
+          const versionCode = Number(gradle.match(/versionCode\s+(\d+)/)?.[1]);
+          if (config.version !== versionName || config.android.package !== 'app.kharcha.android' || config.android.versionCode !== versionCode || !Number.isSafeInteger(versionCode) || versionCode < 1) {
+            throw new Error('Expo and Android release identity/version settings do not agree.');
+          }
+          fs.appendFileSync(
+            process.env.GITHUB_OUTPUT,
+            `version=${versionName}\nversion_code=${versionCode}\napplication_id=${config.android.package}\n`,
+          );
+          JS
+
+      - name: Lint
+        working-directory: apps/mobile
+        run: npm run lint
+
+      - name: Typecheck
+        working-directory: apps/mobile
+        run: npm run typecheck
+
+      - name: Expo doctor
+        working-directory: apps/mobile
+        run: npm run doctor
+
+      - name: Run tests
+        working-directory: apps/mobile
+        run: npx jest --runInBand
+
+      - name: Validate signing secrets and prepare temporary keystore
+        shell: bash
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/kharcha-release.keystore
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
+            echo "Required signing secret is missing: ANDROID_KEYSTORE_BASE64" >&2
+            exit 1
+          fi
+          umask 077
+          export KEYSTORE_PATH
+          python - <<'PY'
+          import base64
+          import os
+          from pathlib import Path
+
+          encoded = os.environ["ANDROID_KEYSTORE_BASE64"]
+          key_bytes = base64.b64decode(encoded, validate=True)
+          if not key_bytes:
+              raise SystemExit("The Android signing keystore is empty")
+          Path(os.environ["KEYSTORE_PATH"]).write_bytes(key_bytes)
+          PY
+
+      - name: Build signed release APK
+        working-directory: apps/mobile/android
+        env:
+          KHARCHA_ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/kharcha-release.keystore
+          KHARCHA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KHARCHA_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KHARCHA_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KHARCHA_ANDROID_KEYSTORE_FILE KHARCHA_ANDROID_KEYSTORE_PASSWORD KHARCHA_ANDROID_KEY_ALIAS KHARCHA_ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "Required signing secret is missing: $name" >&2
+              exit 1
+            fi
+          done
+          ./gradlew --no-daemon :app:assembleSideloadRelease
+
+      - name: Remove signing keystore before verification and upload
+        if: always()
+        shell: bash
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/kharcha-release.keystore
+        run: rm -f -- "$KEYSTORE_PATH"
+
+      - name: Verify APK signature and calculate checksum
+        shell: bash
+        env:
+          EXPECTED_APPLICATION_ID: ${{ steps.app-version.outputs.application_id }}
+          EXPECTED_VERSION_CODE: ${{ steps.app-version.outputs.version_code }}
+          EXPECTED_VERSION_NAME: ${{ steps.app-version.outputs.version }}
+          EXPECTED_SIGNER_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          apk="apps/mobile/android/app/build/outputs/apk/sideload/release/app-sideload-release.apk"
+          test -f "$apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$apksigner"
+          "$apksigner" verify --verbose "$apk"
+          if [[ -z "${EXPECTED_SIGNER_SHA256:-}" ]]; then
+            echo "Required repository variable is missing: ANDROID_SIGNING_CERT_SHA256" >&2
+            exit 1
+          fi
+          actual_signer="$("$apksigner" verify --print-certs "$apk" | awk -F': ' '/certificate SHA-256 digest:/ { print $2; exit }' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          expected_signer="$(printf '%s' "$EXPECTED_SIGNER_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          if [[ ! "$actual_signer" =~ ^[0-9a-f]{64}$ || "$actual_signer" != "$expected_signer" ]]; then
+            echo "APK signer does not match ANDROID_SIGNING_CERT_SHA256." >&2
+            exit 1
+          fi
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$aapt"
+          package_line="$("$aapt" dump badging "$apk" | sed -n '1p')"
+          expected_prefix="package: name='${EXPECTED_APPLICATION_ID}' versionCode='${EXPECTED_VERSION_CODE}' versionName='${EXPECTED_VERSION_NAME}'"
+          if [[ "$package_line" != "$expected_prefix"* ]]; then
+            echo "APK identity does not match the configured application ID and version." >&2
+            exit 1
+          fi
+          sha256sum "$apk" > "$apk.sha256"
+
+      - name: Store candidate artifact (not a GitHub Release)
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: kharcha-android-v${{ steps.app-version.outputs.version }}-candidate-${{ github.run_number }}-${{ steps.source.outputs.commit_sha }}
+          path: |
+            apps/mobile/android/app/build/outputs/apk/sideload/release/app-sideload-release.apk
+            apps/mobile/android/app/build/outputs/apk/sideload/release/app-sideload-release.apk.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Remove temporary signing keystore
+        if: always()
+        shell: bash
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/kharcha-release.keystore
+        run: rm -f -- "$KEYSTORE_PATH"
