@@ -2,8 +2,8 @@ import { useCallback, useRef, useState } from "react";
 import { Alert, ScrollView, TextInput, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
-import { exportBackupSnapshot, restoreBackupSnapshot } from "@/db/backup";
-import { getSetting, setSetting } from "@/db/repo";
+import { exportBackupSnapshot, previewBackupSnapshotCounts, replaceConfirmMessage, restoreBackupSnapshot } from "@/db/backup";
+import { countPayments, getSetting, setSetting } from "@/db/repo";
 import { decryptBackupPayload, encryptBackupPayload, MAX_BACKUP_ENVELOPE_CHARS } from "@/lib/backup-crypto";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { filesAvailable, pickDocumentFile, saveDocumentFile } from "@/lib/files";
@@ -116,6 +116,30 @@ export default function BackupScreen() {
     }
   }
 
+  function applyParsedRestore(
+    parsed: unknown,
+    restoreMode: "merge" | "replace",
+    session: number,
+  ) {
+    const res = mutate((d) => restoreBackupSnapshot(d, parsed, restoreMode));
+    if (screenSession.current !== session) return;
+    notify(
+      restoreMode === "replace"
+        ? `Restored ${res.insertedPayments} payments`
+        : `Merged ${res.insertedPayments} payments (${res.skippedDuplicates} duplicates skipped)`,
+    );
+    router.replace("/");
+  }
+
+  async function decryptAndParseSelected(selectedFile: string, password: string): Promise<unknown> {
+    const plain = await decryptBackupPayload(selectedFile, password);
+    try {
+      return JSON.parse(plain) as unknown;
+    } catch {
+      throw new Error("Backup contents are invalid or damaged");
+    }
+  }
+
   async function runRestore(selectedFile: string | null = pickedRaw, password = importPw, restoreMode = mode) {
     if (restoreInFlight.current) return;
     const session = screenSession.current;
@@ -129,22 +153,9 @@ export default function BackupScreen() {
     restoreInFlight.current = true;
     setImportBusy(true);
     try {
-      const plain = await decryptBackupPayload(selectedFile, password);
+      const parsed = await decryptAndParseSelected(selectedFile, password);
       if (screenSession.current !== session) return;
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(plain) as unknown;
-      } catch {
-        throw new Error("Backup contents are invalid or damaged");
-      }
-      const res = mutate((d) => restoreBackupSnapshot(d, parsed, restoreMode));
-      if (screenSession.current !== session) return;
-      notify(
-        restoreMode === "replace"
-          ? `Restored ${res.insertedPayments} payments`
-          : `Merged ${res.insertedPayments} payments (${res.skippedDuplicates} duplicates skipped)`,
-      );
-      router.replace("/");
+      applyParsedRestore(parsed, restoreMode, session);
     } catch (e) {
       if (screenSession.current === session) {
         setImportErr(e instanceof Error ? e.message : "Could not restore backup");
@@ -159,7 +170,7 @@ export default function BackupScreen() {
     }
   }
 
-  function requestRestore() {
+  async function requestRestore() {
     const selectedFile = pickedRaw;
     const password = importPw;
     const restoreMode = mode;
@@ -167,11 +178,40 @@ export default function BackupScreen() {
       void runRestore(selectedFile, password, restoreMode);
       return;
     }
-    if (replaceConfirmationOpen.current) return;
+    if (restoreInFlight.current || replaceConfirmationOpen.current || !selectedFile) return;
+    const session = screenSession.current;
+    setImportErr(undefined);
+    if (!password) {
+      setImportErr("Enter the backup password");
+      setPickedRaw(null);
+      return;
+    }
+
+    restoreInFlight.current = true;
+    setImportBusy(true);
+    let parsed: unknown;
+    let backupPayments = 0;
+    try {
+      parsed = await decryptAndParseSelected(selectedFile, password);
+      if (screenSession.current !== session) return;
+      backupPayments = previewBackupSnapshotCounts(parsed).payments;
+    } catch (e) {
+      if (screenSession.current === session) {
+        setImportErr(e instanceof Error ? e.message : "Could not restore backup");
+        setPickedRaw(null);
+        setImportPw("");
+      }
+      return;
+    } finally {
+      restoreInFlight.current = false;
+      if (screenSession.current === session) setImportBusy(false);
+    }
+
+    const currentPayments = countPayments(db);
     replaceConfirmationOpen.current = true;
     Alert.alert(
       "Replace all Kharcha data?",
-      "This will replace the payments and settings currently on this phone with the selected backup. Your app-lock settings stay on this phone. Pending unreviewed captured messages are not included in backups and will be cleared. This cannot be undone.",
+      replaceConfirmMessage(currentPayments, backupPayments),
       [
         {
           text: "Keep current data",
@@ -187,7 +227,23 @@ export default function BackupScreen() {
           style: "destructive",
           onPress: () => {
             replaceConfirmationOpen.current = false;
-            void runRestore(selectedFile, password, restoreMode);
+            if (screenSession.current !== session) return;
+            restoreInFlight.current = true;
+            setImportBusy(true);
+            try {
+              applyParsedRestore(parsed, "replace", session);
+            } catch (e) {
+              if (screenSession.current === session) {
+                setImportErr(e instanceof Error ? e.message : "Could not restore backup");
+              }
+            } finally {
+              restoreInFlight.current = false;
+              if (screenSession.current === session) {
+                setPickedRaw(null);
+                setImportPw("");
+                setImportBusy(false);
+              }
+            }
           },
         },
       ],
@@ -291,7 +347,7 @@ export default function BackupScreen() {
                 editable={!importBusy}
                 className={inputClass}
               />
-              <Button size="md" disabled={importBusy} onPress={requestRestore}>
+              <Button size="md" disabled={importBusy} onPress={() => void requestRestore()}>
                 {importBusy ? "Restoring…" : "Restore now"}
               </Button>
             </View>

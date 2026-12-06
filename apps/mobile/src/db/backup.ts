@@ -211,6 +211,17 @@ function normalizeBackupSnapshot(raw: unknown): BackupSnapshot {
   };
 }
 
+export function previewBackupSnapshotCounts(raw: unknown): { payments: number } {
+  const snap = normalizeBackupSnapshot(raw);
+  return { payments: snap.tables.payments.length };
+}
+
+export function replaceConfirmMessage(currentPayments: number, backupPayments: number): string {
+  const currentLabel = currentPayments === 1 ? "1 payment" : `${currentPayments} payments`;
+  const backupLabel = backupPayments === 1 ? "1 payment" : `${backupPayments} payments`;
+  return `This replaces ${currentLabel} with ${backupLabel} from the backup. Your app-lock settings stay on this phone. Pending unreviewed captured messages are not included in backups and will be cleared. This cannot be undone.`;
+}
+
 /**
  * Restores an encrypted backup snapshot (PRD F1, edge 24).
  * - `"replace"` clears local data and restores everything cleanly with original relationships.

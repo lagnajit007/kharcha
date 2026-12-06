@@ -1,5 +1,12 @@
 import { eq } from "drizzle-orm";
-import { deleteEverything, exportBackupSnapshot, exportPaymentsCsv, restoreBackupSnapshot } from "./backup";
+import {
+  deleteEverything,
+  exportBackupSnapshot,
+  exportPaymentsCsv,
+  previewBackupSnapshotCounts,
+  replaceConfirmMessage,
+  restoreBackupSnapshot,
+} from "./backup";
 import { decryptBackupPayload, encryptBackupPayload } from "../lib/backup-crypto";
 import { createTestDb } from "./test-db";
 import { account, itemLine, merchantLogo, payment, shop, shopItemStat, shopItemStatCredit, sourceEvent } from "./schema";
@@ -904,5 +911,20 @@ describe("backup, CSV export & wipe (Phase F)", () => {
       sourceEvents: repDb.select().from(sourceEvent).all(),
       merchantLogos: repDb.select().from(merchantLogo).all(),
     }).toEqual(beforeInvalidReplace);
+  });
+
+  it("previews backup payment counts and formats replace confirmation copy", async () => {
+    const { db } = await createTestDb();
+    seedStarter(db);
+    savePayment(
+      db,
+      { amountPaise: 4200, shopName: "Chai Point", upiApp: "gpay", occurredAt: NOW, lines: [] },
+      NOW,
+    );
+    const snap = exportBackupSnapshot(db, NOW);
+    expect(previewBackupSnapshotCounts(snap)).toEqual({ payments: 1 });
+    expect(() => previewBackupSnapshotCounts({ app: "other" })).toThrow(/Unrecognised backup structure/i);
+    expect(replaceConfirmMessage(3, 1)).toContain("This replaces 3 payments with 1 payment from the backup.");
+    expect(replaceConfirmMessage(1, 2)).toContain("This replaces 1 payment with 2 payments from the backup.");
   });
 });
