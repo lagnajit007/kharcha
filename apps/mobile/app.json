@@ -16,7 +16,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "app.kharcha.android",
-      "versionCode": 3,
+      "versionCode": 4,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW"

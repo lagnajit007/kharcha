@@ -8,7 +8,14 @@ import { Delete, Fingerprint, Lock } from "@/components/ui/icons";
 import { useDb, useQuery } from "@/db/provider";
 import { getSetting, setSetting } from "@/db/repo";
 import { createPinRecord, readyToCheck, verifyPin, type PinRecord } from "@/lib/pin";
-import { EMPTY_PIN_THROTTLE, monotonicNowMs, nextThrottleState, parseThrottleState, remainingDelayMs } from "@/lib/pin-throttle";
+import {
+  EMPTY_PIN_THROTTLE,
+  monotonicNowMs,
+  nextThrottleState,
+  parseThrottleState,
+  reconcileThrottleState,
+  remainingDelayMs,
+} from "@/lib/pin-throttle";
 import { Button, Text, cn } from "@/components/ui/primitives";
 
 const PIN_KEY = "kharcha.lock.pin";
@@ -114,10 +121,11 @@ export function LockProvider({ children }: { children: ReactNode }) {
 
   return (
     <LockContext.Provider value={value}>
-      {/* While locked or covered, screen readers must not reach the amounts underneath. */}
+      {/* While locked or covered, screen readers must not reach the amounts underneath. display:none hides react-native-screens fragments on Android without unmounting React state. */}
       <View
         className="flex-1"
         collapsable={false}
+        style={hidden ? { display: "none" } : undefined}
         importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
         accessibilityElementsHidden={hidden}
       >
@@ -142,9 +150,13 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
 
   useEffect(() => {
     const update = async () => {
-      const state = parseThrottleState(await SecureStore.getItemAsync(PIN_THROTTLE_KEY));
-      const remaining = remainingDelayMs(state, monotonicNowMs());
-      setRemainingMs(remaining);
+      const now = monotonicNowMs();
+      const parsed = parseThrottleState(await SecureStore.getItemAsync(PIN_THROTTLE_KEY));
+      const { state, changed } = reconcileThrottleState(parsed, now);
+      if (changed) {
+        await SecureStore.setItemAsync(PIN_THROTTLE_KEY, JSON.stringify(state));
+      }
+      setRemainingMs(remainingDelayMs(state, now));
     };
     void update();
     const timer = setInterval(() => void update(), 1000);
@@ -200,8 +212,13 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
       }
       if (!readyToCheck(next, record)) return;
       await new Promise((r) => setTimeout(r, 16)); // let the last dot paint before the check
-      const throttle = parseThrottleState(await SecureStore.getItemAsync(PIN_THROTTLE_KEY));
-      if (remainingDelayMs(throttle, monotonicNowMs()) > 0) {
+      const now = monotonicNowMs();
+      const parsed = parseThrottleState(await SecureStore.getItemAsync(PIN_THROTTLE_KEY));
+      const { state: throttle, changed } = reconcileThrottleState(parsed, now);
+      if (changed) {
+        await SecureStore.setItemAsync(PIN_THROTTLE_KEY, JSON.stringify(throttle));
+      }
+      if (remainingDelayMs(throttle, now) > 0) {
         show("");
         return;
       }
@@ -213,8 +230,7 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
       // A wrong PIN of the stored length, or 6 digits for older records, starts over.
       if (record.length || next.length === 6) {
         show("");
-        const current = parseThrottleState(await SecureStore.getItemAsync(PIN_THROTTLE_KEY));
-        const updated = nextThrottleState(current, monotonicNowMs());
+        const updated = nextThrottleState(throttle, monotonicNowMs());
         await SecureStore.setItemAsync(PIN_THROTTLE_KEY, JSON.stringify(updated));
         const delay = remainingDelayMs(updated, monotonicNowMs());
         setRemainingMs(delay);

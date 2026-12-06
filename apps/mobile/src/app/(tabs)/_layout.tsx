@@ -4,7 +4,7 @@ import { Redirect, Tabs, router, usePathname } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { useQuery } from "@/db/provider";
-import { getSetting } from "@/db/repo";
+import { countPayments, getSetting } from "@/db/repo";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { ChartColumn, House, ReceiptText } from "@/components/ui/icons";
 import { cn } from "@/components/ui/primitives";
@@ -75,6 +75,7 @@ function TabBar({ state }: BottomTabBarProps) {
 
 export default function TabsLayout() {
   const onboarded = useQuery((db) => getSetting(db, "onboarded", "0") === "1");
+  const totalPayments = useQuery((db) => countPayments(db));
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const { openAdd, sheetOpen } = usePaymentsUi();
@@ -106,7 +107,7 @@ export default function TabsLayout() {
   }, []);
 
   if (!onboarded) return <Redirect href="/welcome" />;
-  const hideFab = !showFab || sheetOpen || keyboardOpen;
+  const hideFab = !showFab || sheetOpen || keyboardOpen || totalPayments === 0;
 
   return (
     <View className="flex-1 bg-canvas">
