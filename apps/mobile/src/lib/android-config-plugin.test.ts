@@ -96,17 +96,29 @@ describe("Kharcha Android config plugin", () => {
     expect(twice.match(/kharcha\.bundleInDebug/g)).toHaveLength(1);
   });
 
-  it("writes a distinct Kharcha QA launcher name only under the debug resource set", async () => {
+  it("writes a distinct Kharcha QA launcher name, play SMS strip manifest, and release cleartext hardening", async () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "kharcha-qa-plugin-"));
     try {
       const config = withKharchaQaAndroid({ mods: { android: {} } });
       await config.mods.android.dangerous({ modRequest: { platformProjectRoot: tmpRoot } });
 
       const debugStringsPath = path.join(tmpRoot, "app", "src", "debug", "res", "values", "strings.xml");
+      const playManifestPath = path.join(tmpRoot, "app", "src", "play", "AndroidManifest.xml");
+      const releaseManifestPath = path.join(tmpRoot, "app", "src", "release", "AndroidManifest.xml");
       expect(fs.readFileSync(debugStringsPath, "utf8")).toContain("<string name=\"app_name\">Kharcha QA</string>");
+      expect(fs.readFileSync(playManifestPath, "utf8")).toContain('android.permission.READ_SMS');
+      expect(fs.readFileSync(playManifestPath, "utf8")).toContain('tools:node="remove"');
+      expect(fs.readFileSync(releaseManifestPath, "utf8")).toContain('android:usesCleartextTraffic="false"');
       expect(fs.existsSync(path.join(tmpRoot, "app", "src", "main", "res", "values", "strings.xml"))).toBe(false);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
+  });
+
+  it("configures sideload and play product flavors with manifest placeholders", async () => {
+    const result = await transformAppGradle(GRADLE_TEMPLATE);
+    expect(result).toContain('flavorDimensions "distribution"');
+    expect(result).toContain('kharchaDistribution: "sideload"');
+    expect(result).toContain('kharchaDistribution: "play"');
   });
 });

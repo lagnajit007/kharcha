@@ -3,6 +3,7 @@ package expo.modules.kharchasms
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Telephony
 
 /**
@@ -14,6 +15,14 @@ import android.provider.Telephony
 class SmsReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+    val flavor =
+      runCatching {
+        context.packageManager
+          .getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+          .metaData
+          ?.getString("kharcha.distribution")
+      }.getOrNull()
+    if (flavor == "play") return
     val module = KharchaSmsModule.current?.get() ?: return
     val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
     runCatching { module.emitSms(parts.size) }

@@ -147,7 +147,7 @@ jobs:
               exit 1
             fi
           done
-          ./gradlew --no-daemon :app:assembleRelease
+          ./gradlew --no-daemon :app:assembleSideloadRelease
 
       - name: Remove signing keystore before verification and upload
         if: always()
@@ -165,7 +165,7 @@ jobs:
           EXPECTED_SIGNER_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          apk="apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
+          apk="apps/mobile/android/app/build/outputs/apk/sideload/release/app-sideload-release.apk"
           test -f "$apk"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$apksigner"
@@ -195,8 +195,8 @@ jobs:
         with:
           name: kharcha-android-v${{ steps.app-version.outputs.version }}-candidate-${{ github.run_number }}-${{ steps.source.outputs.commit_sha }}
           path: |
-            apps/mobile/android/app/build/outputs/apk/release/app-release.apk
-            apps/mobile/android/app/build/outputs/apk/release/app-release.apk.sha256
+            apps/mobile/android/app/build/outputs/apk/sideload/release/app-sideload-release.apk
+            apps/mobile/android/app/build/outputs/apk/sideload/release/app-sideload-release.apk.sha256
           if-no-files-found: error
           retention-days: 7
 

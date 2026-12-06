@@ -333,10 +333,13 @@ describe("backup, CSV export & wipe (Phase F)", () => {
     const csv = exportPaymentsCsv(db);
     const lines = csv.split("\n");
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toContain("Payee,Amount (INR)");
+    expect(lines[0]).toContain("Payee,Amount (INR),Direction,Kind,Category,Items");
+    expect(lines[0]).toContain(",Source,");
     expect(lines[1]).toContain('"Chai, ""Corner"" Stall"');
     expect(lines[1]).toContain("125.50");
+    expect(lines[1]).toContain("Food & drinks");
     expect(lines[1]).toContain("Chai x2");
+    expect(lines[1]).toContain(",manual,");
   });
 
   it("neutralizes spreadsheet formula prefixes in exported user text", async () => {

@@ -581,7 +581,14 @@ export function suggestItems(db: Db, shopId: number, amountPaise: number | null)
   }));
 }
 
-export type LineRow = { id: number; itemId: number | null; itemName: string | null; qty: number; amountPaise: number };
+export type LineRow = {
+  id: number;
+  itemId: number | null;
+  itemName: string | null;
+  categoryName?: string | null;
+  qty: number;
+  amountPaise: number;
+};
 export type PaymentRow = {
   id: number;
   amountPaise: number;
@@ -642,11 +649,13 @@ function attachLines(db: Db, rows: Omit<PaymentRow, "lines" | "merchant">[]): Pa
       paymentId: itemLine.paymentId,
       itemId: itemLine.itemId,
       itemName: item.name,
+      categoryName: category.name,
       qty: itemLine.qty,
       amountPaise: itemLine.amountPaise,
     })
     .from(itemLine)
     .leftJoin(item, eq(item.id, itemLine.itemId))
+    .leftJoin(category, eq(category.id, item.categoryId))
     .where(
       inArray(
         itemLine.paymentId,

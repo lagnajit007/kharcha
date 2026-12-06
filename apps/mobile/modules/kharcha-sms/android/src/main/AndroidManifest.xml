@@ -16,6 +16,9 @@
     <receiver
       android:name="expo.modules.kharchasms.TagPromptReceiver"
       android:exported="false" />
+    <receiver
+      android:name="expo.modules.kharchasms.EveningReminderReceiver"
+      android:exported="false" />
     <service
       android:name="expo.modules.kharchasms.UpiNotificationListener"
       android:label="Kharcha UPI alerts"

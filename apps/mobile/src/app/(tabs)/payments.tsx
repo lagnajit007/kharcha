@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, router } from "expo-router";
 import { FlashList } from "@shopify/flash-list";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { useQuery } from "@/db/provider";
@@ -211,8 +211,21 @@ export default function Payments() {
           layout="centered"
           illustration="emptyPaymentsLedger"
           title="No payments yet"
-          body="Bank SMS capture is not in this beta. You add payments yourself."
-          action={<Button onPress={() => openAdd()}>Add payment</Button>}
+          body={
+            BETA_FEATURES.smsCapture
+              ? "Add payments yourself, or fill them automatically from supported bank SMS."
+              : "Add your first payment to start your spending history."
+          }
+          action={
+            <View className="flex-row flex-wrap items-center justify-center gap-3">
+              <Button onPress={() => openAdd()}>Add payment</Button>
+              {BETA_FEATURES.smsCapture && (
+                <Button variant="secondary" onPress={() => router.push("/capture")}>
+                  Fill automatically
+                </Button>
+              )}
+            </View>
+          }
         />
       </Screen>
     );

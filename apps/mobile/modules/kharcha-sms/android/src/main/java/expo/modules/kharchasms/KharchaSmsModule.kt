@@ -147,10 +147,25 @@ class KharchaSmsModule : Module() {
 
   private fun isDebuggable(): Boolean = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
+  private fun distributionFlavor(): String {
+    val value =
+      runCatching {
+        context.packageManager
+          .getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+          .metaData
+          ?.getString("kharcha.distribution")
+      }.getOrNull()
+    return if (value == "play") "play" else "sideload"
+  }
+
+  private fun isSideloadBuild(): Boolean = distributionFlavor() == "sideload"
+
   override fun definition() = ModuleDefinition {
     Name("KharchaSms")
 
     Events(EVENT_SMS, EVENT_NOTIFICATION, EVENT_TAG_ACTION, EVENT_SHARE_TEXT)
+
+    Function("getDistributionFlavor") { distributionFlavor() }
 
     OnCreate {
       current = WeakReference(this@KharchaSmsModule)
@@ -216,12 +231,12 @@ class KharchaSmsModule : Module() {
     }
 
     Function("hasPermission") {
-      granted(Manifest.permission.READ_SMS) && granted(Manifest.permission.RECEIVE_SMS)
+      isSideloadBuild() && granted(Manifest.permission.READ_SMS) && granted(Manifest.permission.RECEIVE_SMS)
     }
 
     /** Inbox messages received after [sinceMs] (tie-broken by [sinceId]), oldest first, at most [limit]. Covers every SIM (edge 10). */
     AsyncFunction("readSms") { sinceMs: Double, limit: Int, sinceId: Double? ->
-      if (!granted(Manifest.permission.READ_SMS)) return@AsyncFunction emptyList<Map<String, Any>>()
+      if (!isSideloadBuild() || !granted(Manifest.permission.READ_SMS)) return@AsyncFunction emptyList<Map<String, Any>>()
       val out = ArrayList<Map<String, Any>>()
       val ms = sinceMs.toLong()
       val lastId = sinceId?.toLong() ?: -1L
@@ -365,6 +380,10 @@ class KharchaSmsModule : Module() {
 
     Function("showAlertNotification") { notificationId: Int, channelKey: String, title: String, body: String, deepLink: String ->
       TagPromptNotifier.showAlert(context, notificationId, channelKey, title, body, deepLink)
+    }
+
+    Function("scheduleEveningReminder") { enabled: Boolean, hour: Int, minute: Int, quietStart: Int, quietEnd: Int ->
+      EveningReminderReceiver.configure(context, enabled, hour, minute, quietStart, quietEnd)
     }
 
     AsyncFunction("drainTagActions") {

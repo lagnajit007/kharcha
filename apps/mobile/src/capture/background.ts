@@ -8,6 +8,7 @@ import * as BackgroundTask from "expo-background-task";
 import * as TaskManager from "expo-task-manager";
 import { openDatabase } from "@/db/client";
 import type { Db } from "@/db/types";
+import { BETA_FEATURES } from "@/lib/features";
 import { backfill, backfillCursor, hasSmsPermission, isSmsEnabled } from "./sms";
 import { dispatchPendingAlerts } from "./alerts";
 
@@ -22,8 +23,8 @@ export function stopBackgroundCapture() {
 }
 
 TaskManager.defineTask(SMS_TASK, async () => {
-  // A registered task from an older version must not read SMS in a release build.
-  if (!__DEV__) return BackgroundTask.BackgroundTaskResult.Success;
+  // Play builds strip SMS capture cleanly even if an older task definition existed.
+  if (!BETA_FEATURES.smsCapture) return BackgroundTask.BackgroundTaskResult.Success;
   const taskGeneration = captureGeneration;
   try {
     if (!hasSmsPermission()) return BackgroundTask.BackgroundTaskResult.Success;

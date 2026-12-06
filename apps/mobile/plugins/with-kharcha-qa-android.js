@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { withAppBuildGradle, withDangerousMod, withGradleProperties } = require("expo/config-plugins");
+const { withAndroidManifest, withAppBuildGradle, withDangerousMod, withGradleProperties } = require("expo/config-plugins");
 
 const QA_SUFFIX = ".qa";
 const QA_APP_NAME = "Kharcha QA";
@@ -9,6 +9,7 @@ const ARCHITECTURES = "armeabi-v7a,arm64-v8a";
 const SIGNING_MARKER = "// KHARCHA_RELEASE_SIGNING";
 const RELEASE_GUARD_MARKER = "// KHARCHA_RELEASE_SIGNING_GUARD";
 const BUNDLE_DEBUG_MARKER = "// KHARCHA_BUNDLE_IN_DEBUG";
+const FLAVORS_MARKER = "// KHARCHA_DISTRIBUTION_FLAVORS";
 
 function findBlock(contents, expression) {
   const match = expression.exec(contents);
@@ -121,6 +122,14 @@ function withQaArchitectures(config) {
       });
     }
 
+    const ensureReleaseProp = (key, value) => {
+      const existing = cfg.modResults.find((item) => item.type === "property" && item.key === key);
+      if (existing) existing.value = value;
+      else cfg.modResults.push({ type: "property", key, value });
+    };
+    ensureReleaseProp("android.enableMinifyInReleaseBuilds", "true");
+    ensureReleaseProp("android.enableShrinkResourcesInReleaseBuilds", "true");
+
     return cfg;
   });
 }
@@ -181,7 +190,7 @@ function withReleaseSigning(config) {
   });
 }
 
-/** Gives debug QA installs a distinct launcher name without touching release strings. */
+/** Gives debug QA installs a distinct launcher name and configures Play flavor manifest removal. */
 function withQaAppName(config) {
   return withDangerousMod(config, [
     "android",
@@ -201,9 +210,96 @@ function withQaAppName(config) {
         `<resources>\n  <string name="app_name">${QA_APP_NAME}</string>\n</resources>\n`,
         "utf8",
       );
+
+      const playManifest = path.join(
+        cfg.modRequest.platformProjectRoot,
+        "app",
+        "src",
+        "play",
+        "AndroidManifest.xml",
+      );
+      fs.mkdirSync(path.dirname(playManifest), { recursive: true });
+      fs.writeFileSync(
+        playManifest,
+        `<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">\n` +
+          `  <uses-permission android:name="android.permission.READ_SMS" tools:node="remove"/>\n` +
+          `  <uses-permission android:name="android.permission.RECEIVE_SMS" tools:node="remove"/>\n` +
+          `  <application>\n` +
+          `    <receiver android:name="expo.modules.kharchasms.SmsReceiver" tools:node="remove"/>\n` +
+          `    <service android:name="expo.modules.kharchasms.UpiNotificationListener" tools:node="remove"/>\n` +
+          `  </application>\n` +
+          `</manifest>\n`,
+        "utf8",
+      );
+
+      const releaseManifest = path.join(
+        cfg.modRequest.platformProjectRoot,
+        "app",
+        "src",
+        "release",
+        "AndroidManifest.xml",
+      );
+      fs.mkdirSync(path.dirname(releaseManifest), { recursive: true });
+      fs.writeFileSync(
+        releaseManifest,
+        `<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">\n` +
+          `  <application android:usesCleartextTraffic="false" tools:replace="android:usesCleartextTraffic"/>\n` +
+          `</manifest>\n`,
+        "utf8",
+      );
       return cfg;
     },
   ]);
+}
+
+function withDistributionFlavors(config) {
+  const withGradleFlavors = withAppBuildGradle(config, (cfg) => {
+    const contents = cfg.modResults.contents;
+    if (contents.includes(FLAVORS_MARKER) || contents.includes('flavorDimensions "distribution"')) {
+      return cfg;
+    }
+    const buildTypesMatch = /\bbuildTypes\s*\{/.exec(contents);
+    if (!buildTypesMatch) {
+      throw new Error("Could not find Android buildTypes block for distribution flavors.");
+    }
+    const insertAt = buildTypesMatch.index;
+    const flavorBlock =
+      `${FLAVORS_MARKER}\n` +
+      `    flavorDimensions "distribution"\n` +
+      `    productFlavors {\n` +
+      `        sideload {\n` +
+      `            dimension "distribution"\n` +
+      `            manifestPlaceholders = [kharchaDistribution: "sideload"]\n` +
+      `        }\n` +
+      `        play {\n` +
+      `            dimension "distribution"\n` +
+      `            manifestPlaceholders = [kharchaDistribution: "play"]\n` +
+      `        }\n` +
+      `    }\n\n    `;
+    cfg.modResults.contents = `${contents.slice(0, insertAt)}${flavorBlock}${contents.slice(insertAt)}`;
+    return cfg;
+  });
+
+  return withAndroidManifest(withGradleFlavors, (cfg) => {
+    const manifest = cfg.modResults.manifest;
+    if (!manifest.$["xmlns:tools"]) manifest.$["xmlns:tools"] = "http://schemas.android.com/tools";
+    const app = manifest.application?.[0];
+    if (!app) return cfg;
+    app["meta-data"] = app["meta-data"] ?? [];
+    const distMeta = app["meta-data"].find((m) => m.$?.["android:name"] === "kharcha.distribution");
+    if (distMeta) distMeta.$["android:value"] = "${kharchaDistribution}";
+    else app["meta-data"].push({ $: { "android:name": "kharcha.distribution", "android:value": "${kharchaDistribution}" } });
+
+    // Remove unused post-beta notification listener service from active beta manifests.
+    app.service = app.service ?? [];
+    const hasRemoval = app.service.some((s) => s.$?.["android:name"] === "expo.modules.kharchasms.UpiNotificationListener");
+    if (!hasRemoval) {
+      app.service.push({
+        $: { "android:name": "expo.modules.kharchasms.UpiNotificationListener", "tools:node": "remove" },
+      });
+    }
+    return cfg;
+  });
 }
 
 function withBundleInDebugProperty(config) {
@@ -221,5 +317,9 @@ function withBundleInDebugProperty(config) {
 }
 
 module.exports = function withKharchaQaAndroid(config) {
-  return withQaAppName(withBundleInDebugProperty(withReleaseSigning(withQaArchitectures(withQaApplicationId(config)))));
+  return withQaAppName(
+    withDistributionFlavors(
+      withBundleInDebugProperty(withReleaseSigning(withQaArchitectures(withQaApplicationId(config)))),
+    ),
+  );
 };

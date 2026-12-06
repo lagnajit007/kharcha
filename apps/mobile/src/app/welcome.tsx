@@ -4,17 +4,22 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useDb } from "@/db/provider";
 import { setSetting } from "@/db/repo";
+import { BETA_FEATURES } from "@/lib/features";
 import { Button, Text, cn } from "@/components/ui/primitives";
 import { OnboardingIllustration } from "@/components/kharcha/onboarding-illustration";
 
 const STEPS = [
   {
     title: "Track what your UPI payments bought",
-    body: "Add payments yourself and tag what each one bought.",
+    body: BETA_FEATURES.smsCapture
+      ? "Add payments yourself or turn on optional bank SMS capture later, then tag what each one bought."
+      : "Add payments yourself and tag what each one bought.",
   },
   {
     title: "Your data stays on this phone",
-    body: "Nothing is read from your phone. You add payments yourself.",
+    body: BETA_FEATURES.smsCapture
+      ? "Everything stays encrypted on this phone. Optional bank SMS capture never leaves your device."
+      : "Nothing is read from your phone. You add payments yourself.",
   },
   {
     title: "Lock Kharcha with PIN or fingerprint",

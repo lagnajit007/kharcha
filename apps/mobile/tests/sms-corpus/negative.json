@@ -34,7 +34,7 @@
   {
     "sender": "JM-SBIPSG-S",
     "receivedAt": 1768061155700,
-    "body": "Dear Customer,Your mobile number is not registered for this facility,to register for SBI NAIR facility,send a SMS SHARMA Account IYER to 205295525153",
+    "body": "Dear Customer,Your mobile number is not registered for this facility,to register for SBI NAIR facility,send a SMS SHARMA Account IYER to 555550000012",
     "expected": {
       "type": "ignore"
     }
@@ -42,7 +42,7 @@
   {
     "sender": "AX-SBIBNK-S",
     "receivedAt": 1768060798547,
-    "body": "Dear Customer, Please call on 1452 7352, 1452 4240, 8296489649 or 93195093991 for any other support related to Rahul Reddy SBI",
+    "body": "Dear Customer, Please call on 1452 7352, 1452 4240, 1800000001 or 1800000002 for any other support related to Rahul Reddy SBI",
     "expected": {
       "type": "ignore"
     }
@@ -210,7 +210,7 @@
   {
     "sender": "VA-SBIUPI-S",
     "receivedAt": 1759595432990,
-    "body": "Ur 1st UPI Txn of Rs142.95 frm RAO A/eR2651 is successful. If it's not u, visit ur branch or mail us at sanjay582@oksbi.co.in",
+    "body": "Ur 1st UPI Txn of Rs142.95 frm RAO A/eR2651 is successful. If it's not u, visit ur branch or mail us at user@example.invalid",
     "expected": {
       "type": "ignore"
     }
@@ -226,7 +226,7 @@
   {
     "sender": "VA-SBIUPI-S",
     "receivedAt": 1759595424463,
-    "body": "Dear Customer, KUMAR successfully set UPI PIN for UPI app. If it's not u, visit ur branch or mail us at sanjay582@oksbi.co.in immediately. - SBI",
+    "body": "Dear Customer, KUMAR successfully set UPI PIN for UPI app. If it's not u, visit ur branch or mail us at user@example.invalid immediately. - SBI",
     "expected": {
       "type": "ignore"
     }

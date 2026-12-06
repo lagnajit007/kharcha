@@ -13,7 +13,7 @@ import { TIMEOUT_CHOICES, useLock } from "@/lock/lock";
 import { AI_RECEIPT_ENABLED_KEY, deleteGeminiApiKey } from "@/lib/ai-receipt";
 import { clearNotificationQueue, setNotificationsEnabled } from "@/capture/notifications";
 import { stopBackgroundCapture, unregisterBackgroundCapture } from "@/capture/background";
-import { setSmsEnabled } from "@/capture/sms";
+import { hasSmsPermission, setSmsEnabled } from "@/capture/sms";
 import { useCapture } from "@/capture/capture-provider";
 import { checkForKharchaUpdate, isVersionNewer } from "@/lib/updates";
 import { KharchaMark } from "@/components/kharcha/brand-mark";
@@ -264,10 +264,21 @@ export default function Settings() {
         </SettingsGroup>
 
         <SettingsGroup title="Capture">
-          <Row
-            label="Bank SMS capture"
-            hint="Not in this beta. Add payments manually."
-          />
+          {BETA_FEATURES.smsCapture ? (
+            <Row
+              label="Bank SMS capture"
+              hint={
+                !capture.enabled
+                  ? "Off · tap to read supported bank SMS on this phone"
+                  : hasSmsPermission()
+                    ? "On · reading supported bank SMS locally"
+                    : "Permission missing · tap to fix or add manually"
+              }
+              onPress={() => router.push("/capture")}
+            />
+          ) : (
+            <Row label="Bank SMS capture" hint="Not in this build. Add payments manually." />
+          )}
           <Divider className="mx-4" />
           <Row
             label="Prompts & auto-tag rules"

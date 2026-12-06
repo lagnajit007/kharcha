@@ -188,8 +188,10 @@ export default function Capture() {
         {!capture.enabled ? (
           <>
             <Text>
-              Kharcha can read the payment SMS your bank already sends, so payments appear on their own and you only add
-              what you bought.
+              Kharcha reads only bank and UPI payment alerts on this phone so payments appear on their own.
+            </Text>
+            <Text variant="caption">
+              Only messages from supported banks are recognised. Some banks don&apos;t send an SMS for every payment.
             </Text>
 
             <Section title="What gets read">
@@ -226,10 +228,14 @@ export default function Capture() {
             </View>
 
             {denied && (
-              <Text className="text-sindoor" accessibilityRole="alert">
-                Kharcha can&apos;t read SMS without permission. You can still add payments by hand, or allow SMS in
-                Android settings later.
-              </Text>
+              <Card className="gap-2.5 bg-surface-muted">
+                <Text className="text-sindoor" accessibilityRole="alert">
+                  SMS access was not granted. You can add payments manually anytime, or allow SMS in Android settings later.
+                </Text>
+                <Button variant="secondary" size="md" onPress={openAppInfoSettings}>
+                  Open Android settings
+                </Button>
+              </Card>
             )}
             <Button size="lg" onPress={turnOn}>
               Allow SMS reading
@@ -250,8 +256,16 @@ export default function Capture() {
               }
             >
               {!smsGranted && (
-                <Text className="text-sindoor">SMS permission was removed. Allow it again to keep capturing.</Text>
+                <View className="gap-2">
+                  <Text className="text-sindoor">SMS permission was turned off. Allow it again or add payments by hand.</Text>
+                  <Button variant="secondary" size="md" onPress={openAppInfoSettings}>
+                    Open Android settings
+                  </Button>
+                </View>
               )}
+              <Text variant="caption">
+                Only messages from supported banks are recognised. Some banks don&apos;t send an SMS for every payment.
+              </Text>
               <Text variant="caption">
                 {lastProcessed
                   ? `Up to date with SMS from ${dayLabel(istDayKey(lastProcessed), now)}, ${formatTime(lastProcessed)}`
