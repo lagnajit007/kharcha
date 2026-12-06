@@ -10,11 +10,11 @@ import { OnboardingIllustration } from "@/components/kharcha/onboarding-illustra
 const STEPS = [
   {
     title: "Track what your UPI payments bought",
-    body: "Pay with any UPI app, and tag each bank SMS with a single tap.",
+    body: "Add payments yourself and tag what each one bought.",
   },
   {
     title: "Your data stays on this phone",
-    body: "No sign-ups, no cloud sync, and zero tracking of your spends.",
+    body: "Nothing is read from your phone. You add payments yourself.",
   },
   {
     title: "Lock Kharcha with PIN or fingerprint",

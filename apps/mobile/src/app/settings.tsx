@@ -300,7 +300,7 @@ export default function Settings() {
         <SettingsGroup title="Your data">
           <Row
             label="Shop names"
-            hint="Rename shops or merge duplicates from bank SMS"
+            hint="Rename shops or merge duplicates"
             onPress={() => router.push("/shops")}
           />
           <Divider className="mx-4" />
