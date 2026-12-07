@@ -1,41 +1,66 @@
-import { render } from "@testing-library/react-native";
+import { fireEvent, render } from "@testing-library/react-native";
 import { MoneyCard } from "./money-card";
 
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
-jest.mock("@/components/ui/icons", () => ({ Search: () => null, X: () => null }));
+jest.mock("@/components/ui/icons", () => ({ ChevronDown: () => null, Search: () => null, X: () => null }));
+jest.mock("react-native-reanimated", () => {
+  const React = jest.requireActual("react");
+  const Native = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: {
+      View: (props: Record<string, unknown>) =>
+        React.createElement(Native.View, props, props.children as React.ReactNode),
+    },
+    FadeIn: { duration: () => ({}) },
+    Easing: {
+      out: (fn: (t: number) => number) => fn,
+      inOut: (fn: (t: number) => number) => fn,
+      cubic: (t: number) => t,
+    },
+    withSpring: (v: number) => v,
+    withTiming: (v: number) => v,
+    useReducedMotion: () => false,
+  };
+});
 
 describe("MoneyCard", () => {
-  it("presents a plain comparison line without a ratio or progress bar", async () => {
+  const fixedNow = Date.parse("2026-12-07T10:00:00+05:30");
+
+  it("shows comparison delta pill and month picker pill when prior history exists", async () => {
+    const onMonth = jest.fn();
     const screen = await render(
       <MoneyCard
         monthLabel="November"
         lastMonthLabel="October"
         thisMonthPaise={150_000}
         lastMonthPaise={100_000}
-        onPress={() => {}}
+        now={fixedNow}
+        onPress={jest.fn()}
+        onPressMonth={onMonth}
       />,
     );
 
     expect(screen.getByText("Spent in November")).toBeTruthy();
-    expect(screen.getByText("₹500 more than October · 50%")).toBeTruthy();
-    expect(screen.getByRole("button").props.accessibilityLabel).toBe(
-      "Spent in November: ₹1,500. ₹500 more than October · 50%. Open payments for this period",
-    );
-    expect(JSON.stringify(screen.toJSON())).not.toContain('"accessibilityRole":"progressbar"');
+    expect(screen.getByText("▲ ₹500 vs Oct")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Choose month, November" }));
+    expect(onMonth).toHaveBeenCalledTimes(1);
   });
 
-  it("labels the current month as spending so far", async () => {
+  it("shows Day X of Y in the first month instead of 'First month on Kharcha'", async () => {
     const screen = await render(
       <MoneyCard
         monthLabel="December"
         lastMonthLabel="November"
         thisMonthPaise={100_000}
-        lastMonthPaise={80_000}
+        lastMonthPaise={0}
+        now={fixedNow}
         currentMonth
       />,
     );
 
-    expect(screen.getByText("Spent in December so far")).toBeTruthy();
-    expect(screen.getByLabelText(/Spent in December so far:/)).toBeTruthy();
+    expect(screen.getByText("Spent in December")).toBeTruthy();
+    expect(screen.getByText("Day 7 of 31")).toBeTruthy();
+    expect(screen.queryByText(/First month on Kharcha/)).toBeNull();
   });
 });

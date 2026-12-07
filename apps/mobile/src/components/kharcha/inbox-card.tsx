@@ -4,7 +4,7 @@ import * as Haptics from "expo-haptics";
 import type { PaymentRow } from "@/db/repo";
 import { itemEmoji } from "@/lib/starter";
 import { CircleCheck } from "@/components/ui/icons";
-import { Button, Text } from "@/components/ui/primitives";
+import { Text, TextButton } from "@/components/ui/primitives";
 import { TransactionRow } from "./transaction-row";
 
 export type QuickTag = { itemId: number; name: string; category: string | null } | null;
@@ -40,29 +40,24 @@ export function InboxCard({
     return (
       <View
         accessible
-        accessibilityLabel="Nothing to tag. All caught up."
-        className="flex-row flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface px-4 py-3.5"
+        accessibilityLabel="Nothing to tag"
+        className="flex-row items-center gap-2.5 rounded-card border border-border bg-surface px-4 py-3.5"
       >
-        <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
-          <View className="h-8 w-8 shrink-0 items-center justify-center rounded-full bg-lime-soft">
-            <CircleCheck size={18} className="text-neem" />
-          </View>
-          <Text variant="body-strong" className="shrink">Nothing to tag</Text>
+        <View className="h-8 w-8 shrink-0 items-center justify-center rounded-full bg-lime-soft">
+          <CircleCheck size={18} className="text-neem" />
         </View>
-        <Text variant="caption" className="shrink-0">All caught up</Text>
+        <Text variant="body-strong" className="flex-1">Nothing to tag</Text>
       </View>
     );
   }
   return (
     <View className="gap-2.5 rounded-card bg-haldi-soft p-4">
       <View className="flex-row items-center justify-between gap-2">
-        <Text variant="card-title" className="flex-1">
+        <Text variant="heading" className="flex-1">
           {total} {total === 1 ? "payment" : "payments"} to tag
         </Text>
         {onReviewAll && (
-          <Button variant="tertiary" size="md" onPress={onReviewAll}>
-            Review all
-          </Button>
+          <TextButton onPress={onReviewAll}>Review all</TextButton>
         )}
       </View>
       {showHint && (

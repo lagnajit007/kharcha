@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import type { PaymentRow } from "@/db/repo";
 import { formatTime } from "@/lib/days";
+import { formatINR } from "@/lib/money";
 import { formatSpokenRupees } from "@/lib/split-math";
 import { appLabel, itemEmoji } from "@/lib/starter";
 import { MerchantAvatar } from "./merchant-avatar";
@@ -55,15 +56,34 @@ export function TransactionRow({
           onPress={() => onPress(p)}
           className="min-h-16 flex-1 flex-row items-center gap-3 rounded-tile px-2 py-2 active:bg-surface-muted"
         >
-          <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} untagged={untagged} />
-          <View className="flex-1 gap-0.5">
+          <MerchantAvatar
+            merchant={p.merchant}
+            shopId={p.shopId}
+            displayName={p.shopName}
+            size={44}
+            untagged={untagged}
+          />
+          <View className="flex-1 gap-1">
             <Text variant="body-strong" numberOfLines={1}>
               {p.shopName ?? "Unknown payee"}
             </Text>
-            <Text variant="caption" numberOfLines={1}>
-              {detail(p)} · {formatTime(p.occurredAt)}
-              {where ? ` · ${where}` : ""}
-            </Text>
+            {(p.kind === "paid_for_other" || p.kind === "reimbursable") && !p.settledAt ? (
+              <View className="flex-row items-center gap-1.5">
+                <View className="rounded-full bg-haldi-soft px-2 py-0.5">
+                  <Text variant="caption" className="font-sans-semibold text-text" numberOfLines={1}>
+                    {`Owed ${formatINR(p.amountPaise)}${p.paidForName ? ` · ${p.paidForName}` : ""}`}
+                  </Text>
+                </View>
+                <Text variant="caption" numberOfLines={1}>
+                  {formatTime(p.occurredAt)}
+                </Text>
+              </View>
+            ) : (
+              <Text variant="caption" numberOfLines={1}>
+                {detail(p)} · {formatTime(p.occurredAt)}
+                {where ? ` · ${where}` : ""}
+              </Text>
+            )}
           </View>
           <Money paise={p.amountPaise} credit={credit} />
         </Pressable>

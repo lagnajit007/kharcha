@@ -1,10 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
+import { BottomSheetModal, BottomSheetView } from "@gorhom/bottom-sheet";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDb, useQuery } from "@/db/provider";
 import {
   countPayments,
-  countTaggedPayments,
   countToTag,
   createAutoRule,
   getSetting,
@@ -21,10 +22,10 @@ import {
   unsettleOwedPayment,
   unskipPayment,
   untagPayment,
+  type PaymentRow,
 } from "@/db/repo";
 import { formatINR, formatINRCompact } from "@/lib/money";
-import { monthName, summaryAsOf } from "@/lib/days";
-import { SCREEN_COPY } from "@/i18n/strings";
+import { dayLabel, formatTime, istDayKey, monthName, summaryAsOf } from "@/lib/days";
 import { BETA_FEATURES } from "@/lib/features";
 import {
   BACKUP_REMINDER_DISMISSED_AT_KEY,
@@ -47,66 +48,39 @@ import { useNow } from "@/hooks/use-now";
 import { TransactionRow } from "@/components/kharcha/transaction-row";
 import { MoneyCard } from "@/components/kharcha/money-card";
 import { InboxCard } from "@/components/kharcha/inbox-card";
-import { Button, Divider, Empty, Section, Text, cn } from "@/components/ui/primitives";
+import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
+import { Button, Card, DashedDivider, Divider, Empty, Text, TextButton, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
-import { ChevronLeft, ChevronRight, X } from "@/components/ui/icons";
-import { useQuickAddScrollReporter } from "@/components/navigation/quick-add-scroll-context";
+import { Check, X } from "@/components/ui/icons";
 import { useMonthPeriod } from "@/components/period/month-period";
 import { BrandLockup } from "@/components/kharcha/brand-lockup";
 
 const RECENT_ROWS = 5;
-const TAGGED_NEEDED = 5;
 
-/** Horizontal bars (DESIGN.md §6 charts): category colour fill, amount at the end. */
-function Bars({
-  rows,
-}: {
-  rows: { key: string | number; name: string; totalPaise: number; meta?: string; fill: string }[];
-}) {
-  const max = Math.max(...rows.map((r) => r.totalPaise), 1);
-  return (
-    <View className="gap-3">
-      {rows.map((r) => (
-        <View
-          key={r.key}
-          className="gap-2"
-          accessible
-          accessibilityLabel={`${r.name}, ${formatINR(r.totalPaise)}${r.meta ? `, ${r.meta}` : ""}`}
-        >
-          <View className="flex-row items-baseline justify-between gap-2">
-            <Text variant="body-strong" className="flex-1" numberOfLines={1}>
-              {r.name}
-            </Text>
-            {r.meta && <Text variant="caption">{r.meta}</Text>}
-          </View>
-          <View className="flex-row items-center gap-3">
-            <View className="h-2 flex-1 overflow-hidden rounded-full bg-surface-muted">
-              <View
-                className={cn("h-full rounded-full", r.fill)}
-                style={{ width: `${Math.max((r.totalPaise / max) * 100, 3)}%` }}
-              />
-            </View>
-            <Text variant="label" style={{ fontVariant: ["tabular-nums"] }} className="w-16 text-right">
-              {formatINRCompact(r.totalPaise)}
-            </Text>
-          </View>
-        </View>
-      ))}
-    </View>
-  );
+function countTimesLabel(n: number): string {
+  return n === 1 ? "1 time" : `${n} times`;
+}
+
+function deltaLabel(current: number, previous: number): string | null {
+  if (previous <= 0 || current === previous) return null;
+  const diff = current - previous;
+  return `${diff > 0 ? "▲" : "▼"} ${formatINRCompact(Math.abs(diff))}`;
 }
 
 /**
- * Home (A6, UX-PRINCIPLES §2.2): "Where did my money go this month?" At most 5 blocks: the money
- * card, payments to tag (only when there are some), top items and recent payments.
+ * Home (§2.1): single-row header, Hero MoneyCard with inline month pill & progress bar,
+ * To-tag row/card, 2 whole-tappable stat tiles, conditional Owed card with timeline, and Recent (max 5).
  */
 export default function Home() {
   const { mutate } = useDb();
   const capture = useCapture();
+  const insets = useSafeAreaInsets();
   const { openAdd, openDetail, notify, isPendingDelete } = usePaymentsUi();
-  const reportScrollY = useQuickAddScrollReporter();
   const now = useNow();
-  const { monthOffset, earliestOffset, setMonthOffset, openMonthPicker } = useMonthPeriod();
+  const { monthOffset, openMonthPicker } = useMonthPeriod();
+  const [timelineOwed, setTimelineOwed] = useState<PaymentRow | null>(null);
+  const timelineSheetRef = useRef<BottomSheetModal>(null);
+
   const totalPayments = useQuery((db) => countPayments(db));
   const balanceGaps = useQuery(listPendingBalanceGaps);
   const batteryTipDismissed = useQuery((db) => getSetting(db, "capture.batteryTipDismissed", "0") === "1");
@@ -132,8 +106,17 @@ export default function Home() {
       mutate((db) => setSetting(db, "backup.firstActivityAt", String(now)));
     }
   }, [totalPayments, firstPaymentAt, now, mutate]);
-  const taggedCount = useQuery(countTaggedPayments);
+
+  useEffect(() => {
+    if (timelineOwed) timelineSheetRef.current?.present();
+    else timelineSheetRef.current?.dismiss();
+  }, [timelineOwed]);
+
   const s = useQuery((db) => monthSummary(db, summaryAsOf(now), monthOffset), [now, monthOffset]);
+  const prevSummary = useQuery(
+    (db) => (s.lastMonthPaise > 0 ? monthSummary(db, summaryAsOf(now), monthOffset - 1) : null),
+    [now, monthOffset, s.lastMonthPaise],
+  );
   const toTagCount = useQuery(countToTag);
   const toTagRaw = useQuery((db) => listToTag(db, 3));
   const toTag = toTagRaw.filter((p) => !isPendingDelete(p.id));
@@ -168,7 +151,7 @@ export default function Home() {
 
   if (totalPayments === 0 && !owedRows.length) {
     return (
-      <Screen title="kharcha" subtitle={SCREEN_COPY.home.subtitle} headerBrand={<BrandLockup />} bottomInset={false}>
+      <Screen title="kharcha" headerBrand={<BrandLockup showBadge={false} />} bottomInset={false}>
         <ScrollView contentContainerClassName="flex-grow justify-center px-2 pb-24" showsVerticalScrollIndicator={false}>
           <Empty
             layout="centered"
@@ -195,52 +178,16 @@ export default function Home() {
     );
   }
 
-  const canGoNext = monthOffset < 0;
-  const headerCenter = (
-    <View className="min-w-0 flex-1 flex-row items-center justify-center">
-      <View className="flex-row items-center rounded-full bg-surface-muted px-1 py-0.5">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Previous month"
-          accessibilityState={{ disabled: monthOffset <= earliestOffset }}
-          disabled={monthOffset <= earliestOffset}
-          hitSlop={6}
-          onPress={() => setMonthOffset(monthOffset - 1)}
-          className={cn("h-9 w-9 items-center justify-center rounded-full active:bg-surface", monthOffset <= earliestOffset && "opacity-35")}
-        >
-          <ChevronLeft size={16} className="text-text" />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Choose month, ${monthName(now, monthOffset)}`} onPress={openMonthPicker} className="min-h-9 max-w-[132px] justify-center px-1.5">
-          <Text variant="label" maxFontSizeMultiplier={1.25} numberOfLines={1}>{monthName(now, monthOffset)}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Next month"
-          accessibilityState={{ disabled: !canGoNext }}
-          disabled={!canGoNext}
-          hitSlop={6}
-          onPress={() => setMonthOffset(monthOffset + 1)}
-          className={cn("h-9 w-9 items-center justify-center rounded-full", canGoNext ? "active:bg-surface" : "opacity-35")}
-        >
-          <ChevronRight size={16} className="text-text" />
-        </Pressable>
-      </View>
-    </View>
-  );
+  const topCat = s.topCategories[0];
+  const topItem = s.topItems[0];
+  const prevTopCatPaise = topCat && prevSummary ? (prevSummary.topCategories.find((c) => c.id === topCat.id)?.totalPaise ?? 0) : 0;
+  const prevTopItemPaise = topItem && prevSummary ? (prevSummary.topItems.find((i) => i.id === topItem.id)?.totalPaise ?? 0) : 0;
+  const catDelta = topCat ? deltaLabel(topCat.totalPaise, prevTopCatPaise) : null;
+  const itemDelta = topItem ? deltaLabel(topItem.totalPaise, prevTopItemPaise) : null;
 
   return (
-    <Screen
-      title="kharcha"
-      subtitle={SCREEN_COPY.home.subtitle}
-      headerBrand={<BrandLockup />}
-      headerCenter={headerCenter}
-      bottomInset={false}
-    >
-      <ScrollView
-        contentContainerClassName="gap-3 px-5 pb-28"
-        onScroll={(event) => reportScrollY(event.nativeEvent.contentOffset.y)}
-        scrollEventThrottle={16}
-      >
+    <Screen title="kharcha" headerBrand={<BrandLockup showBadge={false} />} bottomInset={false}>
+      <ScrollView contentContainerClassName="gap-3 px-5 pb-12" showsVerticalScrollIndicator={false}>
         <MoneyCard
           monthLabel={monthName(now, monthOffset)}
           thisMonthPaise={s.thisMonthPaise}
@@ -250,6 +197,8 @@ export default function Home() {
           refundPaise={s.refundPaise}
           refundsExceedSpend={s.refundsExceedSpend}
           currentMonth={monthOffset === 0}
+          now={now}
+          onPressMonth={openMonthPicker}
           onPress={() => router.navigate("/payments")}
         />
 
@@ -396,60 +345,70 @@ export default function Home() {
           }}
         />
 
-        {(s.topCategories[0] || s.topItems[0]) && (
+        {(topCat || topItem) && (
           <View className="flex-row gap-3">
-            {s.topCategories[0] && (
+            {topCat && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Top category: ${s.topCategories[0].name}, ${formatINR(s.topCategories[0].totalPaise)}`}
-                onPress={() =>
-                  router.navigate({ pathname: "/payments", params: { categoryId: String(s.topCategories[0]!.id) } })
-                }
+                accessibilityLabel={`Top category: ${topCat.name}, ${formatINR(topCat.totalPaise)}`}
+                onPress={() => router.navigate({ pathname: "/payments", params: { categoryId: String(topCat.id) } })}
                 className="flex-1 justify-between gap-2 rounded-card border border-border bg-surface p-4 active:bg-surface-muted/60"
               >
-                <View className="flex-row items-center justify-between gap-1">
-                  <Text variant="caption" numberOfLines={1}>
-                    Top category
-                  </Text>
-                  <ChevronRight size={14} className="text-text-faint" />
-                </View>
+                <Text variant="caption" numberOfLines={1}>
+                  Top category
+                </Text>
                 <View className="gap-1">
                   <View className="flex-row items-center gap-1.5">
-                    <View className={cn("h-2.5 w-2.5 rounded-full", categoryColour(s.topCategories[0].name))} />
+                    <View className={cn("h-2.5 w-2.5 rounded-full", categoryColour(topCat.name))} />
                     <Text variant="body-strong" className="flex-1" numberOfLines={1}>
-                      {s.topCategories[0].name}
+                      {topCat.name}
                     </Text>
                   </View>
-                  <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
-                    {formatINRCompact(s.topCategories[0].totalPaise)}
-                  </Text>
+                  <View className="flex-row items-baseline justify-between gap-1">
+                    <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
+                      {formatINRCompact(topCat.totalPaise)}
+                    </Text>
+                    {catDelta ? (
+                      <View className="rounded-full bg-surface-muted px-2 py-0.5">
+                        <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
+                          {catDelta}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
                 </View>
               </Pressable>
             )}
-            {s.topItems[0] && (
+            {topItem && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Top item: ${s.topItems[0].name}, ${formatINR(s.topItems[0].totalPaise)}`}
-                onPress={() => router.push(`/item/${s.topItems[0]!.id}` as never)}
+                accessibilityLabel={`Top item: ${topItem.name}, ${formatINR(topItem.totalPaise)}, ${countTimesLabel(topItem.count)}`}
+                onPress={() => router.push(`/item/${topItem.id}` as never)}
                 className="flex-1 justify-between gap-2 rounded-card border border-border bg-surface p-4 active:bg-surface-muted/60"
               >
-                <View className="flex-row items-center justify-between gap-1">
-                  <Text variant="caption" numberOfLines={1}>
-                    Top item
-                  </Text>
-                  <ChevronRight size={14} className="text-text-faint" />
-                </View>
+                <Text variant="caption" numberOfLines={1}>
+                  Top item
+                </Text>
                 <View className="gap-1">
                   <Text variant="body-strong" numberOfLines={1}>
-                    {`${itemEmoji(s.topItems[0].name, s.topItems[0].categoryName)} ${s.topItems[0].name}`}
+                    {`${itemEmoji(topItem.name, topItem.categoryName)} ${topItem.name}`}
                   </Text>
-                  <View className="flex-row items-baseline justify-between gap-2">
+                  <View className="flex-row items-baseline justify-between gap-1">
                     <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
-                      {formatINRCompact(s.topItems[0].totalPaise)}
+                      {formatINRCompact(topItem.totalPaise)}
                     </Text>
-                    <Text variant="caption" numberOfLines={1}>
-                      {s.topItems[0].qty > s.topItems[0].count ? `${s.topItems[0].qty}×` : `${s.topItems[0].count}×`}
-                    </Text>
+                    <View className="flex-row items-center gap-1">
+                      <Text variant="caption" numberOfLines={1}>
+                        {countTimesLabel(topItem.qty > topItem.count ? topItem.qty : topItem.count)}
+                      </Text>
+                      {itemDelta ? (
+                        <View className="rounded-full bg-surface-muted px-1.5 py-0.5">
+                          <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
+                            {itemDelta}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
                   </View>
                 </View>
               </Pressable>
@@ -458,69 +417,30 @@ export default function Home() {
         )}
 
         {owedRows.length > 0 && (
-          <Section
-            title="Owed to me"
-            action={
+          <Card className="gap-2">
+            <View className="flex-row items-center justify-between gap-2">
+              <Text variant="heading">Owed to me</Text>
               <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
                 {formatINR(owed.totalPaise)}
               </Text>
-            }
-          >
+            </View>
             {owedRows.slice(0, 3).map((o, i, arr) => (
               <View key={o.id}>
-                <View className="flex-row items-center gap-2">
-                  <View className="flex-1">
-                    <TransactionRow payment={o} onPress={openDetail} />
-                  </View>
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    onPress={() => {
-                      mutate((db) => settleOwedPayment(db, o.id));
-                      notify(`Marked ${formatINR(o.amountPaise)} settled`, () =>
-                        mutate((db) => unsettleOwedPayment(db, o.id)),
-                      );
-                    }}
-                  >
-                    Got paid
-                  </Button>
-                </View>
-                {i < arr.length - 1 && <Divider className="my-1" />}
+                <TransactionRow payment={o} onPress={setTimelineOwed} />
+                {i < arr.length - 1 && <Divider className="mx-2" />}
               </View>
             ))}
-          </Section>
-        )}
-
-        {taggedCount >= TAGGED_NEEDED && s.topItems.length > 1 && !(toTag.length > 0 && owedRows.length > 0) && (
-          <Section
-            title="Top items"
-            action={
-              <Button variant="tertiary" size="md" onPress={() => router.navigate("/items")}>
-                Breakdown
-              </Button>
-            }
-          >
-            <Bars
-              rows={s.topItems.slice(0, 4).map((i) => ({
-                key: i.id,
-                name: `${itemEmoji(i.name, i.categoryName)} ${i.name}`,
-                totalPaise: i.totalPaise,
-                meta: i.qty > i.count ? `${i.qty} bought` : `${i.count}×`,
-                fill: categoryColour(i.categoryName),
-              }))}
-            />
-          </Section>
+          </Card>
         )}
 
         {recentRows.length > 0 && (
-          <Section
-            title="Recent"
-            action={
-              <Button variant="tertiary" size="md" onPress={() => router.navigate("/payments")}>
+          <Card className="gap-1">
+            <View className="flex-row items-center justify-between gap-2 pb-1">
+              <Text variant="heading">Recent</Text>
+              <TextButton chevron onPress={() => router.navigate("/payments")}>
                 See all
-              </Button>
-            }
-          >
+              </TextButton>
+            </View>
             {recentRows.slice(0, RECENT_ROWS).map((p, i, arr) => (
               <TransactionRow
                 key={p.id}
@@ -529,9 +449,90 @@ export default function Home() {
                 showDivider={i < arr.length - 1}
               />
             ))}
-          </Section>
+          </Card>
         )}
       </ScrollView>
+
+      <AppBottomSheetModal
+        ref={timelineSheetRef}
+        enableDynamicSizing
+        maxDynamicContentSize={440}
+        onDismiss={() => setTimelineOwed(null)}
+      >
+        {timelineOwed ? (
+          <BottomSheetView
+            className="gap-4 px-5 pb-6 pt-1"
+            style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
+          >
+            <View className="gap-0.5">
+              <Text variant="heading">{timelineOwed.paidForName ?? timelineOwed.shopName ?? "Owed to you"}</Text>
+              <Text variant="caption">
+                {`${formatINR(timelineOwed.amountPaise)} · ${dayLabel(istDayKey(timelineOwed.occurredAt), now)}`}
+              </Text>
+            </View>
+            <DashedDivider />
+            <View className="gap-3 pl-1">
+              <View className="flex-row items-center gap-3">
+                <View className="h-6 w-6 items-center justify-center rounded-full bg-lime-soft">
+                  <Check size={14} className="text-neem" />
+                </View>
+                <View className="flex-1">
+                  <Text variant="body-strong">Paid by you</Text>
+                  <Text variant="caption">
+                    {`${dayLabel(istDayKey(timelineOwed.occurredAt), now)}, ${formatTime(timelineOwed.occurredAt)}`}
+                  </Text>
+                </View>
+              </View>
+              <View className="flex-row items-center gap-3">
+                <View className="h-6 w-6 items-center justify-center rounded-full bg-haldi-soft">
+                  <View className="h-2.5 w-2.5 rounded-full bg-haldi" />
+                </View>
+                <View className="flex-1">
+                  <Text variant="body-strong">Waiting</Text>
+                  <Text variant="caption">
+                    {timelineOwed.paidForName
+                      ? `Waiting for ${timelineOwed.paidForName} to pay back`
+                      : "Waiting to get paid back"}
+                  </Text>
+                </View>
+              </View>
+              <View className="flex-row items-center gap-3">
+                <View
+                  className={cn(
+                    "h-6 w-6 items-center justify-center rounded-full",
+                    timelineOwed.settledAt ? "bg-lime-soft" : "bg-surface-muted",
+                  )}
+                >
+                  {timelineOwed.settledAt ? <Check size={14} className="text-neem" /> : null}
+                </View>
+                <View className="flex-1">
+                  <Text variant="body-strong" className={timelineOwed.settledAt ? "text-text" : "text-text-muted"}>
+                    Settled
+                  </Text>
+                  <Text variant="caption">
+                    {timelineOwed.settledAt
+                      ? `Received ${dayLabel(istDayKey(timelineOwed.settledAt), now)}`
+                      : "Pending"}
+                  </Text>
+                </View>
+              </View>
+            </View>
+            <Button
+              size="lg"
+              onPress={() => {
+                const target = timelineOwed;
+                setTimelineOwed(null);
+                mutate((db) => settleOwedPayment(db, target.id));
+                notify(`Marked ${formatINR(target.amountPaise)} settled`, () =>
+                  mutate((db) => unsettleOwedPayment(db, target.id)),
+                );
+              }}
+            >
+              Mark settled
+            </Button>
+          </BottomSheetView>
+        ) : null}
+      </AppBottomSheetModal>
     </Screen>
   );
 }

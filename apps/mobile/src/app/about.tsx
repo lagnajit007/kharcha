@@ -17,7 +17,14 @@ export default function AboutScreen() {
       <ScrollView contentContainerClassName="gap-5 px-5 pb-8">
         <View className="items-center gap-2 py-3">
           <KharchaMark size={64} />
-          <Text variant="title">Kharcha</Text>
+          <View className="flex-row items-center gap-2">
+            <Text variant="title">Kharcha</Text>
+            <View className="rounded-full bg-lime-soft px-2.5 py-0.5">
+              <Text maxFontSizeMultiplier={1.2} className="font-sans-semibold text-caption text-neem">
+                BETA
+              </Text>
+            </View>
+          </View>
           <Text variant="caption">{details.version}</Text>
         </View>
         <Section title="Why Kharcha">
