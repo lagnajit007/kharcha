@@ -368,7 +368,7 @@ export default function Home() {
                       {topCat.name}
                     </Text>
                   </View>
-                  <View className="flex-row items-baseline justify-between gap-1">
+                  <View className="flex-row flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                     <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
                       {formatINRCompact(topCat.totalPaise)}
                     </Text>
@@ -397,7 +397,7 @@ export default function Home() {
                   <Text variant="body-strong" numberOfLines={1}>
                     {`${itemEmoji(topItem.name, topItem.categoryName)} ${topItem.name}`}
                   </Text>
-                  <View className="flex-row items-baseline justify-between gap-1">
+                  <View className="flex-row flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                     <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
                       {formatINRCompact(topItem.totalPaise)}
                     </Text>

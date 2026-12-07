@@ -274,7 +274,12 @@ export default function Items() {
                             style={{ width: `${Math.max((r.totalPaise / max) * 100, 3)}%` }}
                           />
                         </View>
-                        <Text variant="caption" className="w-9 text-right" style={{ fontVariant: ["tabular-nums"] }}>
+                        <Text
+                          variant="caption"
+                          numberOfLines={1}
+                          className="min-w-[44px] shrink-0 text-right"
+                          style={{ fontVariant: ["tabular-nums"] }}
+                        >
                           {`${r.sharePct}%`}
                         </Text>
                       </View>

@@ -218,7 +218,7 @@ export function OwedForm({
   const editingTarget = friends.find((f) => f.id === editingPersonId) ?? null;
 
   return (
-    <View className="gap-4">
+    <View className="gap-4 pb-6">
       {/* 1. Header + summary caption + dashed divider */}
       <View className="gap-3">
         <View className="flex-row items-center gap-2">
@@ -390,7 +390,7 @@ export function OwedForm({
                           className="min-h-12 min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-75"
                         >
                           <View className="h-6 w-6 items-center justify-center rounded-full bg-haldi-soft">
-                            <Text variant="caption" className="font-sans-bold text-on-light">
+                            <Text variant="caption" className="font-sans-bold text-text">
                               {initial}
                             </Text>
                           </View>
@@ -460,7 +460,7 @@ export function OwedForm({
                   </>
                 ) : (
                   <View className="rounded-full bg-haldi-soft px-3 py-1">
-                    <Text variant="label" className="text-on-light" style={{ fontVariant: ["tabular-nums"] }}>
+                    <Text variant="label" className="text-text" style={{ fontVariant: ["tabular-nums"] }}>
                       {recon.remainingPaise > 0
                         ? `${formatINR(recon.remainingPaise)} left to assign`
                         : recon.overPaise > 0

@@ -44,7 +44,7 @@ export function Screen({
         <ScreenHeader title={title} subtitle={subtitle} onBack={onBack} right={headerRight} />
       ) : (
         <View>
-          <View className="h-14 flex-row items-center justify-between gap-2 px-5">
+          <View className="min-h-14 flex-row items-center justify-between gap-2 px-5 py-1">
             {headerBrand ? (
               <View className="shrink-0">{headerBrand}</View>
             ) : (

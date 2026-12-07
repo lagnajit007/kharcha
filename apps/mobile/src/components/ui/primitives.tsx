@@ -447,12 +447,14 @@ export function SegmentedControl<T extends string>({
               onChange(opt.value);
             }}
             className={cn(
-              "min-h-[44px] flex-1 flex-row items-center justify-center gap-1.5 rounded-full px-3",
+              "min-h-[44px] flex-1 flex-row items-center justify-center gap-1 rounded-full px-1.5",
               active ? "border border-border bg-surface-raised" : "border border-transparent",
             )}
           >
             <RNText
               numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
               className={cn("text-label", active ? "font-sans-bold text-text" : "font-sans-semibold text-text-muted")}
             >
               {opt.label}

@@ -53,6 +53,7 @@ function TabBar({ state, onAdd }: BottomTabBarProps & { onAdd: () => void }) {
         </View>
         <RNText
           numberOfLines={1}
+          maxFontSizeMultiplier={1.25}
           className={cn(
             "text-[12px] leading-[16px]",
             focused ? "font-sans-bold text-neem" : "font-sans-semibold text-text-muted",
