@@ -18,6 +18,7 @@ import {
   type ItemRow,
 } from "@/db/repo";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
+import { useUndoableMerge } from "@/hooks/use-undoable-merge";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -47,12 +48,18 @@ import {
 import { EllipsisVertical, GitMerge, Pencil, Trash2 } from "@/components/ui/icons";
 import { Button, Chip, Input, SearchField, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 
 /** Categories and items (A7): search, add, rename, merge, archive, and remove unused items. */
 export default function ManageItems() {
   const { mutate } = useDb();
   const { notify } = usePaymentsUi();
-  const items = useQuery((db) => listItems(db));
+  const { pendingHiddenIds, scheduleMerge } = useUndoableMerge(notify);
+  const allItems = useQuery((db) => listItems(db));
+  const items = useMemo(
+    () => (pendingHiddenIds.length ? allItems.filter((it) => !pendingHiddenIds.includes(it.id)) : allItems),
+    [allItems, pendingHiddenIds],
+  );
   const usage = useQuery(itemUsage);
   const goals = useQuery((db) => listGoalsWithProgress(db));
   const autoRules = useQuery(listAutoRules);
@@ -126,7 +133,7 @@ export default function ManageItems() {
   const selectedBlockReason = selected ? blockReasonFor(selected.id) : undefined;
 
   return (
-    <Screen title="Manage items" showSettings={false}>
+    <Screen title={SCREEN_COPY.manageItems.title} subtitle={SCREEN_COPY.manageItems.subtitle} showSettings={false}>
       <View className="flex-row items-end gap-2 px-5 pb-3">
         <View className="flex-1">
           <Input
@@ -444,7 +451,7 @@ export default function ManageItems() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               {mergeConfirm
-                ? `Every payment with "${mergeConfirm.from.name}" will show "${mergeConfirm.into.name}" instead. Goals and auto-tag rules will move too. This can't be undone.`
+                ? `Every payment with "${mergeConfirm.from.name}" will show "${mergeConfirm.into.name}" instead. Goals and auto-tag rules will move too. You can undo for 5 seconds.`
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -456,11 +463,12 @@ export default function ManageItems() {
                 const { from, into } = mergeConfirm;
                 setMergeConfirm(null);
                 run(() => {
-                  mutate((db) => mergeItems(db, from.id, into.id));
                   if (selected?.id === from.id) setSelected(null);
                   setMergeInto(null);
                   setMergeQuery("");
-                  notify(`Merged into "${into.name}"`);
+                  scheduleMerge(from.id, `Merged into "${into.name}"`, () =>
+                    mutate((db) => mergeItems(db, from.id, into.id)),
+                  );
                 });
               }}
             >

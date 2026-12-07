@@ -4,6 +4,7 @@ import { ScrollView, View } from "react-native";
 import { KharchaMark } from "@/components/kharcha/brand-mark";
 import { Button, Section, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 import { aboutDetails } from "@/lib/about-content";
 
 export default function AboutScreen() {
@@ -12,7 +13,7 @@ export default function AboutScreen() {
   const details = aboutDetails(version, build);
 
   return (
-    <Screen title="About Kharcha" showSettings={false}>
+    <Screen title={SCREEN_COPY.about.title} subtitle={SCREEN_COPY.about.subtitle} showSettings={false}>
       <ScrollView contentContainerClassName="gap-5 px-5 pb-8">
         <View className="items-center gap-2 py-3">
           <KharchaMark size={64} />

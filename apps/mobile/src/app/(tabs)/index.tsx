@@ -24,9 +24,17 @@ import {
 } from "@/db/repo";
 import { formatINR, formatINRCompact } from "@/lib/money";
 import { monthName, summaryAsOf } from "@/lib/days";
+import { SCREEN_COPY } from "@/i18n/strings";
 import { BETA_FEATURES } from "@/lib/features";
+import {
+  BACKUP_REMINDER_DISMISSED_AT_KEY,
+  BACKUP_REMINDED_AT_KEY,
+  shouldShowBackupReminder,
+} from "@/lib/backup-reminder";
+import { dismissTagPrompt, readPromptSettings } from "@/capture/tag-prompts";
 import { useCapture } from "@/capture/capture-provider";
-import { hasSmsPermission } from "@/capture/sms";
+import { dismissBalanceGap, listPendingBalanceGaps } from "@/capture/balance-gap";
+import { batteryRestricted, hasSmsPermission, openBatterySettings } from "@/capture/sms";
 import {
   excludeToTagFromRecent,
   shouldShowSmsGapBanner,
@@ -34,7 +42,6 @@ import {
   SMS_GAP_DISMISSED_AT_KEY,
 } from "@/lib/home-feed";
 import { categoryColour, itemEmoji } from "@/lib/starter";
-import { dismissTagPrompt } from "@/capture/tag-prompts";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { useNow } from "@/hooks/use-now";
 import { TransactionRow } from "@/components/kharcha/transaction-row";
@@ -101,6 +108,30 @@ export default function Home() {
   const now = useNow();
   const { monthOffset, earliestOffset, setMonthOffset, openMonthPicker } = useMonthPeriod();
   const totalPayments = useQuery((db) => countPayments(db));
+  const balanceGaps = useQuery(listPendingBalanceGaps);
+  const batteryTipDismissed = useQuery((db) => getSetting(db, "capture.batteryTipDismissed", "0") === "1");
+  const showBatteryTip = capture.enabled && hasSmsPermission() && batteryRestricted() && !batteryTipDismissed;
+  const lastBackupAt = useQuery((db) => Number(getSetting(db, "backup.lastAt", "0")));
+  const backupDismissedAt = useQuery((db) => Number(getSetting(db, BACKUP_REMINDER_DISMISSED_AT_KEY, "0")));
+  const backupRemindedAt = useQuery((db) => Number(getSetting(db, BACKUP_REMINDED_AT_KEY, "0")));
+  const promptSettings = useQuery(readPromptSettings);
+  const firstPaymentAt = useQuery((db) => Number(getSetting(db, "backup.firstActivityAt", "0")));
+  const showBackupReminder = shouldShowBackupReminder({
+    now,
+    paymentCount: totalPayments,
+    firstPaymentAt: firstPaymentAt || (totalPayments > 0 ? now : 0),
+    lastBackupAt,
+    lastRemindedAt: backupRemindedAt,
+    dismissedAt: backupDismissedAt,
+    quietStartHour: promptSettings.quietStartHour,
+    quietEndHour: promptSettings.quietEndHour,
+  });
+
+  useEffect(() => {
+    if (totalPayments > 0 && !firstPaymentAt) {
+      mutate((db) => setSetting(db, "backup.firstActivityAt", String(now)));
+    }
+  }, [totalPayments, firstPaymentAt, now, mutate]);
   const taggedCount = useQuery(countTaggedPayments);
   const s = useQuery((db) => monthSummary(db, summaryAsOf(now), monthOffset), [now, monthOffset]);
   const toTagCount = useQuery(countToTag);
@@ -137,7 +168,7 @@ export default function Home() {
 
   if (totalPayments === 0 && !owedRows.length) {
     return (
-      <Screen title="kharcha" headerBrand={<BrandLockup />} bottomInset={false}>
+      <Screen title="kharcha" subtitle={SCREEN_COPY.home.subtitle} headerBrand={<BrandLockup />} bottomInset={false}>
         <ScrollView contentContainerClassName="flex-grow justify-center px-2 pb-24" showsVerticalScrollIndicator={false}>
           <Empty
             layout="centered"
@@ -200,6 +231,7 @@ export default function Home() {
   return (
     <Screen
       title="kharcha"
+      subtitle={SCREEN_COPY.home.subtitle}
       headerBrand={<BrandLockup />}
       headerCenter={headerCenter}
       bottomInset={false}
@@ -221,6 +253,63 @@ export default function Home() {
           onPress={() => router.navigate("/payments")}
         />
 
+        {showBatteryTip && (
+          <View className="gap-2 rounded-card border border-border bg-surface p-4">
+            <View className="flex-row items-start justify-between gap-2">
+              <View className="flex-1 gap-1">
+                <Text variant="body-strong">Allow background SMS capture</Text>
+                <Text variant="caption">
+                  Android battery optimization may pause SMS capture while Kharcha is closed.
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss battery tip"
+                onPress={() => mutate((db) => setSetting(db, "capture.batteryTipDismissed", "1"))}
+                className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
+              >
+                <X size={16} className="text-text-muted" />
+              </Pressable>
+            </View>
+            <Button size="md" variant="secondary" onPress={openBatterySettings}>
+              Open battery settings
+            </Button>
+          </View>
+        )}
+
+        {balanceGaps[0] && (
+          <View className="gap-2 rounded-card bg-haldi-soft p-4">
+            <View className="flex-row items-start justify-between gap-2">
+              <View className="flex-1 gap-0.5">
+                <Text variant="body-strong">
+                  {formatINR(balanceGaps[0].missingPaise)} left your account (••{balanceGaps[0].last4}). Add it?
+                </Text>
+                <Text variant="caption">
+                  Your bank balance dropped between messages without a matching payment record.
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss missing payment suggestion"
+                onPress={() => mutate((db) => dismissBalanceGap(db, balanceGaps[0]!.id))}
+                className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
+              >
+                <X size={16} className="text-text-muted" />
+              </Pressable>
+            </View>
+            <Button
+              size="md"
+              onPress={() => {
+                const gap = balanceGaps[0]!;
+                mutate((db) => dismissBalanceGap(db, gap.id));
+                openAdd({ amountPaise: gap.missingPaise });
+              }}
+            >
+              Add payment
+            </Button>
+          </View>
+        )}
+
         {showSmsGapBanner && (
           <View className="flex-row items-center justify-between gap-2 rounded-card border border-border bg-surface px-4 py-2.5">
             <Text variant="caption" className="flex-1 text-text-muted">
@@ -234,6 +323,37 @@ export default function Home() {
             >
               <X size={16} className="text-text-muted" />
             </Pressable>
+          </View>
+        )}
+
+        {showBackupReminder && (
+          <View className="gap-2 rounded-card border border-border bg-surface p-4">
+            <View className="flex-row items-start justify-between gap-2">
+              <View className="flex-1 gap-0.5">
+                <Text variant="body-strong">Back up your Kharcha data</Text>
+                <Text variant="caption">
+                  No encrypted backup saved recently. A forgotten recovery phrase or password cannot be reset.
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss backup reminder"
+                onPress={() => mutate((db) => setSetting(db, BACKUP_REMINDER_DISMISSED_AT_KEY, String(now)))}
+                className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
+              >
+                <X size={16} className="text-text-muted" />
+              </Pressable>
+            </View>
+            <Button
+              size="md"
+              variant="secondary"
+              onPress={() => {
+                mutate((db) => setSetting(db, BACKUP_REMINDED_AT_KEY, String(now)));
+                router.push("/backup");
+              }}
+            >
+              Back up now
+            </Button>
           </View>
         )}
 

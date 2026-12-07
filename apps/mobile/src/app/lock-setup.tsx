@@ -6,6 +6,7 @@ import { isValidPin } from "@/lib/pin";
 import { useLock } from "@/lock/lock";
 import { AppSwitch, Button, Input, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 
 /** Choose a PIN (and optionally fingerprint/face) to turn on the app lock (A3). */
 export default function LockSetup() {
@@ -40,7 +41,7 @@ export default function LockSetup() {
   }
 
   return (
-    <Screen title="App lock" showSettings={false}>
+    <Screen title={SCREEN_COPY.lockSetup.title} subtitle={SCREEN_COPY.lockSetup.subtitle} showSettings={false}>
       <View className="gap-4 px-5">
         <Text variant="caption">
           Kharcha will ask for this PIN when you open it. If you forget it, use fingerprint or face unlock if enabled. Otherwise, you’ll need to reinstall Kharcha and restore a backup; changes since that backup will be lost.

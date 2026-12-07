@@ -18,6 +18,7 @@ import android.provider.Telephony
 import android.util.Base64
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.documentfile.provider.DocumentFile
 import expo.modules.kotlin.Promise
@@ -403,6 +404,26 @@ class KharchaSmsModule : Module() {
         pendingSave = null
         promise.reject("E_FILE_SAVE", err.message, err)
       }
+    }
+
+    AsyncFunction("shareTextFile") { filename: String, mimeType: String, content: String ->
+      val safeName = File(filename).name.ifBlank { "kharcha-backup.kharcha" }
+      val backupDir = File(context.cacheDir, "backups").apply { mkdirs() }
+      val cutoff = System.currentTimeMillis() - 30 * 60_000L
+      backupDir.listFiles()?.forEach { old -> if (old.lastModified() < cutoff) old.delete() }
+      val file = File(backupDir, safeName)
+      file.writeText(content, Charsets.UTF_8)
+      val uri = FileProvider.getUriForFile(context, "${context.packageName}.backupfileprovider", file)
+      val shareIntent =
+        Intent(Intent.ACTION_SEND).apply {
+          type = mimeType
+          putExtra(Intent.EXTRA_STREAM, uri)
+          putExtra(Intent.EXTRA_SUBJECT, safeName)
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+      val chooser = Intent.createChooser(shareIntent, "Send encrypted backup")
+      appContext.throwingActivity.startActivity(chooser)
+      true
     }
 
     AsyncFunction("pickTextFile") { mimeType: String, promise: Promise ->

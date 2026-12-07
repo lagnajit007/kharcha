@@ -1,4 +1,4 @@
-import { persistBackupAndRecord } from "./backup-record";
+import { formatBackupSettingsHint, formatBackupSummary, persistBackupAndRecord } from "./backup-record";
 
 describe("persistBackupAndRecord", () => {
   it("records the timestamp only after the file save succeeds", async () => {
@@ -23,5 +23,17 @@ describe("persistBackupAndRecord", () => {
 
     await expect(persistBackupAndRecord(jest.fn().mockRejectedValue(error), record, () => 1234)).rejects.toBe(error);
     expect(record).not.toHaveBeenCalled();
+  });
+});
+
+describe("backup destination formatting", () => {
+  it("formats empty, today, and multi-day backup labels with destination", () => {
+    const now = Date.parse("2026-12-07T12:00:00+05:30");
+    expect(formatBackupSettingsHint(0, "", now)).toContain("before switching phones");
+    expect(formatBackupSettingsHint(now - 3 * 86_400_000, "shared", now)).toBe("Last backup: 3 days ago · Shared");
+    expect(formatBackupSettingsHint(now - 86_400_000, "folder", now)).toBe("Last backup: 1 day ago · Folder");
+    expect(formatBackupSummary(0, "", now)).toContain("No backup saved yet");
+    expect(formatBackupSummary(now, "shared", now)).toContain(" · Shared");
+    expect(formatBackupSummary(now, "device", now)).toContain(" · Device");
   });
 });

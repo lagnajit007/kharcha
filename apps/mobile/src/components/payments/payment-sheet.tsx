@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { Keyboard, Pressable, ScrollView, View, type TextInput } from "react-native";
+import { Keyboard, Pressable, View, type TextInput } from "react-native";
 import * as Crypto from "expo-crypto";
 import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import * as Haptics from "expo-haptics";
@@ -7,10 +7,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDb, useQuery } from "@/db/provider";
 import { getSetting, InputError, listItems, listShops, savePayment, setSetting, suggestItems, updatePayment, type PaymentRow } from "@/db/repo";
 import { formatINR, parseRupees } from "@/lib/money";
+import { fillLastWithRemainder } from "@/lib/split";
+import { ItemSplitTree } from "@/components/kharcha/ItemSplitTree";
 import { BETA_FEATURES } from "@/lib/features";
-import { UPI_APPS } from "@/lib/starter";
+import { UPI_APPS, appLabel, itemEmoji } from "@/data/seed";
+import { rankItemSuggestions } from "@/logic/suggestions";
 import { dispatchPendingAlerts } from "@/capture/alerts";
-import { Button, Chip, Text, cn, inputClass } from "@/components/ui/primitives";
+import { Button, Chip, ListGroup, Text, cn, inputClass } from "@/components/ui/primitives";
+import { PickerSheet, type PickerOption } from "@/components/ui/PickerSheet";
+import { RowLink } from "@/components/ui/RowLink";
 import { useThemeColors } from "@/components/ui/theme";
 import {
   buildInput,
@@ -23,8 +28,11 @@ import {
   updateSplitForSelection,
 } from "./payment-form";
 
-const MAX_SHOP_CHIPS = 6;
+const MAX_SHOP_CHIPS = 4;
 const LAST_UPI_APP_KEY = "payments.lastUpiApp";
+const DAY_CHOICES = ["Today", "Yesterday", "2 days ago"] as const;
+const DATE_OPTIONS: PickerOption[] = DAY_CHOICES.map((label, idx) => ({ value: String(idx), label }));
+const UPI_APP_OPTIONS: PickerOption[] = UPI_APPS.map((a) => ({ value: a.value, label: a.label }));
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
 const fieldClass = inputClass;
@@ -74,6 +82,12 @@ export function PaymentForm({
   const [itemDraft, setItemDraft] = useState("");
   const [note, setNote] = useState(seed?.note ?? "");
   const [dayOffset, setDayOffset] = useState(0);
+  const [appPickerOpen, setAppPickerOpen] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [itemPickerOpen, setItemPickerOpen] = useState(false);
+  const [showMoreDetails, setShowMoreDetails] = useState(Boolean(seed?.note));
+  const [showCustomItem, setShowCustomItem] = useState(false);
+  const [swapItemKey, setSwapItemKey] = useState<string | null>(null);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [footerHeight, setFooterHeight] = useState(96);
@@ -98,28 +112,46 @@ export function PaymentForm({
     [matched?.id, amountPaise],
   );
 
-  // Items: this shop's usual items first (shop memory), then everything else A–Z.
-  const itemChips = useMemo(() => {
-    const first = suggestions.map((s) => ({ key: keyForItem(s.itemId), label: s.name }));
-    const seen = new Set(first.map((c) => c.key));
-    const rest = items
-      .filter((i) => !seen.has(keyForItem(i.id)))
-      .map((i) => ({ key: keyForItem(i.id), label: i.name }));
-    return [
-      ...first,
-      ...rest,
-      ...newItems.map((n) => ({ key: keyForNew(n), label: n })),
-      ...unlinkedKeys.map((key) => ({ key, label: "Unlinked receipt line" })),
+  // Spec 03: rank via pure weighted suggestions helper and expose max 3 item suggestions + "More".
+  const { topItemChips, allPickerOptions, itemChips } = useMemo(() => {
+    const statById = new Map(suggestions.map((s) => [s.itemId, s]));
+    const ranked = rankItemSuggestions({
+      candidates: items.map((it, idx) => {
+        const st = statById.get(it.id);
+        return {
+          itemId: it.id,
+          name: it.name,
+          categoryName: it.categoryName,
+          shopCount: st?.timesChosen ?? 0,
+          shopAmountCount: st && amountPaise ? st.timesChosen : 0,
+          timeOfDayCount: 0,
+          lastUsedAt: st ? 10_000 - idx : 1_000 - idx,
+        };
+      }),
+      amountPaise,
+    });
+    const rankedList = [...ranked.top3, ...ranked.rest].map((r) => ({
+      key: keyForItem(r.itemId),
+      label: r.name,
+      categoryName: r.categoryName ?? undefined,
+    }));
+    const customList = [
+      ...newItems.map((n) => ({ key: keyForNew(n), label: n, categoryName: undefined })),
+      ...unlinkedKeys.map((key) => ({ key, label: "Unlinked receipt line", categoryName: undefined })),
     ];
-  }, [suggestions, items, newItems, unlinkedKeys]);
-
-  const visibleItemChips = useMemo(() => {
-    const q = norm(itemDraft);
-    if (q) return itemChips.filter((c) => norm(c.label).includes(q)).slice(0, 24);
-    const chosen = itemChips.filter((c) => selected.includes(c.key));
-    const rest = itemChips.filter((c) => !selected.includes(c.key)).slice(0, Math.max(0, 24 - chosen.length));
-    return [...chosen, ...rest];
-  }, [itemChips, itemDraft, selected]);
+    const allChips = [...rankedList, ...customList];
+    const top3Keys = new Set(ranked.top3.map((r) => keyForItem(r.itemId)));
+    const visibleChips = [
+      ...allChips.filter((c) => top3Keys.has(c.key) || selected.includes(c.key)),
+    ];
+    const pickerOpts: PickerOption[] = allChips.map((c) => ({
+      value: c.key,
+      label: c.label,
+      subtitle: c.categoryName,
+      emoji: itemEmoji(c.label, c.categoryName),
+    }));
+    return { topItemChips: visibleChips, allPickerOptions: pickerOpts, itemChips: allChips };
+  }, [suggestions, items, amountPaise, newItems, unlinkedKeys, selected]);
 
   const shopChips = useMemo(() => {
     const q = norm(shopName);
@@ -298,38 +330,44 @@ export function PaymentForm({
         </View>
 
         <View className="gap-2">
-          <Text variant="label">Paid with</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
-            {UPI_APPS.map((a) => (
-              <Chip key={a.value} label={a.label} selected={upiApp === a.value} onPress={() => setUpiApp(a.value)} />
-            ))}
-          </ScrollView>
-        </View>
-
-        <View className="gap-2">
           <Text variant="label">What did you buy?</Text>
           <View className="flex-row flex-wrap gap-2">
-            {visibleItemChips.map((c) => (
+            {topItemChips.map((c) => (
               <Chip key={c.key} label={c.label} selected={selected.includes(c.key)} onPress={() => toggle(c.key)} />
             ))}
+            <Chip label="More" onPress={() => setItemPickerOpen(true)} />
           </View>
-          <View className="flex-row items-center gap-2">
-            <BottomSheetTextInput
-              accessibilityLabel="Something else?"
-              placeholder="Something else?"
-              placeholderTextColor={colors.textFaint}
-              value={itemDraft}
-              onChangeText={setItemDraft}
-              onFocus={scrollFieldIntoView}
-              onSubmitEditing={addItem}
-              className={cn(fieldClass, "flex-1")}
-              maxLength={60}
-            />
-            <Button variant="secondary" onPress={addItem} disabled={!itemDraft.trim()}>
-              Add
-            </Button>
-          </View>
+          {showCustomItem && (
+            <View className="flex-row items-center gap-2 pt-1">
+              <BottomSheetTextInput
+                accessibilityLabel="Something else?"
+                placeholder="Something else?"
+                placeholderTextColor={colors.textFaint}
+                value={itemDraft}
+                onChangeText={setItemDraft}
+                onFocus={scrollFieldIntoView}
+                onSubmitEditing={addItem}
+                className={cn(fieldClass, "flex-1")}
+                maxLength={60}
+              />
+              <Button variant="secondary" onPress={addItem} disabled={!itemDraft.trim()}>
+                Add
+              </Button>
+            </View>
+          )}
         </View>
+
+        <ListGroup>
+          <RowLink label="Paid with" value={appLabel(upiApp)} onPress={() => setAppPickerOpen(true)} />
+          {!editing && (
+            <RowLink label="Date" value={DAY_CHOICES[dayOffset] ?? "Today"} onPress={() => setDatePickerOpen(true)} />
+          )}
+          <RowLink
+            label="More details"
+            value={note.trim() ? "Note added" : showMoreDetails ? "Hide" : "Note"}
+            onPress={() => setShowMoreDetails((v) => !v)}
+          />
+        </ListGroup>
 
         {discountPaise > 0 && (
           <View className="flex-row items-center justify-between rounded-input bg-surface-muted px-3 py-2">
@@ -378,84 +416,125 @@ export function PaymentForm({
           </View>
         )}
 
-        {(selected.length >= 2 || (selected.length === 1 && discountPaise > 0)) && (
-          <View className="gap-2">
-            <Text variant="label">Split the amount</Text>
-            {selected.map((key) => {
-              const q = qtyByKey[key] ?? 1;
-              return (
-                <View key={key} className="flex-row items-center gap-2">
-                  <Text className="flex-1" numberOfLines={1}>
-                    {labelFor(key)}
-                  </Text>
-                  <View className="flex-row items-center gap-1 rounded-full bg-surface-muted px-1.5 py-1">
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Decrease quantity for ${labelFor(key)}`}
-                      hitSlop={6}
-                      onPress={() => setQtyByKey((prev) => ({ ...prev, [key]: Math.max(1, q - 1) }))}
-                      className="h-9 w-9 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
-                    >
-                      <Text variant="label">−</Text>
-                    </Pressable>
-                    <Text variant="label" className="w-5 text-center" style={{ fontVariant: ["tabular-nums"] }}>
-                      {q}
-                    </Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Increase quantity for ${labelFor(key)}`}
-                      hitSlop={6}
-                      onPress={() => setQtyByKey((prev) => ({ ...prev, [key]: Math.min(99, q + 1) }))}
-                      className="h-9 w-9 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
-                    >
-                      <Text variant="label">+</Text>
-                    </Pressable>
-                  </View>
-                  <BottomSheetTextInput
-                    accessibilityLabel={`Amount for ${labelFor(key)}`}
-                    keyboardType="decimal-pad"
-                    value={splitText[key] ?? ""}
-                    onChangeText={(t) => setSplitText({ ...splitText, [key]: t })}
-                    className={cn(fieldClass, "w-28 text-right")}
-                  />
-                </View>
-              );
-            })}
-            <Text
-              className={status?.state === "ok" ? "text-label text-credit" : "text-label text-sindoor"}
-              accessibilityLiveRegion="polite"
-            >
-              {!status
-                ? "Enter the amount first"
-                : status.state === "ok"
-                  ? "Adds up to the total"
-                  : status.state === "left"
-                    ? `${formatINR(status.diff)} left to assign`
-                    : `${formatINR(status.diff)} over the total`}
+        {amountPaise && selected.length < 2 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Split items"
+            onPress={() => setItemPickerOpen(true)}
+            className="min-h-10 self-start justify-center active:opacity-75"
+          >
+            <Text variant="label" className="text-neem">
+              Split into multiple items
             </Text>
-          </View>
-        )}
+          </Pressable>
+        ) : null}
 
-        {!editing && (
-          <View className="flex-row gap-2">
-            {["Today", "Yesterday", "2 days ago"].map((label, i) => (
-              <Chip key={label} label={label} selected={dayOffset === i} onPress={() => setDayOffset(i)} />
-            ))}
-          </View>
-        )}
-
-        <View className="gap-2">
-          <Text variant="label">Note (optional)</Text>
-          <BottomSheetTextInput
-            accessibilityLabel="Note"
-            value={note}
-            onChangeText={setNote}
-            onFocus={scrollFieldIntoView}
-            className={fieldClass}
-            maxLength={500}
+        {(selected.length >= 2 || (selected.length === 1 && discountPaise > 0)) && (
+          <ItemSplitTree
+            editable
+            useBottomSheetInputs
+            shopLabel={shopName.trim() || "Payment"}
+            totalPaise={(amountPaise ?? 0) + discountPaise}
+            status={status}
+            rows={selected.map((key) => ({
+              key,
+              label: labelFor(key),
+              qty: qtyByKey[key] ?? 1,
+              amountText: splitText[key] ?? "",
+            }))}
+            onChangeAmount={(key, next) => setSplitText((prev) => ({ ...prev, [key]: next }))}
+            onSwapItem={(key) => {
+              setSwapItemKey(key);
+              setItemPickerOpen(true);
+            }}
+            onChangeQty={(key, delta) =>
+              setQtyByKey((prev) => ({ ...prev, [key]: Math.min(99, Math.max(1, (prev[key] ?? 1) + delta)) }))
+            }
+            onSplitEqually={() => setSplitText(evenSplit(amountPaise, selected, discountPaise))}
+            onFillRemainder={() => {
+              const target = (amountPaise ?? 0) + discountPaise;
+              const filled = fillLastWithRemainder(
+                target,
+                selected.map((k) => parseRupees(splitText[k] ?? "")),
+              );
+              const nextMap: Record<string, string> = {};
+              selected.forEach((k, idx) => {
+                const paise = filled[idx] ?? 0;
+                nextMap[k] = (paise / 100).toFixed(2).replace(/\.00$/, "");
+              });
+              setSplitText(nextMap);
+            }}
+            onAddItem={() => {
+              setSwapItemKey(null);
+              setItemPickerOpen(true);
+            }}
           />
-        </View>
+        )}
+
+        {showMoreDetails && (
+          <View className="gap-2">
+            <Text variant="label">Note (optional)</Text>
+            <BottomSheetTextInput
+              accessibilityLabel="Note"
+              value={note}
+              onChangeText={setNote}
+              onFocus={scrollFieldIntoView}
+              className={fieldClass}
+              maxLength={500}
+            />
+          </View>
+        )}
       </BottomSheetScrollView>
+
+      <PickerSheet
+        open={itemPickerOpen}
+        title={swapItemKey ? "Replace item" : "What did you buy?"}
+        value={swapItemKey ?? selected[0] ?? null}
+        options={allPickerOptions}
+        onSelect={(key) => {
+          if (swapItemKey) {
+            if (!selected.includes(key)) {
+              const replaced = selected.map((k) => (k === swapItemKey ? key : k));
+              const nextSplit = { ...splitText };
+              nextSplit[key] = nextSplit[swapItemKey] ?? "";
+              delete nextSplit[swapItemKey];
+              setSelected(replaced);
+              setSplitText(nextSplit);
+            }
+            setSwapItemKey(null);
+            return;
+          }
+          toggle(key);
+        }}
+        onClose={() => {
+          setSwapItemKey(null);
+          setItemPickerOpen(false);
+        }}
+        footerAction={{
+          label: "+ New item",
+          onPress: () => {
+            setSwapItemKey(null);
+            setShowCustomItem(true);
+            scrollFieldIntoView();
+          },
+        }}
+      />
+      <PickerSheet
+        open={appPickerOpen}
+        title="Paid with"
+        value={upiApp}
+        options={UPI_APP_OPTIONS}
+        onSelect={setUpiApp}
+        onClose={() => setAppPickerOpen(false)}
+      />
+      <PickerSheet
+        open={datePickerOpen}
+        title="Date"
+        value={String(dayOffset)}
+        options={DATE_OPTIONS}
+        onSelect={(v) => setDayOffset(Number(v) || 0)}
+        onClose={() => setDatePickerOpen(false)}
+      />
 
       {/* Save stays in view so a known shop is amount → shop → Save, without scrolling. */}
       <View

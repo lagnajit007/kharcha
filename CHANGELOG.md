@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0-beta.2] - 2026-12-07
+
+### Added
+- **Foundation tokens & primitives (Spec 01):** Centralized color, spacing, radius, typography, and motion (`useMotion` respecting reduced motion), `ScreenHeader`, `RowLink`, searchable `PickerSheet`, `PressableScale`, `Skeleton` (`useDelayedLoading`), plain factual copy module, and strict ESLint enforcement (`no-console` and zero raw hex outside theme/brand modules).
+- **Navigation & swipeable onboarding (Spec 02):** Contextual 1-line screen subtitles across tabs and pushed routes, unified back headers, 3-step horizontal swipeable intro carousel with top-right `Skip` and back-navigation recovery, plus `Replay intro` in Settings.
+- **Decluttered Add Payment & smart ranking (Spec 03):** Ranked 3 suggested item chips (`shop+amount > shop > time-of-day > recent > starter`) + searchable `More` picker, `<RowLink>` rows for `Paid with` and `Date`, collapsible `More details` for notes, and capped day groups (`7` visible + `See all (N)`) on Payments.
+- **Itemized split tree (Spec 04):** Linear-style `1px` vertical trunk `ItemSplitTree` inside Add payment (`+ Add item`, `Split equally`, `Fill last with remainder`, live `Left to assign` feedback) and read-only itemized breakdown in Payment Detail.
+- **Capture fallbacks & bank statement CSV import (Spec 05):** Running `(bank, last4)` balance-gap detection (`₹X left your account (••1234). Add it?`), dismissible battery-optimization helper card, and on-device Indian bank statement CSV parser/importer with UPI/amount dedupe.
+- **Micro features (Spec 07):** 5-second undoable shop and item merges (`useUndoableMerge`), non-nagging week-1 / 14-day backup reminder respecting quiet hours, and Android Quick Settings tile (`AddPaymentTileService`) deep-linking to Add payment.
+- **Recovery phrase & share-sheet backup (Spec 08):** Offline 2048-word BIP-39 12-word recovery phrase generator with 3-word confirmation check (alongside optional 8+ char password), native Android `FileProvider` share-sheet export (`Back up now`), SAF folder copy warnings, last-backup destination status in Settings & Backup, 5-failure restore cooldown backoff, `No backup? Rebuild from a bank statement` shortcut, and Google Find Hub safety link.
+
 ## [1.0.0-beta.1] - 2026-12-06
 
 ### Added

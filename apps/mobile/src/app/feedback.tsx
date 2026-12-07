@@ -29,6 +29,7 @@ import {
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { Button, Card, Chip, Input, Section, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 import { useThemeColors } from "@/components/ui/theme";
 
 function makeUuid() {
@@ -126,7 +127,7 @@ export default function FeedbackScreen() {
 
   if (sent) {
     return (
-      <Screen title="Send feedback" showSettings={false}>
+      <Screen title={SCREEN_COPY.feedback.title} subtitle={SCREEN_COPY.feedback.subtitle} showSettings={false}>
         <View className="flex-1 justify-center gap-4 px-5 pb-10">
           <Card className="gap-2">
             <Text variant="heading">Thanks. We got it.</Text>

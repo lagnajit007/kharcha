@@ -26,8 +26,8 @@ module.exports = defineConfig([
     },
   },
   {
-    files: ["src/components/**/*.{ts,tsx}"],
-    ignores: ["src/components/ui/theme.tsx", "**/*.test.ts", "**/*.test.tsx"],
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/theme/colors.ts", "src/components/ui/theme.tsx", "src/merchants/bundled.ts", "**/*.test.ts", "**/*.test.tsx"],
     rules: {
       "no-restricted-syntax": [
         "error",

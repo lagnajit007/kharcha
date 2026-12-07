@@ -23,11 +23,15 @@ import {
   requestNotificationRebind,
   setNotificationsEnabled,
 } from "@/capture/notifications";
+import { importBankStatementCsv } from "@/capture/statement";
+import { filesAvailable, pickDocumentFile } from "@/lib/files";
+import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { BETA_FEATURES } from "@/lib/features";
 import { useNow } from "@/hooks/use-now";
 import { AppSwitch, Button, Card, Chip, Divider, Section, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 import { ChevronDown, ChevronRight, ShieldCheck, Smartphone } from "@/components/ui/icons";
 
 function StatusPill({ label, tone }: { label: string; tone: "good" | "warn" | "bad" | "muted" }) {
@@ -67,8 +71,10 @@ const READ = [
 /** Automatic capture (PRD B1, B2): what gets read, the import range, then on/off and status. */
 export default function Capture() {
   const { mutate } = useDb();
+  const { notify } = usePaymentsUi();
   const capture = useCapture();
   const now = useNow();
+  const [importingCsv, setImportingCsv] = useState(false);
   const days = useQuery((db) => Number(getSetting(db, SMS_IMPORT_DAYS_KEY, "90")));
   const lastProcessed = useQuery((db) => Number(getSetting(db, LAST_PROCESSED_KEY, "0")));
   const unrecognised = useQuery(countUnrecognised);
@@ -79,7 +85,7 @@ export default function Capture() {
 
   if (!BETA_FEATURES.smsCapture) {
     return (
-      <Screen title="Bank SMS capture" showSettings={false}>
+      <Screen title="Bank SMS capture" subtitle={SCREEN_COPY.capture.subtitle} showSettings={false}>
         <View className="px-5">
           <Text>Bank SMS capture is not in this beta. Add payments manually.</Text>
         </View>
@@ -122,7 +128,7 @@ export default function Capture() {
 
   if (!smsAvailable()) {
     return (
-      <Screen title="Automatic capture" showSettings={false}>
+      <Screen title={SCREEN_COPY.capture.title} subtitle={SCREEN_COPY.capture.subtitle} showSettings={false}>
         <View className="px-5">
           <Text>Automatic capture needs the Android app. You can keep adding payments by hand.</Text>
         </View>
@@ -148,8 +154,30 @@ export default function Capture() {
           ? { label: "Limited by Android", tone: "warn" }
           : { label: "Active", tone: "good" };
 
+  async function handleImportStatementCsv() {
+    if (!filesAvailable()) {
+      Alert.alert("Unavailable here", "Statement import requires the Android app.");
+      return;
+    }
+    setImportingCsv(true);
+    try {
+      const raw = await pickDocumentFile();
+      if (!raw) return;
+      const stats = mutate((db) => importBankStatementCsv(db, raw));
+      if (stats.seen === 0) {
+        Alert.alert("No statement rows found", "Choose a CSV bank statement with Date, Narration, and Debit/Credit columns.");
+        return;
+      }
+      notify(`Imported ${stats.imported} ${stats.imported === 1 ? "payment" : "payments"} (${stats.duplicates} skipped)`);
+    } catch {
+      Alert.alert("Could not read CSV file", "Make sure the file is a valid UTF-8 bank statement CSV.");
+    } finally {
+      setImportingCsv(false);
+    }
+  }
+
   return (
-    <Screen title="Automatic capture" showSettings={false}>
+    <Screen title={SCREEN_COPY.capture.title} subtitle={SCREEN_COPY.capture.subtitle} showSettings={false}>
       <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
         {(capture.enabled || capture.notificationsEnabled) && (
           <Section title="Capture status">
@@ -295,6 +323,15 @@ export default function Capture() {
             </Section>
           </>
         )}
+
+        <Section title="Bank statement import (CSV)">
+          <Text variant="caption">
+            Import a downloaded bank statement CSV directly on this phone. Matching payments already recorded are skipped.
+          </Text>
+          <Button variant="secondary" loading={importingCsv} onPress={handleImportStatementCsv}>
+            Import bank statement CSV
+          </Button>
+        </Section>
 
         {BETA_FEATURES.notificationCapture && notificationCaptureAvailable() && (
           <Section

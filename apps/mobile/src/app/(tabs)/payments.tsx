@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button, Chip, Empty, SearchField, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 import {
   Calendar,
   ChevronDown,
@@ -49,8 +50,12 @@ import {
 import { useQuickAddScrollReporter } from "@/components/navigation/quick-add-scroll-context";
 import { useMonthPeriod } from "@/components/period/month-period";
 
+const DAY_GROUP_VISIBLE_CAP = 7;
+
 type ListEntry =
-  { type: "day"; key: string; label: string; total: number } | { type: "payment"; key: string; payment: Row };
+  | { type: "day"; key: string; label: string; total: number }
+  | { type: "payment"; key: string; payment: Row }
+  | { type: "seeAll"; key: string; dayKey: string; totalInGroup: number };
 
 const STATUS_TABS = [
   { id: undefined, label: "All" },
@@ -77,6 +82,7 @@ export default function Payments() {
   const listRef = useRef<ComponentRef<typeof FlashList<ListEntry>>>(null);
   const [query, setQuery] = useState("");
   const [staged, setStaged] = useState<StagedFilters>(EMPTY_STAGED_FILTERS);
+  const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({});
   const deferredQuery = useDeferredValue(query);
   const filterSig = useMemo(() => JSON.stringify({ q: deferredQuery, s: staged, monthOffset }), [deferredQuery, staged, monthOffset]);
   const [paging, setPaging] = useState({ sig: filterSig, limit: 150 });
@@ -118,13 +124,19 @@ export default function Payments() {
 
   const entries = useMemo<ListEntry[]>(() => {
     const out: ListEntry[] = [];
+    const searching = query.trim().length > 0;
     for (const g of groupByDay(rows, now)) {
       const total = dailyTotals[g.key] ?? 0;
       out.push({ type: "day", key: `d${g.key}`, label: g.label, total });
-      for (const p of g.items) out.push({ type: "payment", key: `p${p.id}`, payment: p });
+      const expanded = searching || !!expandedDays[g.key];
+      const visible = expanded ? g.items : g.items.slice(0, DAY_GROUP_VISIBLE_CAP);
+      for (const p of visible) out.push({ type: "payment", key: `p${p.id}`, payment: p });
+      if (!expanded && g.items.length > DAY_GROUP_VISIBLE_CAP) {
+        out.push({ type: "seeAll", key: `sa${g.key}`, dayKey: g.key, totalInGroup: g.items.length });
+      }
     }
     return out;
-  }, [rows, now, dailyTotals]);
+  }, [rows, now, dailyTotals, expandedDays, query]);
 
   useEffect(() => {
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -206,7 +218,7 @@ export default function Payments() {
 
   if (!anyPayments) {
     return (
-      <Screen title="Payments" bottomInset={false}>
+      <Screen title={SCREEN_COPY.payments.title} subtitle={SCREEN_COPY.payments.subtitle} bottomInset={false}>
         <Empty
           layout="centered"
           illustration="emptyPaymentsLedger"
@@ -232,7 +244,7 @@ export default function Payments() {
   }
 
   return (
-    <Screen title="Payments" bottomInset={false}>
+    <Screen title={SCREEN_COPY.payments.title} subtitle={SCREEN_COPY.payments.subtitle} bottomInset={false}>
       <View className="gap-3 px-5 pb-2">
         <SearchField value={query} onChangeText={setQuery} placeholder="Search merchant, item or note" />
 
@@ -293,7 +305,7 @@ export default function Payments() {
 
         {activeChips.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
-            {activeChips.map((c) => (
+            {activeChips.slice(0, 3).map((c) => (
               <Chip key={c.key} label={c.label} suggested onPress={c.clear} />
             ))}
             <Chip label="Clear all" onPress={() => setStaged(EMPTY_STAGED_FILTERS)} />
@@ -333,6 +345,17 @@ export default function Payments() {
                   Own spend · {formatINR(e.total)}
                 </Text>
               </View>
+            ) : e.type === "seeAll" ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`See all ${e.totalInGroup} payments for this day`}
+                onPress={() => setExpandedDays((prev) => ({ ...prev, [e.dayKey]: true }))}
+                className="mx-5 my-1 min-h-11 items-center justify-center rounded-input bg-surface-muted px-4 active:opacity-80"
+              >
+                <Text variant="label" className="text-neem">
+                  See all ({e.totalInGroup})
+                </Text>
+              </Pressable>
             ) : (
               <View className="px-5">
                 <TransactionRow

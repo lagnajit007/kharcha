@@ -11,6 +11,7 @@ import {
 } from "@/db/repo";
 import { BUNDLED_BRANDS } from "@/merchants/bundled";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
+import { useUndoableMerge } from "@/hooks/use-undoable-merge";
 import { MerchantAvatar } from "@/components/kharcha/merchant-avatar";
 import {
   AlertDialog,
@@ -39,6 +40,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button, Chip, Empty, Input, SearchField, Text, cn, inputClass } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 import { EllipsisVertical, GitMerge, Pencil, Wallet } from "@/components/ui/icons";
 
 const fieldClass = cn(inputClass, "flex-1");
@@ -50,7 +52,12 @@ const fieldClass = cn(inputClass, "flex-1");
 export default function Shops() {
   const { mutate } = useDb();
   const { notify } = usePaymentsUi();
-  const shops = useQuery(listShopDetails);
+  const { pendingHiddenIds, scheduleMerge } = useUndoableMerge(notify);
+  const allShops = useQuery(listShopDetails);
+  const shops = useMemo(
+    () => (pendingHiddenIds.length ? allShops.filter((s) => !pendingHiddenIds.includes(s.id)) : allShops),
+    [allShops, pendingHiddenIds],
+  );
   const [openId, setOpenId] = useState<number | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState<string>();
@@ -160,7 +167,7 @@ export default function Shops() {
   }
 
   return (
-    <Screen title="Shop names" showSettings={false}>
+    <Screen title={SCREEN_COPY.shops.title} subtitle={SCREEN_COPY.shops.subtitle} showSettings={false}>
       <FlatList
         data={shops}
         keyExtractor={(s) => String(s.id)}
@@ -453,7 +460,7 @@ export default function Shops() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               {mergeConfirm
-                ? `${mergeConfirm.from.payments} ${mergeConfirm.from.payments === 1 ? "payment" : "payments"} from "${mergeConfirm.from.displayName}" will move to "${mergeConfirm.into.displayName}", along with its names and UPI IDs. This can't be undone.`
+                ? `${mergeConfirm.from.payments} ${mergeConfirm.from.payments === 1 ? "payment" : "payments"} from "${mergeConfirm.from.displayName}" will move to "${mergeConfirm.into.displayName}", along with its names and UPI IDs. You can undo for 5 seconds.`
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -464,9 +471,10 @@ export default function Shops() {
                 if (!mergeConfirm) return;
                 const { from, into } = mergeConfirm;
                 setMergeConfirm(null);
-                mutate((db) => mergeShops(db, from.id, into.id));
                 if (openId === from.id) setOpenId(null);
-                notify(`Merged into "${into.displayName}"`);
+                scheduleMerge(from.id, `Merged into "${into.displayName}"`, () =>
+                  mutate((db) => mergeShops(db, from.id, into.id)),
+                );
               }}
             >
               Merge

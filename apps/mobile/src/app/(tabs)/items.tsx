@@ -21,6 +21,7 @@ import { Calendar, ChartColumn, ChevronDown, ChevronRight } from "@/components/u
 import { Button, Chip, Divider, Empty, Section, Text, cn, inputClass } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 import { GoalCard } from "@/components/kharcha/goal-card";
 import { IllustrationView } from "@/components/kharcha/illustrations";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
@@ -133,12 +134,12 @@ export default function Items() {
 
   if (paymentCount === 0) {
     return (
-      <Screen title="Items" bottomInset={false}>
+      <Screen title={SCREEN_COPY.items.title} subtitle={SCREEN_COPY.items.subtitle} bottomInset={false}>
         <Empty
           layout="centered"
           illustration="emptyItemsStack"
-          title="Your top items will show here"
-          body="Tag 5 payments to see where your money buys most."
+          title={SCREEN_COPY.items.emptyTitle}
+          body={SCREEN_COPY.items.emptyBody}
           action={
             <View className="w-full items-center gap-3">
               <Text variant="caption">0 of {TAGGED_NEEDED} tagged</Text>
@@ -151,7 +152,7 @@ export default function Items() {
   }
 
   return (
-    <Screen title="Items" bottomInset={false}>
+    <Screen title={SCREEN_COPY.items.title} subtitle={SCREEN_COPY.items.subtitle} bottomInset={false}>
       <ScrollView contentContainerClassName="gap-3 px-5 pb-28">
         <View className="flex-row items-center justify-between gap-2">
           <Pressable
