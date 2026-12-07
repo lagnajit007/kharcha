@@ -6,6 +6,7 @@ import { useDb, useQuery } from "@/db/provider";
 import { deleteEverything, exportPaymentsCsv } from "@/db/backup";
 import { getSetting } from "@/db/repo";
 import { istDayKey } from "@/lib/days";
+import { formatBackupSettingsHint } from "@/lib/backup-record";
 import { BETA_FEATURES } from "@/lib/features";
 import { filesAvailable, saveDocumentFile } from "@/lib/files";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
@@ -15,6 +16,7 @@ import { clearNotificationQueue, setNotificationsEnabled } from "@/capture/notif
 import { stopBackgroundCapture, unregisterBackgroundCapture } from "@/capture/background";
 import { hasSmsPermission, setSmsEnabled } from "@/capture/sms";
 import { useCapture } from "@/capture/capture-provider";
+import { useNow } from "@/hooks/use-now";
 import { checkForKharchaUpdate, isVersionNewer } from "@/lib/updates";
 import { KharchaMark } from "@/components/kharcha/brand-mark";
 import { AppSwitch, Chip, Divider, ListGroup, Text } from "@/components/ui/primitives";
@@ -75,6 +77,9 @@ export default function Settings() {
   const lock = useLock();
   const capture = useCapture();
   const aiEnabled = useQuery((db) => getSetting(db, AI_RECEIPT_ENABLED_KEY, "0") === "1");
+  const lastBackupAt = useQuery((db) => Number(getSetting(db, "backup.lastAt", "0")));
+  const lastBackupDest = useQuery((db) => getSetting(db, "backup.lastDestination", ""));
+  const now = useNow();
   const appVersion = Constants.expoConfig?.version ?? "1.0.0";
 
   async function handleCheckForUpdates() {
@@ -316,7 +321,7 @@ export default function Settings() {
           <Divider className="mx-4" />
           <Row
             label="Backup and restore"
-            hint="Save or restore a password-locked .kharcha file"
+            hint={formatBackupSettingsHint(lastBackupAt, lastBackupDest, now)}
             onPress={() => router.push("/backup")}
           />
           {BETA_FEATURES.csvExport && (

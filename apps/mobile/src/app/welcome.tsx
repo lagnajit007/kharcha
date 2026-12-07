@@ -5,7 +5,7 @@ import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useDb } from "@/db/provider";
 import { setSetting } from "@/db/repo";
 import { BETA_FEATURES } from "@/lib/features";
-import { COMMON_COPY } from "@/i18n/strings";
+import { BACKUP_COPY, COMMON_COPY } from "@/i18n/strings";
 import { useMotion } from "@/theme/motion";
 import { ChevronLeft } from "@/components/ui/icons";
 import { Button, Text, cn } from "@/components/ui/primitives";
@@ -23,6 +23,7 @@ const STEPS = [
     body: BETA_FEATURES.smsCapture
       ? "Everything stays encrypted on this phone. Optional bank SMS capture never leaves your device."
       : "Nothing is read from your phone. You add payments yourself.",
+    footnote: BACKUP_COPY.lostPhoneNote,
   },
   {
     title: "Lock Kharcha with PIN or fingerprint",
@@ -128,6 +129,11 @@ export default function Welcome() {
                 {item.title}
               </Text>
               <Text className="text-center text-text-muted">{item.body}</Text>
+              {"footnote" in item && item.footnote ? (
+                <Text variant="caption" className="text-center text-text-faint">
+                  {item.footnote}
+                </Text>
+              ) : null}
             </View>
           </View>
         ))}

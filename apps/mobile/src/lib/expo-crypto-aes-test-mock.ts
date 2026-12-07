@@ -37,6 +37,10 @@ function concat(first: Uint8Array, second: Uint8Array): Uint8Array {
   return result;
 }
 
+export function getRandomBytes(size: number): Uint8Array {
+  return new Uint8Array(randomBytes(size));
+}
+
 export async function getRandomBytesAsync(size: number): Promise<Uint8Array> {
   return new Uint8Array(randomBytes(size));
 }
