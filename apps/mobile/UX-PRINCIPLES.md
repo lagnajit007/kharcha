@@ -89,11 +89,10 @@ organised list. The category literally named "Other" exists only for items that 
 
 ## 3. Effort and speed (Fitts's law, Doherty threshold, Tesler's law)
 
-- **Thumb zone first.** Primary actions, chips and the FAB sit in the bottom 40% of the screen.
+- **Thumb zone first.** Primary actions, chips and the docked 56 dp `+` button sit in the bottom 40% of the screen.
   Top area is for reading (amounts, titles).
-- **Big targets.** Minimum 48 × 48 dp; chips at least 40 dp tall with 8 dp gaps; destructive actions never next to the primary one.
-- **Respond within 100 ms** to every tap (pressed state, haptic). Show content within 400 ms; use
-  skeletons, not spinners, if longer. Saving is optimistic: update the UI first, write to the database in the background.
+- **Big targets.** Minimum 48 × 48 dp; chips at least 44 dp tall with 8 dp gaps; destructive actions move into modal overflow menus and never sit next to the primary action.
+- **Respond within 100 ms** to every tap (pressed state, haptic). Show content within 400 ms; use layout-matched `Skeleton` shimmer (1200 ms linear; static under reduce-motion) if longer, and keep month switching at 60% opacity for <= 200 ms. Use 20 dp `Spinner` only inside buttons on slow writes (> 300 ms) and determinate import progress. Saving is optimistic: update the UI first, write to SQLite, and roll back with a snackbar if it fails.
 - **The app takes the complexity, not the user (Tesler).** Parsing, de-duplication, payee clean-up and
   categorising happen automatically; the user only confirms or corrects.
 - **Zero typing for capture.** Typing is a fallback, never the main path. Amount fields open the numeric keypad.

@@ -62,9 +62,10 @@ zig-zag edge as the brand motif, and rupee-first number styling.
 | Token            | Hex         | Use                                                          |
 | ---------------- | ----------- | ------------------------------------------------------------ |
 | `canvas`         | `#0C110E`   | App background                                               |
-| `surface`        | `#151C18`   | Cards, sheets                                                |
+| `surface`        | `#161E19`   | Cards                                                        |
+| `surface-raised` | `#1E2822`   | Sheets, sticky bars (`#FFFFFF` on light)                     |
 | `surface-muted`  | `#1E2722`   | Inputs, unselected chips                                     |
-| `border`         | `#FFFFFF14` | Borders, dividers                                            |
+| `border`         | `#FFFFFF1F` | Borders, dividers                                            |
 | `text`           | `#EEF2EC`   | Primary text                                                 |
 | `text-muted`     | `#A3ADA6`   | Secondary text                                               |
 | `text-faint`     | `#6C766F`   | Placeholders                                                 |
@@ -131,10 +132,9 @@ No exclamation marks except for genuine milestones.
 
 1. **Money card (borrowed inversion).** The Home hero is a `neem` card with the month total in `hero`
    white type, a lime "vs last month" pill, and a thin lime progress line. It is the only dark block on a light screen.
-2. **Receipt edge (Kharcha's own).** The bottom edge of the transaction detail sheet, the tag sheet and the
-   monthly recap card is a zig-zag "torn receipt" edge (8 px teeth). Use it only on these three surfaces.
+2. **Receipt edge (Kharcha's own).** Keep the torn-receipt zig-zag (8 px teeth) strictly on the monthly recap card, splash and app icon. Inside Detail, Tag, and Owed sheets, use a 1 px dashed divider (4 px dash, 4 px gap, `border` colour) between the header and body.
 3. **Item chips.** Items are pills with an optional emoji or 16 px icon. Selected = lime fill + neem text; suggested = `lime-soft` fill; unselected = `surface-muted`.
-4. **Add payment action.** On Home and Payments, show a 52 dp lime pill with a neem "+" and “Add payment” at the lower right above the bottom navigation. Collapse it to the 52 dp icon button while scrolling down; expand it at the top or while scrolling up. It opens the Add payment form directly. It is a floating action because the label names the action before the tap and it does not need a tab destination.
+4. **Add payment action.** Bottom bar = `Home · Payments · [+] · Items`. The `+` is a docked 56 dp lime circle with a neem `+` (`Add payment`), visible on all three tabs. No floating extended FAB.
 
 ---
 
@@ -142,9 +142,9 @@ No exclamation marks except for genuine milestones.
 
 **Buttons**
 
-- Primary: lime fill, neem `body-strong` text, pill, 52 dp. Pressed: `lime-strong`, scale 0.98.
+- Primary: lime fill, neem `body-strong` text, pill, 52 dp. Pressed: `lime-strong`, scale 0.98. Disabled: `surface-muted` fill + `text-faint` label (no opacity wash).
 - Secondary: transparent, 1.5 px neem border (dark: lime border), neem text.
-- Tertiary: text only, neem, underline on press.
+- `TextButton`: theme-aware link text — `neem` (`#12332A`) on light, `lime` (`#B6F36A`) on dark. Never use lime or haldi as text on light.
 - Destructive: sindoor text; confirm dialogs use a sindoor-filled button.
 - Max one primary button per screen.
 
@@ -165,7 +165,7 @@ Primary button "Save" only appears after a change; a single chip tap saves immed
 Item name + emoji, `title` amount, count ("70 packs"), a 6 dp progress bar: lime fill → haldi at ≥80% → sindoor at ≥100%.
 
 **Bottom navigation**
-Three tabs (Home, Payments, Items). The selected tab uses a lime-soft pill behind the icon only and a bold neem label below it; inactive tabs use `text-muted`. Keep this small icon highlight as the only prominent lime shape in the bar. The separate Add payment action appears only on Home and Payments.
+Four slots: Home, Payments, docked 56 dp lime `+` Add payment button, Items on a `surface-raised` bar with hairline top border. Active tab icons sit inside a `lime-soft` pill.
 
 **Inputs**
 `surface-muted` fill, radius 14, no border until focused (then 1.5 px neem). Amount input uses `hero` size, numeric keypad, ₹ prefix.
@@ -174,8 +174,8 @@ Three tabs (Home, Payments, Items). The selected tab uses a lime-soft pill behin
 Horizontal bars for breakdowns (category colour fill, ₹ label at the end). Trend lines 2 px in neem
 (dark: lime) with the current point as an 8 dp lime dot. No pie charts with more than 4 slices.
 
-**Empty states**
-One line of `heading`, one line of `body` `text-muted`, one action. Optional simple line illustration in neem at 1.5 px stroke. No stock 3D art.
+**Empty states & Illustrations**
+One line of `heading`, one line of `body` `text-muted`, optional single primary action. Soft 3D clay transparent WebP artwork rendered via `<Illustration>` / `<IllustrationView>` (`expo-image`, 200 ms fade-in, adaptive ground shadow ellipse).
 
 **Snackbar / toast**
 Neem background, white text, lime action label ("Undo"). 4 s.
@@ -243,7 +243,7 @@ colors: {
   haldi: { DEFAULT: '#F4B740', soft: '#FDF0D2' },
   sindoor: { DEFAULT: '#E5484D', soft: '#FCE4E4' },
   credit: '#2F8F4E',
-  canvas: 'var(--canvas)', surface: 'var(--surface)', 'surface-muted': 'var(--surface-muted)',
+  canvas: 'var(--canvas)', surface: 'var(--surface)', 'surface-raised': 'var(--surface-raised)', 'surface-muted': 'var(--surface-muted)',
   border: 'var(--border)', text: 'var(--text)', 'text-muted': 'var(--text-muted)', 'text-faint': 'var(--text-faint)',
 },
 borderRadius: { card: '20px', sheet: '28px', input: '14px', tile: '12px' },
