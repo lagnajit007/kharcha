@@ -1,6 +1,6 @@
 import { fireEvent, render } from "@testing-library/react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import Welcome from "./welcome";
+import Welcome from "../app/welcome";
 
 const mockMutate = jest.fn((fn: (db: unknown) => unknown) => fn({}));
 
