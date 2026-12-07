@@ -77,7 +77,7 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const { openAdd, openDetail, notify, isPendingDelete } = usePaymentsUi();
   const now = useNow();
-  const { monthOffset, openMonthPicker } = useMonthPeriod();
+  const { monthOffset, isSwitchingMonth, openMonthPicker } = useMonthPeriod();
   const [timelineOwed, setTimelineOwed] = useState<PaymentRow | null>(null);
   const timelineSheetRef = useRef<BottomSheetModal>(null);
 
@@ -187,7 +187,11 @@ export default function Home() {
 
   return (
     <Screen title="kharcha" headerBrand={<BrandLockup showBadge={false} />} bottomInset={false}>
-      <ScrollView contentContainerClassName="gap-3 px-5 pb-12" showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={{ opacity: isSwitchingMonth ? 0.6 : 1 }}
+        contentContainerClassName="gap-3 px-5 pb-12"
+        showsVerticalScrollIndicator={false}
+      >
         <MoneyCard
           monthLabel={monthName(now, monthOffset)}
           thisMonthPaise={s.thisMonthPaise}

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
@@ -9,6 +9,7 @@ import { useDb, useQuery } from "@/db/provider";
 import { earliestPaymentAt, paymentMonthOffsets } from "@/db/repo";
 import { monthAtOffset, monthOffsetForTimestamp, monthOffsetForYearMonth } from "@/lib/days";
 import { useNow } from "@/hooks/use-now";
+import { useMotion } from "@/theme/motion";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const MONTH_SHEET_SNAP_POINTS = ["70%"];
@@ -16,6 +17,7 @@ const MONTH_SHEET_SNAP_POINTS = ["70%"];
 type MonthPeriodContextValue = {
   monthOffset: number;
   earliestOffset: number;
+  isSwitchingMonth: boolean;
   setMonthOffset: (offset: number) => void;
   openMonthPicker: () => void;
 };
@@ -31,16 +33,34 @@ export function useMonthPeriod() {
 export function MonthPeriodProvider({ children }: { children: ReactNode }) {
   const { db } = useDb();
   const now = useNow();
+  const { reduced } = useMotion();
   const earliestAt = useQuery(earliestPaymentAt);
   const earliestOffset = earliestAt === null ? 0 : Math.min(0, monthOffsetForTimestamp(now, earliestAt));
   const [storedOffset, setOffset] = useState(0);
+  const [isSwitchingMonth, setIsSwitchingMonth] = useState(false);
+  const switchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const monthOffset = Math.max(earliestOffset, Math.min(0, storedOffset));
   const sheetRef = useRef<BottomSheetModal>(null);
   const [pickerYear, setPickerYear] = useState(() => monthAtOffset(now, 0).year);
   const [monthsWithData, setMonthsWithData] = useState<number[]>([0]);
+
+  useEffect(() => {
+    return () => {
+      if (switchTimerRef.current) clearTimeout(switchTimerRef.current);
+    };
+  }, []);
+
   const setMonthOffset = useCallback(
-    (offset: number) => setOffset(Math.trunc(offset)),
-    [],
+    (offset: number) => {
+      const next = Math.trunc(offset);
+      setOffset(next);
+      if (!reduced) {
+        if (switchTimerRef.current) clearTimeout(switchTimerRef.current);
+        setIsSwitchingMonth(true);
+        switchTimerRef.current = setTimeout(() => setIsSwitchingMonth(false), 160);
+      }
+    },
+    [reduced],
   );
   const openMonthPicker = useCallback(() => {
     setMonthsWithData(paymentMonthOffsets(db, now));
@@ -50,7 +70,7 @@ export function MonthPeriodProvider({ children }: { children: ReactNode }) {
   const closeMonthPicker = useCallback(() => {
     sheetRef.current?.dismiss();
   }, []);
-  const value = { monthOffset, earliestOffset, setMonthOffset, openMonthPicker };
+  const value = { monthOffset, earliestOffset, isSwitchingMonth, setMonthOffset, openMonthPicker };
 
   return (
     <MonthPeriodContext.Provider value={value}>

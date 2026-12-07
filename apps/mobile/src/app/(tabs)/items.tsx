@@ -77,7 +77,7 @@ export default function Items() {
   const { mutate } = useDb();
   const now = useNow();
   const colors = useThemeColors();
-  const { monthOffset, openMonthPicker } = useMonthPeriod();
+  const { monthOffset, isSwitchingMonth, openMonthPicker } = useMonthPeriod();
   const [tab, setTab] = useState<Tab>("item");
   const [showAllRows, setShowAllRows] = useState(false);
   const [addingGoal, setAddingGoal] = useState(false);
@@ -191,7 +191,11 @@ export default function Items() {
 
   return (
     <Screen title={SCREEN_COPY.items.title} headerRight={monthPill} bottomInset={false}>
-      <ScrollView contentContainerClassName="gap-3 px-5 pb-12" showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={{ opacity: isSwitchingMonth ? 0.6 : 1 }}
+        contentContainerClassName="gap-3 px-5 pb-12"
+        showsVerticalScrollIndicator={false}
+      >
         {left > 0 ? (
           <Card className="gap-3">
             <View className="flex-row items-center gap-1.5" accessibilityLabel={`${tagged} of ${TAGGED_NEEDED} tagged`}>

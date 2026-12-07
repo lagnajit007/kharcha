@@ -1,6 +1,7 @@
 import "../global.css";
 import { useEffect } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
@@ -18,9 +19,11 @@ import { DatabaseProvider, useDb } from "@/db/provider";
 import { LockProvider } from "@/lock/lock";
 import { PaymentsUiProvider } from "@/components/payments/payments-ui";
 import { CaptureProvider } from "@/capture/capture-provider";
-import { Text } from "@/components/ui/primitives";
-import { ShieldCheck, Wallet } from "@/components/ui/icons";
-import { ThemeProvider, useThemeColors } from "@/components/ui/theme";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { Spinner, Text } from "@/components/ui/primitives";
+import { ShieldCheck } from "@/components/ui/icons";
+import { useDelayedLoading } from "@/hooks/use-delayed-loading";
+import { ThemeProvider } from "@/components/ui/theme";
 import { MonthPeriodProvider } from "@/components/period/month-period";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -63,40 +66,25 @@ function ErrorScreen({ reason }: { reason: keyof typeof ERRORS }) {
 }
 
 function LoadingScreen() {
-  const colors = useThemeColors();
+  const showSkeleton = useDelayedLoading(true);
   return (
-    <View
-      className="flex-1 items-center justify-center gap-4 bg-canvas px-8"
+    <SafeAreaView
+      edges={["top", "bottom"]}
+      className="flex-1 bg-canvas"
       accessibilityRole="progressbar"
       accessibilityLabel="Opening Kharcha"
     >
       <HideSplash />
-      <View className="h-14 w-14 items-center justify-center rounded-card bg-lime-soft">
-        <Wallet size={26} className="text-neem" />
-      </View>
-      <Text variant="heading" className="text-center">
-        Opening Kharcha
-      </Text>
-      <Text variant="caption" className="text-center">
-        Getting your encrypted data ready on this phone.
-      </Text>
-      <ActivityIndicator color={colors.neem} />
-    </View>
+      {showSkeleton ? <Skeleton.Home /> : null}
+    </SafeAreaView>
   );
 }
 
 function FontLoadingScreen() {
-  const colors = useThemeColors();
   return (
-    <View className="flex-1 items-center justify-center gap-4 bg-canvas px-8">
+    <View className="flex-1 items-center justify-center bg-canvas">
       <HideSplash />
-      <Text variant="heading" className="text-center">
-        Opening Kharcha
-      </Text>
-      <Text variant="caption" className="text-center">
-        Preparing the app on this phone.
-      </Text>
-      <ActivityIndicator color={colors.neem} />
+      <Spinner size={20} />
     </View>
   );
 }

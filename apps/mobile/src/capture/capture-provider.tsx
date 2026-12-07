@@ -87,6 +87,8 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   const stopCapture = useCallback(() => {
     stopped.current = true;
     generation.current++;
+    busy.current = false;
+    setRunning(false);
   }, []);
 
   const refreshHealth = useCallback(() => {

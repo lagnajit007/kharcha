@@ -118,7 +118,7 @@ type ListEntry =
  */
 export default function Payments() {
   const { openAdd, openDetail, openOwed, scheduleDelete, isPendingDelete } = usePaymentsUi();
-  const { monthOffset, setMonthOffset, openMonthPicker } = useMonthPeriod();
+  const { monthOffset, isSwitchingMonth, setMonthOffset, openMonthPicker } = useMonthPeriod();
   const params = useLocalSearchParams<{
     categoryId?: string;
     shopId?: string;
@@ -377,6 +377,7 @@ export default function Payments() {
           keyExtractor={(e) => e.key}
           getItemType={(e) => e.type}
           keyboardShouldPersistTaps="handled"
+          style={{ opacity: isSwitchingMonth ? 0.6 : 1 }}
           contentContainerClassName="pb-10"
           onEndReachedThreshold={0.4}
           onEndReached={() => {

@@ -29,7 +29,7 @@ import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { BETA_FEATURES } from "@/lib/features";
 import { useNow } from "@/hooks/use-now";
-import { AppSwitch, Button, Card, Chip, Divider, Section, Text, cn } from "@/components/ui/primitives";
+import { AppSwitch, Button, Card, Chip, Divider, Section, Spinner, Text, TextButton, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { SCREEN_COPY } from "@/i18n/strings";
 import { ChevronDown, ChevronRight, ShieldCheck, Smartphone } from "@/components/ui/icons";
@@ -47,7 +47,7 @@ function StatusPill({ label, tone }: { label: string; tone: "good" | "warn" | "b
     tone === "good"
       ? "text-neem"
       : tone === "warn"
-        ? "text-haldi"
+        ? "text-text"
         : tone === "bad"
           ? "text-sindoor"
           : "text-text-muted";
@@ -195,7 +195,15 @@ export default function Capture() {
               </>
             )}
             {capture.running ? (
-              <Text variant="caption">Checking messages… {capture.progress} read so far</Text>
+              <View className="flex-row items-center justify-between gap-2 rounded-input bg-surface-muted px-3 py-2">
+                <View className="flex-1 flex-row items-center gap-2.5">
+                  <Spinner size={20} />
+                  <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
+                    {`Reading messages · ${capture.progress} checked`}
+                  </Text>
+                </View>
+                <TextButton onPress={() => capture.stopCapture()}>Cancel</TextButton>
+              </View>
             ) : capture.last ? (
               <Text variant="caption">
                 Last check: {capture.last.smsCreated} from SMS, {capture.last.notifCreated} from UPI alerts
