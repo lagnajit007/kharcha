@@ -1,11 +1,14 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { useLocalSearchParams, router } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { FlashList } from "@shopify/flash-list";
+import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
+import * as Haptics from "expo-haptics";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { useQuery } from "@/db/provider";
 import {
   countPayments,
+  countToTag,
   listCategories,
   listDailySpendTotals,
   listItems,
@@ -28,49 +31,94 @@ import {
 import { useNow } from "@/hooks/use-now";
 import { TransactionRow } from "@/components/kharcha/transaction-row";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Button, Chip, Empty, SearchField, Text, cn } from "@/components/ui/primitives";
+  Button,
+  Chip,
+  Empty,
+  SearchField,
+  SegmentedControl,
+  Text,
+  TextButton,
+  cn,
+} from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { SCREEN_COPY } from "@/i18n/strings";
-import {
-  Calendar,
-  ChevronDown,
-  Copy,
-  EllipsisVertical,
-  Pencil,
-  Search,
-  SlidersHorizontal,
-  Trash2,
-} from "@/components/ui/icons";
-import { useQuickAddScrollReporter } from "@/components/navigation/quick-add-scroll-context";
+import { Calendar, ChevronDown, Search, SlidersHorizontal, X } from "@/components/ui/icons";
 import { useMonthPeriod } from "@/components/period/month-period";
 
 const DAY_GROUP_VISIBLE_CAP = 7;
 
+function SwipeablePaymentRow({
+  payment,
+  firstInDay,
+  lastInDay,
+  onPress,
+  onOwed,
+  onDelete,
+}: {
+  payment: Row;
+  firstInDay: boolean;
+  lastInDay: boolean;
+  onPress: (p: Row) => void;
+  onOwed: (p: Row) => void;
+  onDelete: (p: Row) => void;
+}) {
+  const swipeRef = useRef<SwipeableMethods>(null);
+  return (
+    <View
+      className={cn(
+        "mx-5 overflow-hidden border-x border-border bg-surface px-2",
+        firstInDay && "rounded-t-card border-t pt-1",
+        lastInDay && "rounded-b-card border-b pb-1",
+      )}
+    >
+      <ReanimatedSwipeable
+        ref={swipeRef}
+        friction={1.6}
+        leftThreshold={72}
+        rightThreshold={72}
+        overshootLeft={false}
+        overshootRight={false}
+        onSwipeableOpen={(direction) => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+          swipeRef.current?.close();
+          if (direction === "left") onDelete(payment);
+          else if (direction === "right") onOwed(payment);
+        }}
+        renderLeftActions={() => (
+          <View className="my-1 justify-center rounded-tile bg-haldi px-4">
+            <Text variant="label" className="text-on-light">
+              Owed
+            </Text>
+          </View>
+        )}
+        renderRightActions={() => (
+          <View className="my-1 justify-center rounded-tile bg-sindoor px-4">
+            <Text variant="label" className="text-on-hero">
+              Delete
+            </Text>
+          </View>
+        )}
+      >
+        <View className="bg-surface">
+          <TransactionRow payment={payment} onPress={onPress} showDivider={!lastInDay} />
+        </View>
+      </ReanimatedSwipeable>
+    </View>
+  );
+}
+
 type ListEntry =
   | { type: "day"; key: string; label: string; total: number }
-  | { type: "payment"; key: string; payment: Row }
+  | { type: "payment"; key: string; payment: Row; firstInDay: boolean; lastInDay: boolean }
   | { type: "seeAll"; key: string; dayKey: string; totalInGroup: number };
 
-const STATUS_TABS = [
-  { id: undefined, label: "All" },
-  { id: "untagged", label: "To tag" },
-  ...(BETA_FEATURES.paymentsExtendedTabs ? ([{ id: "tagged", label: "Tagged" }] as const) : []),
-] as const;
-
 /**
- * Payments (DESIGN_RULES §6–§7): search, status segments, compact date-period control, and
- * one Filters entry point opening the FilterSheet.
+ * Payments (§2.2): SearchField, SegmentedControl (All | To tag), neutral/active month chip,
+ * Filters count badge, "Today · ₹X spent" day headers, and swipe-left Delete / swipe-right Owed.
  */
 export default function Payments() {
-  const { openAdd, openDetail, openEdit, openDuplicate, scheduleDelete, isPendingDelete } = usePaymentsUi();
-  const { monthOffset, openMonthPicker } = useMonthPeriod();
-  const reportScrollY = useQuickAddScrollReporter();
+  const { openAdd, openDetail, openOwed, scheduleDelete, isPendingDelete } = usePaymentsUi();
+  const { monthOffset, setMonthOffset, openMonthPicker } = useMonthPeriod();
   const params = useLocalSearchParams<{
     categoryId?: string;
     shopId?: string;
@@ -113,6 +161,7 @@ export default function Payments() {
     () => toPaymentFilters(staged, deferredQuery, filterNow, monthOffset),
     [staged, deferredQuery, filterNow, monthOffset],
   );
+  const toTagBadge = useQuery(countToTag);
   const totalCount = useQuery((db) => countPayments(db, sqlFilters), [sqlFilters]);
   const dailyTotals = useQuery((db) => listDailySpendTotals(db, sqlFilters), [sqlFilters]);
   const rawRows = useQuery((db) => listPayments(db, sqlFilters, limit), [sqlFilters, limit]);
@@ -130,8 +179,17 @@ export default function Payments() {
       out.push({ type: "day", key: `d${g.key}`, label: g.label, total });
       const expanded = searching || !!expandedDays[g.key];
       const visible = expanded ? g.items : g.items.slice(0, DAY_GROUP_VISIBLE_CAP);
-      for (const p of visible) out.push({ type: "payment", key: `p${p.id}`, payment: p });
-      if (!expanded && g.items.length > DAY_GROUP_VISIBLE_CAP) {
+      const hasSeeAll = !expanded && g.items.length > DAY_GROUP_VISIBLE_CAP;
+      visible.forEach((p, idx) => {
+        out.push({
+          type: "payment",
+          key: `p${p.id}`,
+          payment: p,
+          firstInDay: idx === 0,
+          lastInDay: idx === visible.length - 1 && !hasSeeAll,
+        });
+      });
+      if (hasSeeAll) {
         out.push({ type: "seeAll", key: `sa${g.key}`, dayKey: g.key, totalInGroup: g.items.length });
       }
     }
@@ -145,6 +203,7 @@ export default function Payments() {
   const advCount = activeAdvancedCount(staged);
   const hasAnyFilter = advCount > 0 || staged.status !== undefined || query.trim().length > 0;
   const globalMonthLabel = monthName(now, monthOffset);
+  const isCustomMonth = monthOffset !== 0 || !staged.useGlobalMonth;
 
   const activeChips = useMemo(() => {
     const list: { key: string; label: string; clear: () => void }[] = [];
@@ -218,7 +277,7 @@ export default function Payments() {
 
   if (!anyPayments) {
     return (
-      <Screen title={SCREEN_COPY.payments.title} subtitle={SCREEN_COPY.payments.subtitle} bottomInset={false}>
+      <Screen title={SCREEN_COPY.payments.title} bottomInset={false}>
         <Empty
           layout="centered"
           illustration="emptyPaymentsLedger"
@@ -228,78 +287,76 @@ export default function Payments() {
               ? "Add payments yourself, or fill them automatically from supported bank SMS."
               : "Add your first payment to start your spending history."
           }
-          action={
-            <View className="flex-row flex-wrap items-center justify-center gap-3">
-              <Button onPress={() => openAdd()}>Add payment</Button>
-              {BETA_FEATURES.smsCapture && (
-                <Button variant="secondary" onPress={() => router.push("/capture")}>
-                  Fill automatically
-                </Button>
-              )}
-            </View>
-          }
+          action={<Button onPress={() => openAdd()}>Add payment</Button>}
         />
       </Screen>
     );
   }
 
   return (
-    <Screen title={SCREEN_COPY.payments.title} subtitle={SCREEN_COPY.payments.subtitle} bottomInset={false}>
+    <Screen title={SCREEN_COPY.payments.title} bottomInset={false}>
       <View className="gap-3 px-5 pb-2">
         <SearchField value={query} onChangeText={setQuery} placeholder="Search merchant, item or note" />
 
-        <View className="flex-row rounded-full bg-surface-muted p-1">
-          {STATUS_TABS.map((t) => {
-            const active = staged.status === t.id;
-            return (
-              <Pressable
-                key={t.label}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                onPress={() => setStaged((s) => ({ ...s, status: t.id }))}
-                className={cn(
-                  "min-h-10 flex-1 items-center justify-center rounded-full px-3",
-                  active && "border border-border/60 bg-surface",
-                )}
-              >
-                <Text variant="label" className={active ? "text-neem" : "text-text-muted"} numberOfLines={1}>
-                  {t.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <SegmentedControl
+          value={staged.status === "untagged" ? "untagged" : "all"}
+          onChange={(next) => setStaged((s) => ({ ...s, status: next === "untagged" ? "untagged" : undefined }))}
+          options={[
+            { value: "all", label: "All" },
+            { value: "untagged", label: "To tag", badgeCount: toTagBadge },
+          ]}
+        />
 
         <View className="flex-row items-center justify-between gap-2">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Date period: ${globalMonthLabel}. Choose month`}
-            onPress={openMonthPicker}
-            className={cn(
-              "min-h-11 flex-row items-center gap-1.5 rounded-full px-3.5",
-              staged.useGlobalMonth ? "bg-lime-soft" : "bg-surface-muted",
-            )}
-          >
-            <Calendar size={15} className={staged.useGlobalMonth ? "text-neem" : "text-text-muted"} />
-            <Text variant="label" className={staged.useGlobalMonth ? "text-neem" : "text-text"} numberOfLines={1}>
-              {globalMonthLabel}
-            </Text>
-            <ChevronDown size={14} className={staged.useGlobalMonth ? "text-neem" : "text-text-muted"} />
-          </Pressable>
+          <View className="flex-row items-center gap-1">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Date period: ${globalMonthLabel}. Choose month`}
+              onPress={openMonthPicker}
+              className={cn(
+                "min-h-11 flex-row items-center gap-1.5 rounded-full px-3.5 active:opacity-80",
+                isCustomMonth ? "bg-lime-soft" : "bg-surface-muted",
+              )}
+            >
+              <Calendar size={15} className={isCustomMonth ? "text-neem" : "text-text-muted"} />
+              <Text variant="label" className={isCustomMonth ? "text-neem" : "text-text"} numberOfLines={1}>
+                {staged.useGlobalMonth ? globalMonthLabel : "Custom"}
+              </Text>
+              <ChevronDown size={14} className={isCustomMonth ? "text-neem" : "text-text-muted"} />
+            </Pressable>
+            {isCustomMonth ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Reset month filter"
+                hitSlop={6}
+                onPress={() => {
+                  setMonthOffset(0);
+                  setStaged((s) => ({ ...s, useGlobalMonth: true, datePreset: "all" }));
+                }}
+                className="h-9 w-9 items-center justify-center rounded-full bg-lime-soft active:opacity-80"
+              >
+                <X size={14} className="text-neem" />
+              </Pressable>
+            ) : null}
+          </View>
 
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={advCount ? `Filters, ${advCount} active` : "Filters"}
             onPress={() => filterSheetRef.current?.present()}
-            className={cn(
-              "min-h-11 flex-row items-center gap-1.5 rounded-full px-3.5",
-              advCount > 0 ? "bg-neem" : "bg-surface-muted",
-            )}
+            className="min-h-11 flex-row items-center gap-1.5 rounded-full bg-surface-muted px-3.5 active:opacity-80"
           >
-            <SlidersHorizontal size={15} className={advCount > 0 ? "text-on-hero" : "text-text-muted"} />
-            <Text variant="label" className={advCount > 0 ? "text-on-hero" : "text-text"}>
-              {advCount > 0 ? `Filters · ${advCount}` : "Filters"}
+            <SlidersHorizontal size={15} className="text-text-muted" />
+            <Text variant="label" className="text-text">
+              Filters
             </Text>
+            {advCount > 0 ? (
+              <View className="min-w-[20px] items-center justify-center rounded-full bg-haldi px-1.5 py-0.5">
+                <Text variant="caption" className="font-sans-bold text-on-light">
+                  {advCount}
+                </Text>
+              </View>
+            ) : null}
           </Pressable>
         </View>
 
@@ -311,12 +368,6 @@ export default function Payments() {
             <Chip label="Clear all" onPress={() => setStaged(EMPTY_STAGED_FILTERS)} />
           </ScrollView>
         )}
-
-        <Text variant="caption" testID="results-summary">
-          {rows.length < totalCount
-            ? `Showing ${rows.length} of ${totalCount} payments`
-            : `${totalCount} ${totalCount === 1 ? "payment" : "payments"}`}
-        </Text>
       </View>
 
       {entries.length ? (
@@ -326,81 +377,41 @@ export default function Payments() {
           keyExtractor={(e) => e.key}
           getItemType={(e) => e.type}
           keyboardShouldPersistTaps="handled"
-          onScroll={(event) => reportScrollY(event.nativeEvent.contentOffset.y)}
-          scrollEventThrottle={16}
-          contentContainerClassName="pb-28"
+          contentContainerClassName="pb-10"
           onEndReachedThreshold={0.4}
           onEndReached={() => {
             if (rows.length < totalCount) {
               setPaging({ sig: filterSig, limit: limit + 150 });
             }
           }}
-          renderItem={({ item: e, index }) =>
+          renderItem={({ item: e }) =>
             e.type === "day" ? (
-              <View className="flex-row justify-between bg-canvas px-7 pb-1 pt-4">
+              <View className="flex-row items-baseline justify-between px-6 pb-1.5 pt-4">
                 <Text variant="label" className="text-text-muted">
                   {e.label}
                 </Text>
                 <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
-                  Own spend · {formatINR(e.total)}
+                  {`${formatINR(e.total)} spent`}
                 </Text>
               </View>
             ) : e.type === "seeAll" ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`See all ${e.totalInGroup} payments for this day`}
-                onPress={() => setExpandedDays((prev) => ({ ...prev, [e.dayKey]: true }))}
-                className="mx-5 my-1 min-h-11 items-center justify-center rounded-input bg-surface-muted px-4 active:opacity-80"
-              >
-                <Text variant="label" className="text-neem">
-                  See all ({e.totalInGroup})
-                </Text>
-              </Pressable>
-            ) : (
-              <View className="px-5">
-                <TransactionRow
-                  payment={e.payment}
-                  onPress={openDetail}
-                  showDivider={entries[index + 1]?.type === "payment"}
-                  actions={
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`More actions for ${e.payment.shopName ?? "payment"}`}
-                          className="h-[48px] w-[48px] items-center justify-center rounded-full active:bg-surface-muted"
-                        >
-                          <EllipsisVertical size={18} className="text-text-muted" />
-                        </Pressable>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          icon={<Pencil size={16} className="text-text-muted" />}
-                          onPress={() => openEdit(e.payment)}
-                        >
-                          Edit
-                        </DropdownMenuItem>
-                        {e.payment.direction === "debit" && (
-                          <DropdownMenuItem
-                            icon={<Copy size={16} className="text-text-muted" />}
-                            onPress={() => openDuplicate(e.payment)}
-                          >
-                            Duplicate
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          variant="destructive"
-                          icon={<Trash2 size={16} className="text-sindoor" />}
-                          onPress={() => scheduleDelete(e.payment)}
-                        >
-                          Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  }
-                />
+              <View className="mx-5 rounded-b-card border-x border-b border-border bg-surface px-4 pb-1">
+                <TextButton
+                  accessibilityLabel={`See all ${e.totalInGroup} payments for this day`}
+                  onPress={() => setExpandedDays((prev) => ({ ...prev, [e.dayKey]: true }))}
+                >
+                  {`See all (${e.totalInGroup})`}
+                </TextButton>
               </View>
+            ) : (
+              <SwipeablePaymentRow
+                payment={e.payment}
+                firstInDay={e.firstInDay}
+                lastInDay={e.lastInDay}
+                onPress={openDetail}
+                onOwed={openOwed}
+                onDelete={scheduleDelete}
+              />
             )
           }
         />
@@ -426,7 +437,7 @@ export default function Payments() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Clear search and filters"
-                  className="min-h-11 items-center justify-center rounded-full bg-surface-muted px-5"
+                  className="min-h-12 items-center justify-center rounded-full bg-surface-muted px-5"
                   onPress={() => {
                     setQuery("");
                     setStaged(EMPTY_STAGED_FILTERS);
