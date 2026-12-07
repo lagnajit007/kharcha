@@ -41,3 +41,9 @@
 | `RECEIVE_BOOT_COMPLETED` / `WAKE_LOCK` / `FOREGROUND_SERVICE` | Present | Present | WorkManager (`expo-background-task`) and boot rescheduling for optional opted-in SMS poll / evening check-in. |
 | `READ/WRITE_EXTERNAL_STORAGE` (maxSdk 32) & `READ_MEDIA_IMAGES` (maxSdk 33) | Present | Present | Transitive from `expo-file-system` / Expo SDK (SAF document picker handles `.kharcha` and CSV without broad storage access on Android 13+). |
 | `SYSTEM_ALERT_WINDOW` / `UpiNotificationListener` | Removed | Removed | Explicitly blocked/stripped from beta manifests (`app.json`, `with-kharcha-qa-android.js`). |
+
+## `1.0.0-beta.2` (`versionCode` 5) Addendum
+- **Artifact:** `D:\Kbeta-release\Kharcha.apk` (`87,786,703` bytes, `83.72 MB`, `versionCode` 5, SHA-256 `8562be03e6ff30e4b276b3342e9588073199208427b48bea61c032b4ccc16863`, V2/V3 cert `abd702fcfb931c020a1f3bae91f65d575c1f8b6332155fb9192eca21a2ce06b9`).
+- **ESLint security/hygiene gates (`eslint.config.js`):** Added `no-console: "error"` across `src/` so accidental runtime logs fail lint.
+- **Spec 08 BIP-39 phrase & share hardening:** Generated 12-word recovery phrases with `expo-crypto` CSPRNG against bundled official BIP-39 English wordlist (`bip39-en.ts`) + SHA-256 4-bit checksum (`recovery-phrase.ts`), never persisted to SQLite/SecureStore/logs; scoped native `FileProvider` (`${applicationId}.backupfileprovider`) strictly to `<cache-path name="backups" path="backups/"/>` (`kharcha_share_paths.xml`) with automatic pruning; added 5-failure cooldown backoff on restore (`restoreBackoffMs`) and differentiated wrong secret vs newer version vs malformed/corrupt envelope errors (`formatBackupError`).
+- **APK & Play manifest checks:** `0` `.map` files in APK, Hermes magic `c61fbc03c103191f`, and `playRelease` merged manifest verified free of `READ_SMS`/`RECEIVE_SMS`/`SmsReceiver` (`PLAY_HAS_SMS=False`).

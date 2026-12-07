@@ -1,6 +1,9 @@
 # Blocked & External Items
 
-All code, security/accessibility fixes, signed universal `sideloadRelease` APK build (`Kharcha.apk`, `versionCode` 4), and single-device real-hardware checks on V2511 (Android 16) have been completed. The items below require external hardware, owner account decisions, or optional hosted services:
+All code for Specs 01–05 and 07–08, signed universal `sideloadRelease` APK build (`Kharcha.apk`, `versionCode` 5, `1.0.0-beta.2`), and single-device real-hardware checks on V2511 (Android 16) have been completed. The items below require external hardware, real screenshot fixtures, owner account decisions, or optional hosted services:
+
+- **Spec 06 (Quick-Commerce Itemized OCR — `DEFERRED`):** Requires real sample order confirmation/invoice screenshots from Swiggy Instamart, Blinkit, Zepto, BigBasket, Amazon, and Zomato in `tests/fixtures/orders/<app>/` (and either bundled ML Kit text recognition or dedicated OCR pipeline without pushing the release APK near 100 MB).
+- **Two-Phone Share-Sheet Backup/Restore End-to-End (`BLOCKED — single phone attached`):** Single-phone V2511 tests verified recovery phrase generation, UI flows, and offline operation, while sending an encrypted `.kharcha` copy from Phone A to Phone B via Share Sheet and comparing CSV exports across two phones requires a second physical device.
 
 - **Low-RAM / Budget Android Device Verification (`BLOCKED — hardware unavailable`):** Only the single V2511 (Android 16) phone was connected locally; no second budget/low-RAM (`<= 3 GB RAM`, Android 8–12) physical phone was available.
   - Action: Install `Kharcha.apk` on a budget phone and run 500-payment scroll smoothness (`E5`), Argon2id backup/restore memory & timing check, and cold start timing.

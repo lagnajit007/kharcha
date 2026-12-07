@@ -10,10 +10,10 @@ This repository hosts:
 
 ## Download Kharcha for Android (Beta)
 
-- **Latest release APK:** [`Kharcha.apk` (v1.0.0-beta.1)](https://github.com/lagnajit007/kharcha/releases/latest/download/Kharcha.apk)
-- **Package ID:** `app.kharcha.android` (`versionCode` 4)
+- **Latest release APK:** [`Kharcha.apk` (v1.0.0-beta.2)](https://github.com/lagnajit007/kharcha/releases/latest/download/Kharcha.apk)
+- **Package ID:** `app.kharcha.android` (`versionCode` 5)
 - **Requirements:** Android 7.0+ (API 24+, recommended Android 8.0+), `arm64-v8a` or `armeabi-v7a`
-- **APK SHA-256:** `9f1f5897dbf220c7d19e863f1abe8609e811799b1925f574c11cced5516e2a92`
+- **APK SHA-256:** `8562be03e6ff30e4b276b3342e9588073199208427b48bea61c032b4ccc16863`
 - **Signing Certificate SHA-256:** `abd702fcfb931c020a1f3bae91f65d575c1f8b6332155fb9192eca21a2ce06b9`
 
 ### How to Install (`Kharcha.apk`)
