@@ -6,6 +6,7 @@ export const THEME_COLORS = {
   light: {
     canvas: "#F4F6EF",
     surface: "#FFFFFF",
+    surfaceRaised: "#FFFFFF",
     surfaceMuted: "#ECEFE6",
     border: "#E7EBEA",
     text: "#101511",
@@ -23,9 +24,10 @@ export const THEME_COLORS = {
   },
   dark: {
     canvas: "#0C110E",
-    surface: "#151C18",
+    surface: "#161E19",
+    surfaceRaised: "#1E2822",
     surfaceMuted: "#1E2722",
-    border: "#282E2A",
+    border: "#323935",
     text: "#EEF2EC",
     onLight: "#101511",
     onDark: "#FFFFFF",

@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { Text } from "react-native";
 import { PickerSheet } from "./PickerSheet";
 import { PressableScale } from "./PressableScale";
+import { DashedDivider, SegmentedControl, Spinner, TextButton } from "./primitives";
 import { RowLink } from "./RowLink";
 import { ScreenHeader } from "./ScreenHeader";
 import { Skeleton } from "./Skeleton";
@@ -51,6 +52,7 @@ jest.mock("@/components/ui/theme", () => ({
   useThemeColors: () => ({
     canvas: "#F4F6EF",
     surface: "#FFFFFF",
+    surfaceRaised: "#FFFFFF",
     surfaceMuted: "#ECEFE6",
     border: "#E7EBEA",
     text: "#101511",
@@ -156,5 +158,35 @@ describe("Spec 01 shared foundation components", () => {
     await fireEvent.press(getByRole("button", { name: "Action" }));
     expect(onPress).toHaveBeenCalledTimes(1);
     expect(getByLabelText("Loading amount")).toBeTruthy();
+  });
+
+  it("renders Phase 0 TextButton, Spinner, DashedDivider, SegmentedControl, and Skeleton layouts", async () => {
+    const onSeg = jest.fn();
+    const { getByText, getByRole, getByLabelText } = await render(
+      <>
+        <TextButton chevron onPress={jest.fn()}>
+          See all
+        </TextButton>
+        <Spinner />
+        <DashedDivider />
+        <SegmentedControl
+          value="all"
+          onChange={onSeg}
+          options={[
+            { value: "all", label: "All" },
+            { value: "totag", label: "To tag", badgeCount: 3 },
+          ]}
+        />
+        <Skeleton.Home />
+        <Skeleton.Payments />
+        <Skeleton.Items />
+      </>,
+    );
+    expect(getByText("See all")).toBeTruthy();
+    await fireEvent.press(getByRole("tab", { name: "To tag, 3" }));
+    expect(onSeg).toHaveBeenCalledWith("totag");
+    expect(getByLabelText("Loading Home")).toBeTruthy();
+    expect(getByLabelText("Loading Payments")).toBeTruthy();
+    expect(getByLabelText("Loading Items")).toBeTruthy();
   });
 });

@@ -24,11 +24,11 @@ describe("useDelayedLoading", () => {
     jest.useRealTimers();
   });
 
-  it("shows nothing when loading finishes under 150 ms", async () => {
+  it("shows nothing when loading finishes under 400 ms", async () => {
     const { getByTestId } = await render(<Probe initialLoading />);
     expect(getByTestId("visible").props.children).toBe("no");
     await act(async () => {
-      jest.advanceTimersByTime(140);
+      jest.advanceTimersByTime(390);
     });
     expect(getByTestId("visible").props.children).toBe("no");
     await fireEvent.press(getByTestId("toggle"));
@@ -38,10 +38,10 @@ describe("useDelayedLoading", () => {
     expect(getByTestId("visible").props.children).toBe("no");
   });
 
-  it("shows after 150 ms and holds for at least 300 ms once shown", async () => {
+  it("shows after 400 ms and holds for at least 300 ms once shown", async () => {
     const { getByTestId } = await render(<Probe initialLoading />);
     await act(async () => {
-      jest.advanceTimersByTime(150);
+      jest.advanceTimersByTime(400);
     });
     expect(getByTestId("visible").props.children).toBe("yes");
 

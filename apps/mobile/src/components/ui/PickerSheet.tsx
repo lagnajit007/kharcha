@@ -103,7 +103,13 @@ export function PickerSheet<T extends string = string>({
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
       backdropComponent={renderBackdrop}
-      backgroundStyle={{ backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28 }}
+      backgroundStyle={{
+        backgroundColor: colors.surfaceRaised,
+        borderTopLeftRadius: 28,
+        borderTopRightRadius: 28,
+        borderTopColor: colors.border,
+        borderTopWidth: 1,
+      }}
       handleIndicatorStyle={{ backgroundColor: colors.border, width: 38, height: 4 }}
     >
       <BottomSheetView style={{ paddingBottom: Math.max(insets.bottom, 16) }} accessibilityViewIsModal>

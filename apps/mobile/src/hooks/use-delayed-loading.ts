@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
-const DEFAULT_SHOW_AFTER_MS = 150;
+const DEFAULT_SHOW_AFTER_MS = 400;
 const DEFAULT_MIN_HOLD_MS = 300;
 
 /**
- * Prevents loading skeleton flashes on fast SQLite reads: shows nothing under `showAfterMs` (150 ms),
+ * Prevents loading skeleton flashes on fast SQLite reads: shows nothing under `showAfterMs` (400 ms),
  * and once shown holds visible for at least `minHoldMs` (300 ms).
  */
 export function useDelayedLoading(

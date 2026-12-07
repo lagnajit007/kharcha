@@ -4,7 +4,7 @@ import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import { ChevronLeft, ChevronRight } from "@/components/ui/icons";
-import { Text } from "@/components/ui/primitives";
+import { Text, TextButton } from "@/components/ui/primitives";
 import { useDb, useQuery } from "@/db/provider";
 import { earliestPaymentAt, paymentMonthOffsets } from "@/db/repo";
 import { monthAtOffset, monthOffsetForTimestamp, monthOffsetForYearMonth } from "@/lib/days";
@@ -103,18 +103,16 @@ function MonthPickerSheet({
     >
       <BottomSheetScrollView contentContainerClassName="gap-5 px-5 pb-8">
         <View className="flex-row items-center justify-between">
-          <Text variant="title">Choose month</Text>
-          <Pressable
-            accessibilityRole="button"
+          <Text variant="heading">Choose month</Text>
+          <TextButton
             accessibilityLabel="This month"
             onPress={() => {
               setOffset(0);
               onClose();
             }}
-            className="min-h-11 justify-center px-2"
           >
-            <Text variant="label" className="text-neem">This month</Text>
-          </Pressable>
+            This month
+          </TextButton>
         </View>
 
         <View className="flex-row items-center justify-between">

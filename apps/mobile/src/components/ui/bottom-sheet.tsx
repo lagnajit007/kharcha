@@ -12,11 +12,11 @@ const backdrop = (props: React.ComponentProps<typeof BottomSheetBackdrop>) => (
 );
 
 const surface = ({ style }: BottomSheetBackgroundProps) => (
-  <View accessibilityViewIsModal style={style} className="rounded-t-sheet bg-surface" />
+  <View accessibilityViewIsModal style={style} className="rounded-t-sheet border-t border-border bg-surface-raised" />
 );
 
 const handle = () => (
-  <View className="items-center rounded-t-sheet bg-surface py-3">
+  <View className="items-center rounded-t-sheet bg-surface-raised py-3">
     <View className="h-1 w-10 rounded-full bg-border" />
   </View>
 );

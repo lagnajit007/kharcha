@@ -10,6 +10,7 @@
   /* Neutrals (§2.2) */
   --canvas: 244 246 239;
   --surface: 255 255 255;
+  --surface-raised: 255 255 255;
   --surface-muted: 236 239 230;
   --border: 231 235 234; /* neem at 10% over white, made opaque */
   --text: 16 21 17;
@@ -31,9 +32,10 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --canvas: 12 17 14;
-    --surface: 21 28 24;
+    --surface: 22 30 25; /* #161E19 */
+    --surface-raised: 30 40 34; /* #1E2822 */
     --surface-muted: 30 39 34;
-    --border: 40 46 42; /* white at 8% over surface, made opaque */
+    --border: 50 57 53; /* #FFFFFF1F composited over #161E19 */
     --text: 238 242 236;
     --text-muted: 163 173 166;
     --text-faint: 108 118 111;

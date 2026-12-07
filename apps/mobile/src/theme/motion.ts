@@ -5,7 +5,7 @@ export const duration = {
   press: 120,
   chip: 200,
   sheet: 280,
-  skeleton: 900,
+  skeleton: 1200,
 } as const;
 
 export const sheetSpring = {
