@@ -250,10 +250,11 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
           editing={editing}
           duplicate={duplicate}
           prefillAmountPaise={prefill}
-          onDone={(message) => {
+          onDone={(message, undo) => {
             formRef.current?.dismiss();
-            notify(message);
+            notify(message, undo);
           }}
+          onCancel={() => formRef.current?.dismiss()}
           onPasteReceipt={() => {
             formRef.current?.dismiss();
             router.push("/share");

@@ -1,11 +1,22 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Keyboard, Pressable, View, type TextInput } from "react-native";
 import * as Crypto from "expo-crypto";
-import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
+import { BottomSheetScrollView, BottomSheetTextInput, BottomSheetView } from "@gorhom/bottom-sheet";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDb, useQuery } from "@/db/provider";
-import { getSetting, InputError, listItems, listShops, savePayment, setSetting, suggestItems, updatePayment, type PaymentRow } from "@/db/repo";
+import {
+  deletePayment,
+  getSetting,
+  InputError,
+  listItems,
+  listShops,
+  savePayment,
+  setSetting,
+  suggestItems,
+  updatePayment,
+  type PaymentRow,
+} from "@/db/repo";
 import { formatINR, parseRupees } from "@/lib/money";
 import { fillLastWithRemainder } from "@/lib/split";
 import { ItemSplitTree } from "@/components/kharcha/ItemSplitTree";
@@ -13,7 +24,9 @@ import { BETA_FEATURES } from "@/lib/features";
 import { UPI_APPS, appLabel, itemEmoji } from "@/data/seed";
 import { rankItemSuggestions } from "@/logic/suggestions";
 import { dispatchPendingAlerts } from "@/capture/alerts";
-import { Button, Chip, ListGroup, Text, cn, inputClass } from "@/components/ui/primitives";
+import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
+import { Button, Chip, Divider, ListGroup, Text, TextButton, cn, inputClass } from "@/components/ui/primitives";
+import { X } from "@/components/ui/icons";
 import { PickerSheet, type PickerOption } from "@/components/ui/PickerSheet";
 import { RowLink } from "@/components/ui/RowLink";
 import { useThemeColors } from "@/components/ui/theme";
@@ -28,7 +41,8 @@ import {
   updateSplitForSelection,
 } from "./payment-form";
 
-const MAX_SHOP_CHIPS = 4;
+const MAX_SHOP_CHIPS = 3;
+const QUICK_AMOUNTS_PAISE = [1000, 2000, 5000, 10000] as const;
 const LAST_UPI_APP_KEY = "payments.lastUpiApp";
 const DAY_CHOICES = ["Today", "Yesterday", "2 days ago"] as const;
 const DATE_OPTIONS: PickerOption[] = DAY_CHOICES.map((label, idx) => ({ value: String(idx), label }));
@@ -46,13 +60,15 @@ export function PaymentForm({
   duplicate,
   prefillAmountPaise,
   onDone,
+  onCancel,
   onPasteReceipt,
 }: {
   editing?: PaymentRow | null;
   duplicate?: PaymentRow | null;
   /** Starting amount, e.g. from an unrecognised bank SMS. */
   prefillAmountPaise?: number | null;
-  onDone: (message: string) => void;
+  onDone: (message: string, undo?: () => void) => void;
+  onCancel?: () => void;
   onPasteReceipt?: () => void;
 }) {
   const { db, mutate } = useDb();
@@ -85,15 +101,18 @@ export function PaymentForm({
   const [appPickerOpen, setAppPickerOpen] = useState(false);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [itemPickerOpen, setItemPickerOpen] = useState(false);
-  const [showMoreDetails, setShowMoreDetails] = useState(Boolean(seed?.note));
+  const [noteSheetOpen, setNoteSheetOpen] = useState(false);
+  const [noteDraft, setNoteDraft] = useState(seed?.note ?? "");
   const [showCustomItem, setShowCustomItem] = useState(false);
   const [swapItemKey, setSwapItemKey] = useState<string | null>(null);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const [showSlowSpinner, setShowSlowSpinner] = useState(false);
   const [footerHeight, setFooterHeight] = useState(96);
   const [submissionKey] = useState(() => Crypto.randomUUID());
   const submissionTimestampRef = useRef<number | null>(null);
   const savingRef = useRef(false);
+  const noteSheetRef = useRef<React.ComponentRef<typeof AppBottomSheetModal>>(null);
   const amountRef = useRef<ComponentRef<typeof TextInput>>(null);
   const scrollRef = useRef<ComponentRef<typeof BottomSheetScrollView>>(null);
 
@@ -198,6 +217,18 @@ export function PaymentForm({
 
   const status = formStatus(amountText, selected, splitText, discountPaise);
 
+  useEffect(() => {
+    if (noteSheetOpen) noteSheetRef.current?.present();
+    else noteSheetRef.current?.dismiss();
+  }, [noteSheetOpen]);
+
+  function addQuickAmount(deltaPaise: number) {
+    const nextPaise = Math.min(100_000_000, (amountPaise ?? 0) + deltaPaise);
+    const formatted = (nextPaise / 100).toFixed(2).replace(/\.00$/, "");
+    setAmountText(formatted);
+    setSplitText(evenSplit(nextPaise, selected, discountPaise));
+  }
+
   function save() {
     if (savingRef.current) return;
     setError(undefined);
@@ -216,14 +247,16 @@ export function PaymentForm({
     if (!built.ok) return setError(built.error);
     savingRef.current = true;
     setSaving(true);
+    const slowTimer = setTimeout(() => setShowSlowSpinner(true), 300);
     try {
       const submissionTime = editing ? undefined : (submissionTimestampRef.current ??= Date.now());
+      let insertedId: number | null = null;
       mutate((db) => {
         setSetting(db, LAST_UPI_APP_KEY, upiApp);
         if (editing) {
           updatePayment(db, editing.id, built.input);
         } else {
-          savePayment(db, {
+          insertedId = savePayment(db, {
             ...built.input,
             occurredAt: daysAgo(submissionTime!, dayOffset),
             idempotencyKey: submissionKey,
@@ -237,9 +270,25 @@ export function PaymentForm({
       } catch {
         // This optional platform step must not change the committed payment's save feedback.
       }
+      clearTimeout(slowTimer);
+      setShowSlowSpinner(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      onDone(`${editing ? "Updated" : "Saved"} ${formatINR(built.input.amountPaise)} at ${shopName.trim()}`);
+      const undo =
+        insertedId !== null
+          ? () => {
+              const createdId = insertedId!;
+              mutate((db) => deletePayment(db, createdId));
+            }
+          : undefined;
+      onDone(
+        editing
+          ? `Updated ${formatINR(built.input.amountPaise)}`
+          : `${formatINR(built.input.amountPaise)} saved`,
+        undo,
+      );
     } catch (e) {
+      clearTimeout(slowTimer);
+      setShowSlowSpinner(false);
       savingRef.current = false;
       setSaving(false);
       setError(e instanceof InputError ? e.message : "Couldn't save. Please try again.");
@@ -261,21 +310,31 @@ export function PaymentForm({
         contentContainerClassName="gap-5 px-5 pt-1"
       >
         <View className="flex-row items-center justify-between gap-2">
-          <Text variant="title">{editing ? "Edit payment" : duplicate ? "Duplicate payment" : "Add payment"}</Text>
-          {BETA_FEATURES.receiptShareOcr && !seed && onPasteReceipt && (
-            <Button variant="tertiary" size="md" onPress={onPasteReceipt}>
-              Paste receipt
-            </Button>
-          )}
+          <Text variant="heading">{editing ? "Edit payment" : duplicate ? "Duplicate payment" : "Add payment"}</Text>
+          <View className="flex-row items-center gap-1">
+            {BETA_FEATURES.receiptShareOcr && !seed && onPasteReceipt && (
+              <TextButton onPress={onPasteReceipt}>Paste receipt</TextButton>
+            )}
+            {onCancel ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                hitSlop={6}
+                onPress={onCancel}
+                className="-mr-2 h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
+              >
+                <X size={22} className="text-text" />
+              </Pressable>
+            ) : null}
+          </View>
         </View>
 
-        <View className="gap-2">
-          <Text variant="label">Amount</Text>
-          <View className="min-h-[72px] flex-row items-center rounded-input border border-border bg-surface px-3.5 py-2">
+        <View className="items-center gap-3 py-1">
+          <View className="min-h-[60px] flex-row items-center justify-center px-2">
             <Text
               maxFontSizeMultiplier={1.4}
               style={{ fontSize: 26, lineHeight: 34, includeFontPadding: false }}
-              className="font-sans-semibold text-text-muted"
+              className="mr-1 font-sans-bold text-text-muted"
             >
               ₹
             </Text>
@@ -284,6 +343,7 @@ export function PaymentForm({
               accessibilityLabel="Amount"
               keyboardType="decimal-pad"
               inputMode="decimal"
+              selectionColor={colors.neem}
               value={amountText}
               onChangeText={(t) => {
                 setAmountText(t);
@@ -298,9 +358,20 @@ export function PaymentForm({
                 includeFontPadding: false,
                 textAlignVertical: "center",
                 fontVariant: ["tabular-nums"],
+                minWidth: 48,
               }}
-              className="min-h-[56px] flex-1 px-2 py-1 font-sans-semibold text-text"
+              className="text-center font-sans-heavy text-text"
             />
+          </View>
+          <View className="flex-row flex-wrap items-center justify-center gap-2">
+            {QUICK_AMOUNTS_PAISE.map((p) => (
+              <Chip
+                key={p}
+                label={`+₹${p / 100}`}
+                accessibilityHint={`Adds ${p / 100} rupees to the amount`}
+                onPress={() => addQuickAmount(p)}
+              />
+            ))}
           </View>
         </View>
 
@@ -315,7 +386,23 @@ export function PaymentForm({
             className={fieldClass}
             maxLength={120}
           />
-          {shopChips.length > 0 && (
+          {shopName.trim().length > 0 && !matched && shopChips.length > 0 ? (
+            <ListGroup>
+              {shopChips.map((s, idx) => (
+                <View key={s.id}>
+                  {idx > 0 ? <Divider className="mx-4" /> : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Select ${s.displayName}`}
+                    onPress={() => pickShop(s.displayName)}
+                    className="min-h-12 justify-center px-4 py-2.5 active:bg-surface-muted"
+                  >
+                    <Text variant="body-strong">{s.displayName}</Text>
+                  </Pressable>
+                </View>
+              ))}
+            </ListGroup>
+          ) : shopChips.length > 0 ? (
             <View className="flex-row flex-wrap gap-2">
               {shopChips.map((s) => (
                 <Chip
@@ -326,7 +413,7 @@ export function PaymentForm({
                 />
               ))}
             </View>
-          )}
+          ) : null}
         </View>
 
         <View className="gap-2">
@@ -358,14 +445,32 @@ export function PaymentForm({
         </View>
 
         <ListGroup>
-          <RowLink label="Paid with" value={appLabel(upiApp)} onPress={() => setAppPickerOpen(true)} />
-          {!editing && (
-            <RowLink label="Date" value={DAY_CHOICES[dayOffset] ?? "Today"} onPress={() => setDatePickerOpen(true)} />
-          )}
           <RowLink
-            label="More details"
-            value={note.trim() ? "Note added" : showMoreDetails ? "Hide" : "Note"}
-            onPress={() => setShowMoreDetails((v) => !v)}
+            label="Paid with"
+            value={appLabel(upiApp)}
+            className="min-h-[56px] py-2.5"
+            onPress={() => setAppPickerOpen(true)}
+          />
+          {!editing && (
+            <>
+              <Divider className="mx-4" />
+              <RowLink
+                label="Date"
+                value={DAY_CHOICES[dayOffset] ?? "Today"}
+                className="min-h-[56px] py-2.5"
+                onPress={() => setDatePickerOpen(true)}
+              />
+            </>
+          )}
+          <Divider className="mx-4" />
+          <RowLink
+            label="Note"
+            value={note.trim() ? note.trim() : "Add"}
+            className="min-h-[56px] py-2.5"
+            onPress={() => {
+              setNoteDraft(note);
+              setNoteSheetOpen(true);
+            }}
           />
         </ListGroup>
 
@@ -417,16 +522,13 @@ export function PaymentForm({
         )}
 
         {amountPaise && selected.length < 2 ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Split items"
+          <TextButton
+            accessibilityLabel="Split into multiple items"
+            className="self-start"
             onPress={() => setItemPickerOpen(true)}
-            className="min-h-10 self-start justify-center active:opacity-75"
           >
-            <Text variant="label" className="text-neem">
-              Split into multiple items
-            </Text>
-          </Pressable>
+            Split into multiple items
+          </TextButton>
         ) : null}
 
         {(selected.length >= 2 || (selected.length === 1 && discountPaise > 0)) && (
@@ -471,20 +573,39 @@ export function PaymentForm({
           />
         )}
 
-        {showMoreDetails && (
-          <View className="gap-2">
-            <Text variant="label">Note (optional)</Text>
-            <BottomSheetTextInput
-              accessibilityLabel="Note"
-              value={note}
-              onChangeText={setNote}
-              onFocus={scrollFieldIntoView}
-              className={fieldClass}
-              maxLength={500}
-            />
-          </View>
-        )}
       </BottomSheetScrollView>
+
+      <AppBottomSheetModal
+        ref={noteSheetRef}
+        enableDynamicSizing
+        maxDynamicContentSize={360}
+        onDismiss={() => setNoteSheetOpen(false)}
+        keyboardBehavior="interactive"
+        android_keyboardInputMode="adjustResize"
+      >
+        <BottomSheetView className="gap-4 px-5 pb-6 pt-1" style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
+          <Text variant="heading">Note</Text>
+          <BottomSheetTextInput
+            accessibilityLabel="Note"
+            placeholder="Add an optional note"
+            placeholderTextColor={colors.textFaint}
+            value={noteDraft}
+            onChangeText={setNoteDraft}
+            multiline
+            className={cn(fieldClass, "min-h-[88px] py-3")}
+            maxLength={500}
+          />
+          <Button
+            size="lg"
+            onPress={() => {
+              setNote(noteDraft.trim());
+              setNoteSheetOpen(false);
+            }}
+          >
+            Save note
+          </Button>
+        </BottomSheetView>
+      </AppBottomSheetModal>
 
       <PickerSheet
         open={itemPickerOpen}
@@ -542,7 +663,7 @@ export function PaymentForm({
           const h = Math.round(e.nativeEvent.layout.height);
           if (h > 0 && Math.abs(h - footerHeight) > 2) setFooterHeight(h);
         }}
-        className="gap-2 border-t border-border bg-surface px-5 pt-3"
+        className="gap-2 border-t border-border bg-surface-raised px-5 pt-3"
         style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
       >
         {error && (
@@ -552,11 +673,11 @@ export function PaymentForm({
         )}
         <Button
           size="lg"
-          loading={saving}
+          loading={showSlowSpinner}
           disabled={saving || !amountPaise || !shopName.trim() || (status !== null && status.state !== "ok")}
           onPress={save}
         >
-          Save
+          {amountPaise ? `Save ${formatINR(amountPaise)}` : "Save"}
         </Button>
       </View>
     </View>
