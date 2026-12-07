@@ -1,5 +1,28 @@
-import { Image, View, useColorScheme, useWindowDimensions } from "react-native";
+import { useEffect, useState } from "react";
+import { AccessibilityInfo, View, useColorScheme, useWindowDimensions } from "react-native";
 import type { ViewStyle } from "react-native";
+import { Image } from "expo-image";
+import { cn } from "@/lib/utils";
+
+function useReducedMotionFlag(): boolean {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled?.()
+      .then((val) => {
+        if (active) setReduced(Boolean(val));
+      })
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener?.("reduceMotionChanged", (val) => {
+      if (active) setReduced(Boolean(val));
+    });
+    return () => {
+      active = false;
+      sub?.remove?.();
+    };
+  }, []);
+  return reduced;
+}
 
 /** The app-owned subset of the supplied illustration set. Marketing-only assets stay outside mobile. */
 export const ILLUSTRATIONS = {
@@ -61,11 +84,35 @@ export const ILLUSTRATIONS = {
     maxWidth: 144,
     maxHeight: 146,
   },
+  itemsLocked: {
+    source: require("../../../assets/illustrations/items-locked.webp"),
+    aspectRatio: 1,
+    description: "Five rounded tag blocks with the first lit lime and a small padlock charm.",
+    intendedUse: "Items locked preview while tagged payments are under 5",
+    maxWidth: 144,
+    maxHeight: 144,
+  },
+  owedEmpty: {
+    source: require("../../../assets/illustrations/owed-empty.webp"),
+    aspectRatio: 1,
+    description: "Two coins connected by a lime ribbon.",
+    intendedUse: "Empty owed-to-me state",
+    maxWidth: 144,
+    maxHeight: 144,
+  },
+  genericError: {
+    source: require("../../../assets/illustrations/generic-error.webp"),
+    aspectRatio: 1,
+    description: "A receipt with a torn corner and a lime curl.",
+    intendedUse: "Generic recoverable error state",
+    maxWidth: 144,
+    maxHeight: 144,
+  },
 } as const;
 
 export type IllustrationId = keyof typeof ILLUSTRATIONS;
 
-/** Renders a supplied transparent illustration without cropping or changing its proportions. */
+/** Renders a supplied transparent illustration using expo-image with 200 ms fade-in and adaptive ground shadow. */
 export function IllustrationView({
   id,
   accessibilityMode = "informative",
@@ -81,6 +128,8 @@ export function IllustrationView({
 }) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const scheme = useColorScheme();
+  const reduced = useReducedMotionFlag();
+  const [loaded, setLoaded] = useState(false);
   const illustration = ILLUSTRATIONS[id];
   const assetMaxWidth = "maxWidth" in illustration ? illustration.maxWidth : maxWidth;
   const assetMaxHeight = "maxHeight" in illustration ? illustration.maxHeight : maxHeight;
@@ -93,21 +142,38 @@ export function IllustrationView({
   const needsDarkPlate = scheme === "dark" && id === "emptyHomeSms";
 
   const imageContainer = (
-    <View
-      testID={`illustration-container-${id}`}
-      className="items-center justify-center"
-      style={[{ width, height }, style]}
-    >
-      <Image
-        testID={`illustration-${id}`}
-        source={illustration.source}
-        resizeMode="contain"
-        accessible={informative}
-        accessibilityRole={informative ? "image" : undefined}
-        accessibilityLabel={informative ? illustration.description : undefined}
-        accessibilityElementsHidden={!informative}
-        importantForAccessibility={informative ? "auto" : "no-hide-descendants"}
-        style={{ width: "100%", height: "100%" }}
+    <View className="items-center">
+      <View
+        testID={`illustration-container-${id}`}
+        className="items-center justify-center"
+        style={[{ width, height }, style]}
+      >
+        {!loaded ? (
+          <View
+            style={{ width: Math.round(width * 0.7), height: Math.round(height * 0.7) }}
+            className="absolute rounded-full bg-surface-muted opacity-70"
+          />
+        ) : null}
+        <Image
+          testID={`illustration-${id}`}
+          source={illustration.source}
+          contentFit="contain"
+          resizeMode="contain"
+          transition={reduced ? 0 : 200}
+          onLoad={() => setLoaded(true)}
+          accessible={informative}
+          accessibilityRole={informative ? "image" : undefined}
+          accessibilityLabel={informative ? illustration.description : undefined}
+          accessibilityElementsHidden={!informative}
+          importantForAccessibility={informative ? "auto" : "no-hide-descendants"}
+          style={{ width: "100%", height: "100%" }}
+        />
+      </View>
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={{ width: Math.round(width * 0.56), height: 10 }}
+        className="mt-1 rounded-full bg-text/10"
       />
     </View>
   );
@@ -116,8 +182,13 @@ export function IllustrationView({
 
   // Flat surface container lifts the dark-green phone artwork cleanly off dark canvas (#0C110E).
   return (
-    <View className="items-center justify-center rounded-card border border-border bg-surface-muted px-4 py-3">
+    <View className={cn("items-center justify-center rounded-card border border-border bg-surface-muted px-4 py-3")}>
       {imageContainer}
     </View>
   );
+}
+
+/** Convenience wrapper matching `<Illustration name size />` (§4). */
+export function Illustration({ name, size = 144 }: { name: IllustrationId; size?: number }) {
+  return <IllustrationView id={name} maxWidth={size} maxHeight={size} accessibilityMode="decorative" />;
 }

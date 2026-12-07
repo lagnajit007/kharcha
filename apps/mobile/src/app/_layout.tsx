@@ -20,8 +20,8 @@ import { LockProvider } from "@/lock/lock";
 import { PaymentsUiProvider } from "@/components/payments/payments-ui";
 import { CaptureProvider } from "@/capture/capture-provider";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Illustration } from "@/components/kharcha/illustrations";
 import { Spinner, Text } from "@/components/ui/primitives";
-import { ShieldCheck } from "@/components/ui/icons";
 import { useDelayedLoading } from "@/hooks/use-delayed-loading";
 import { ThemeProvider } from "@/components/ui/theme";
 import { MonthPeriodProvider } from "@/components/period/month-period";
@@ -54,7 +54,7 @@ function ErrorScreen({ reason }: { reason: keyof typeof ERRORS }) {
   return (
     <View className="flex-1 items-center justify-center gap-3 bg-canvas px-8">
       <HideSplash />
-      <ShieldCheck size={32} className="text-sindoor" />
+      <Illustration name="genericError" size={120} />
       <Text variant="title" className="text-center">
         {ERRORS[reason].title}
       </Text>

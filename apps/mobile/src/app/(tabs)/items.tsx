@@ -36,7 +36,7 @@ import { useThemeColors } from "@/components/ui/theme";
 import { Screen } from "@/components/ui/screen";
 import { SCREEN_COPY } from "@/i18n/strings";
 import { GoalCard } from "@/components/kharcha/goal-card";
-import { IllustrationView } from "@/components/kharcha/illustrations";
+import { Illustration, IllustrationView } from "@/components/kharcha/illustrations";
 import { useMonthPeriod } from "@/components/period/month-period";
 
 const TAGGED_NEEDED = 5;
@@ -302,19 +302,22 @@ export default function Items() {
         </Card>
 
         {left > 0 ? (
-          <Card className="gap-3">
-            <View className="flex-row items-center justify-between gap-2">
+          <Card className="items-center gap-3">
+            <View className="w-full flex-row items-center justify-between gap-2">
               <Text variant="heading" className="text-text-muted">
                 Trends preview
               </Text>
               <Lock size={16} className="text-text-muted" />
             </View>
-            <View className="gap-2.5 opacity-60" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Illustration name="itemsLocked" size={112} />
+            <View className="w-full gap-2.5 opacity-60" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <View className="h-3 w-11/12 rounded-full bg-surface-muted" />
               <View className="h-3 w-8/12 rounded-full bg-surface-muted" />
               <View className="h-3 w-5/12 rounded-full bg-surface-muted" />
             </View>
-            <Text variant="caption">Tag 5 payments to see item and category breakdowns.</Text>
+            <Text variant="caption" className="text-center">
+              Tag 5 payments to see item and category breakdowns.
+            </Text>
           </Card>
         ) : null}
 
