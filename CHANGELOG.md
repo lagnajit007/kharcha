@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-beta.3] - 2026-12-07
+
+### Changed
+- **Six-screen UI & interaction polish (`DESIGN.md` / `UX-PRINCIPLES.md` v2):**
+  - Replaced internal in-sheet zig-zag receipt edges with clean dashed hairline dividers (`DashedDivider`), removed floating screen subtitles, standardized dark `surface-raised` (`#1E2822`) / `surface` (`#161E19`) / `canvas` (`#0C110E`) separation, switched disabled primary buttons to `surface-muted` + `text-faint` without opacity wash, and enforced theme-aware `TextButton` contrast.
+  - Replaced the floating `+` pill with a docked `56dp` lime center `+` button inside `Home · Payments · [+] · Items` navigation.
+  - **Home:** One-row wordmark header, dark forest `MoneyCard` with inline month pill + `Day X of Y` / comparison pill + elapsed progress bar, `Owed to me` summary card with Wise-style settlement timeline modal, stat tiles with previous-month comparison deltas, and capped 5-row `Recent` card.
+  - **Payments:** `All | To tag` segmented filter with haldi badge, neutral default month pill, `₹X spent` day totals, and swipe actions (`Owed` / 5s-undoable `Delete`).
+  - **Items:** Top-right month selector, 5-segment progress card, `Items | Categories` segmented toggle, clean `%` share bars, inline `Manage items & categories` row, and `Trends preview` locked state.
+  - **Add payment, Payment detail, & Owed to me:** Hero ₹ amount with quick-add chips (`+₹10`/`+₹20`/`+₹50`/`+₹100`), live payee autocomplete, uniform 56dp `ListGroup` rows (`Paid with`, `Date`, `Note`), header overflow delete + 5s Undo, Linear-style `1px` elbow split tree with `Mine | Owed to me | Reimbursable` and `Full | Equal | Custom` segmented controls.
+- **Loading, empty, & error feedback:** Delayed `400ms` skeleton placeholders (`Skeleton.Home`, `Skeleton.Payments`, `Skeleton.Items`), `160ms` month-switch fade, cancellable inline SMS import progress row, and local supersampled 3D clay WebP illustrations (`items-locked`, `owed-empty`, `generic-error`) rendered with `expo-image`.
+
 ## [1.0.0-beta.2] - 2026-12-07
 
 ### Added

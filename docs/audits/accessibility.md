@@ -28,3 +28,7 @@
 ## `1.0.0-beta.2` (`versionCode` 5) Addendum
 - Verified Spec `01`–`08` UI on V2511 (Android 16) at 100% and 200% system font scale (`font_scale 2.0`), reduced motion (`animator_duration_scale 0.0`, wired into `useMotion`), and dark theme: Welcome carousel (`01-welcome.png`, `02-welcome-step2.png`), Home empty & populated states (`03-home-empty.png`, `07-home-saved.png`, `11-font200-backup.png`), decluttered Add payment sheet (`04-add-sheet.png`, `06-split-tree.png`), and Backup & recovery phrase screen (`09-backup-phrase.png`, `10-backup-restore.png`). All touch targets stay legible without button/card overlap at 200% font scaling.
 - `min-h-[44px]`/`RowLink`/`PickerSheet`/`ScreenHeader` touch targets and `reduced`-motion animations pass UI component & copy-lint checks (`54/54` suites, `285/285` tests).
+
+## `1.0.0-beta.3` (`versionCode` 6) Addendum
+- Verified redesigned `Home`, `Payments`, `Items`, `Add payment`, `PaymentDetail`, and `OwedForm` on V2511 (Android 16) across Light mode, Dark mode (`#0C110E` canvas / `#161E19` card / `#1E2822` raised sheet), and `font_scale 2.0`, resolving `%` share label wrap (`Items`), `SegmentedControl` `"Reimbursable"` truncation, `OwedForm` bottom clearance, and `200%` tab/title spacing (`cfa6de5`).
+- Verified `AccessibilityInfo.isReduceMotionEnabled` guards across `month-period.tsx` (`f1ca066`) and `illustrations.tsx`, `min-h-[44px]` segmented & chip targets, and all `54/54` Jest suites (`287/287` tests).

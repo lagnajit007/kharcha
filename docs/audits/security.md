@@ -47,3 +47,7 @@
 - **ESLint security/hygiene gates (`eslint.config.js`):** Added `no-console: "error"` across `src/` so accidental runtime logs fail lint.
 - **Spec 08 BIP-39 phrase & share hardening:** Generated 12-word recovery phrases with `expo-crypto` CSPRNG against bundled official BIP-39 English wordlist (`bip39-en.ts`) + SHA-256 4-bit checksum (`recovery-phrase.ts`), never persisted to SQLite/SecureStore/logs; scoped native `FileProvider` (`${applicationId}.backupfileprovider`) strictly to `<cache-path name="backups" path="backups/"/>` (`kharcha_share_paths.xml`) with automatic pruning; added 5-failure cooldown backoff on restore (`restoreBackoffMs`) and differentiated wrong secret vs newer version vs malformed/corrupt envelope errors (`formatBackupError`).
 - **APK & Play manifest checks:** `0` `.map` files in APK, Hermes magic `c61fbc03c103191f`, and `playRelease` merged manifest verified free of `READ_SMS`/`RECEIVE_SMS`/`SmsReceiver` (`PLAY_HAS_SMS=False`).
+
+## `1.0.0-beta.3` (`versionCode` 6) Addendum
+- **Artifact:** `D:\Kbeta-release\Kharcha.apk` (`87,896,873` bytes, `83.82 MB`, `versionCode` 6, SHA-256 `023bec3cf1b5fa40a946f09715c5abd6e9c67ac08dbd6d379f779d350eaa842b`, V2 cert `abd702fcfb931c020a1f3bae91f65d575c1f8b6332155fb9192eca21a2ce06b9`).
+- **Checks:** `0` `.map` files in APK, Hermes magic `c61fbc03c103191f`, `playRelease` merged manifest free of `READ_SMS`/`RECEIVE_SMS` (`PLAY_HAS_SMS=False`), `v5 -> v6` install-over preserved local SQLite data cleanly, zero `FATAL`/JS exception lines in V2511 `logcat`.
