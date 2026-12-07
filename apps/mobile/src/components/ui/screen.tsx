@@ -57,6 +57,7 @@ export function Screen({
               </Text>
             )}
             {headerCenter}
+            {headerRight ? <View className="shrink-0">{headerRight}</View> : null}
             {showSettings && (
               <Pressable
                 accessibilityRole="button"
