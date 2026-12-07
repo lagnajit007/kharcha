@@ -57,10 +57,14 @@ jest.mock("react-native-reanimated", () => {
     default: {
       View: (props: Record<string, unknown>) =>
         React.createElement(Native.View, props, props.children as React.ReactNode),
+      createAnimatedComponent: <P extends object>(Comp: React.ComponentType<P>) => Comp,
     },
     FadeInDown: { duration: () => ({}) },
     FadeOutDown: { duration: () => ({}) },
-    Easing: { out: () => ({}), inOut: () => ({}), cubic: {} },
+    Easing: { out: () => ({}), inOut: () => ({}), cubic: () => 0 },
+    useSharedValue: (v: number) => ({ value: v, set: jest.fn() }),
+    useAnimatedStyle: (fn: () => object) => fn(),
+    withTiming: (v: number) => v,
     useReducedMotion: () => false,
   };
 });
@@ -77,12 +81,21 @@ jest.mock("react-native-safe-area-context", () => ({
 jest.mock("@gorhom/bottom-sheet", () => {
   const React = jest.requireActual("react");
   const Native = jest.requireActual("react-native");
+  const MockSheet = React.forwardRef(function MockSheet(
+    { children }: { children: React.ReactNode },
+    ref: React.Ref<unknown>,
+  ) {
+    React.useImperativeHandle(ref, () => ({ present: jest.fn(), dismiss: jest.fn() }));
+    return <Native.View>{children}</Native.View>;
+  });
   return {
     BottomSheetScrollView: (props: Record<string, unknown>) =>
       React.createElement(Native.ScrollView, props, props.children as React.ReactNode),
     BottomSheetTextInput: (props: Record<string, unknown>) =>
       React.createElement(Native.TextInput, props),
-    BottomSheetModal: () => null,
+    BottomSheetView: (props: Record<string, unknown>) =>
+      React.createElement(Native.View, props, props.children as React.ReactNode),
+    BottomSheetModal: MockSheet,
     BottomSheetBackdrop: () => null,
   };
 });
@@ -95,10 +108,14 @@ jest.mock("expo-haptics", () => ({
 
 jest.mock("@/components/ui/icons", () => ({
   Check: () => null,
+  ChevronLeft: () => null,
+  ChevronRight: () => null,
+  EllipsisVertical: () => null,
   Pencil: () => null,
   Plus: () => null,
   Search: () => null,
   Trash2: () => null,
+  Wallet: () => null,
   X: () => null,
 }));
 

@@ -7,7 +7,7 @@ import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
-import { Pencil } from "@/components/ui/icons";
+import { ChevronRight, EllipsisVertical, Pencil, Wallet } from "@/components/ui/icons";
 import { MOTION, useMotionDuration } from "@/components/ui/motion";
 import { useDb, useQuery } from "@/db/provider";
 import {
@@ -28,11 +28,12 @@ import { formatINR } from "@/lib/money";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { appLabel, itemEmoji } from "@/lib/starter";
 import { Money } from "@/components/ui/money";
-import { Button, Card, Text } from "@/components/ui/primitives";
+import { Button, Card, DashedDivider, Divider, ListGroup, Text, TextButton } from "@/components/ui/primitives";
+import { PickerSheet } from "@/components/ui/PickerSheet";
+import { RowLink } from "@/components/ui/RowLink";
 import { MerchantAvatar } from "@/components/kharcha/merchant-avatar";
 import { ItemSplitTree } from "@/components/kharcha/ItemSplitTree";
 import { OwedForm } from "@/components/kharcha/owed-form";
-import { ReceiptEdge } from "@/components/kharcha/receipt-edge";
 import { TagSheet, type TagActionOffer } from "@/components/kharcha/tag-sheet";
 import { PaymentForm } from "./payment-sheet";
 import { useNow } from "@/hooks/use-now";
@@ -44,6 +45,7 @@ type Ctx = {
   openDuplicate: (p: PaymentRow) => void;
   /** Untagged spends open "What was this payment for?"; everything else opens the detail sheet. */
   openDetail: (p: PaymentRow) => void;
+  openOwed: (p: PaymentRow) => void;
   openTag: (p: PaymentRow) => void;
   openTagById: (id: number) => void;
   /** Soft-deletes a payment with a 5 s Undo window; commits to SQLite when expired or backgrounded. */
@@ -58,6 +60,7 @@ const PaymentsUiContext = createContext<Ctx>({
   openEdit: () => {},
   openDuplicate: () => {},
   openDetail: () => {},
+  openOwed: () => {},
   openTag: () => {},
   openTagById: () => {},
   scheduleDelete: () => {},
@@ -90,6 +93,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
   const [prefill, setPrefill] = useState<number | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [detailId, setDetailId] = useState<number | null>(null);
+  const [detailInitialOwed, setDetailInitialOwed] = useState(false);
   const [tagId, setTagId] = useState<number | null>(null);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<number[]>([]);
   const deleteTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
@@ -195,11 +199,18 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
   const openDetail = useCallback(
     (p: PaymentRow) => {
       if (isUntaggedSpend(p)) return openTag(p);
+      setDetailInitialOwed(false);
       setDetailId(p.id);
       detailRef.current?.present();
     },
     [openTag],
   );
+
+  const openOwed = useCallback((p: PaymentRow) => {
+    setDetailInitialOwed(true);
+    setDetailId(p.id);
+    detailRef.current?.present();
+  }, []);
 
   const startEdit = useCallback((p: PaymentRow) => {
     detailRef.current?.dismiss();
@@ -227,6 +238,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
         openEdit: startEdit,
         openDuplicate,
         openDetail,
+        openOwed,
         openTag,
         openTagById,
         scheduleDelete,
@@ -284,11 +296,15 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
         ref={detailRef}
         enableDynamicSizing
         maxDynamicContentSize={MAX_SHEET_HEIGHT}
-        onDismiss={() => setDetailId(null)}
+        onDismiss={() => {
+          setDetailId(null);
+          setDetailInitialOwed(false);
+        }}
       >
         {detailId !== null && (
           <PaymentDetail
             id={detailId}
+            initialOwedMode={detailInitialOwed}
             onEdit={startEdit}
             onNotify={(message, undo) => {
               detailRef.current?.dismiss();
@@ -362,11 +378,13 @@ function TagSheetHost({
 
 export function PaymentDetail({
   id,
+  initialOwedMode = false,
   onEdit,
   onNotify,
   onDeleted,
 }: {
   id: number;
+  initialOwedMode?: boolean;
   onEdit: (p: PaymentRow) => void;
   onNotify: (message: string, undo?: () => void) => void;
   onDeleted: (target: PaymentRow) => void;
@@ -374,7 +392,8 @@ export function PaymentDetail({
   const { mutate } = useDb();
   const insets = useSafeAreaInsets();
   const now = useNow();
-  const [owedMode, setOwedMode] = useState(false);
+  const [owedMode, setOwedMode] = useState(initialOwedMode);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [splitError, setSplitError] = useState<string>();
   const p = useQuery((db) => getPayment(db, id), [id]);
   const linked = useQuery(
@@ -387,32 +406,66 @@ export function PaymentDetail({
   );
   if (!p) return null;
 
+  const sourceLabel =
+    p.source === "sms"
+      ? "SMS"
+      : p.source === "notification"
+        ? "UPI alert"
+        : p.source === "share"
+          ? "Share"
+          : "Manual";
+
+  const statusLabel =
+    p.kind === "paid_for_other"
+      ? p.settledAt
+        ? "Settled"
+        : "Owed to you"
+      : p.kind === "reimbursable"
+        ? p.settledAt
+          ? "Settled"
+          : "Reimbursable"
+        : p.kind === "self_transfer"
+          ? "Transfer"
+          : p.kind === "refund"
+            ? "Refund"
+            : p.status === "tagged"
+              ? "Tagged"
+              : p.status === "ignored"
+                ? "Ignored"
+                : "Untagged";
+
   return (
-    <BottomSheetScrollView
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 12 }}
-      contentContainerClassName="gap-5 bg-surface px-5 pb-6"
-    >
-      <View className="overflow-hidden rounded-card bg-surface-muted/70">
-        <View className="flex-row items-center gap-3 p-4">
-          <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={44} />
-          <View className="flex-1 gap-0.5">
-            <Text variant="caption" numberOfLines={2}>
-              {p.shopName ?? "Payment"} · {dayLabel(istDayKey(p.occurredAt), now)}, {formatTime(p.occurredAt)} ·{" "}
-              {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
-              {p.source === "sms"
-                ? " · from bank SMS"
-                : p.source === "notification"
-                  ? " · from UPI alert"
-                  : p.source === "share"
-                    ? " · from receipt"
-                    : ""}
-            </Text>
-            <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
+    <>
+      <BottomSheetScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 12 }}
+        contentContainerClassName="gap-4 bg-surface-raised px-5 pb-6"
+      >
+        <View className="gap-3 pt-1">
+          <View className="flex-row items-center gap-3">
+            <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={48} />
+            <View className="flex-1 gap-0.5">
+              <Text variant="body-strong" numberOfLines={1}>
+                {p.shopName ?? "Payment"}
+              </Text>
+              <Text variant="caption" numberOfLines={1}>
+                {dayLabel(istDayKey(p.occurredAt), now)} · {formatTime(p.occurredAt)} ·{" "}
+                {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Payment actions"
+              hitSlop={6}
+              onPress={() => setMenuOpen(true)}
+              className="-mr-2 h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
+            >
+              <EllipsisVertical size={20} className="text-text" />
+            </Pressable>
           </View>
+          <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
+          <DashedDivider className="mt-1" />
         </View>
-        <ReceiptEdge className="fill-surface-muted" />
-      </View>
 
         {p.transferPeerId && p.kind === "spend" && (
           <Card className="gap-3">
@@ -531,89 +584,157 @@ export function PaymentDetail({
           />
         ) : (
           <>
-            <View className="gap-1">
-              <Text variant="label" className="text-text-muted">
-                What it bought
-              </Text>
+            <Card className="gap-0 p-0">
+              <View className="px-4 pb-2 pt-3.5">
+                <Text variant="heading">What it bought</Text>
+              </View>
               {p.lines.length >= 2 ? (
-                <ItemSplitTree
-                  shopLabel={p.shopName ?? "Payment"}
-                  totalPaise={p.amountPaise}
-                  rows={p.lines.map((l) => ({
-                    key: String(l.id),
-                    label: `${itemEmoji(l.itemName ?? "")} ${l.itemName ?? "Item"}`,
-                    qty: l.qty,
-                    amountPaise: l.amountPaise,
-                  }))}
-                />
+                <View className="px-4 pb-3.5">
+                  <ItemSplitTree
+                    shopLabel={p.shopName ?? "Payment"}
+                    totalPaise={p.amountPaise}
+                    rows={p.lines.map((l) => ({
+                      key: String(l.id),
+                      label: `${itemEmoji(l.itemName ?? "")} ${l.itemName ?? "Item"}`,
+                      qty: l.qty,
+                      amountPaise: l.amountPaise,
+                    }))}
+                  />
+                </View>
               ) : p.lines.length === 1 ? (
-                p.lines.map((l) => (
-                  <View key={l.id} className="min-h-12 flex-row items-center justify-between border-b border-border">
-                    <Text>
-                      {itemEmoji(l.itemName ?? "")} {l.itemName ?? "Item"}
-                      {l.qty > 1 ? ` ×${l.qty}` : ""}
-                    </Text>
-                    <Money paise={l.amountPaise} />
+                <View>
+                  {p.lines.map((l) => (
+                    <Pressable
+                      key={l.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Edit ${l.itemName ?? "item"}`}
+                      onPress={() => onEdit(p)}
+                      className="min-h-12 flex-row items-center justify-between gap-2 px-4 py-3 active:bg-surface-muted"
+                    >
+                      <Text className="flex-1" numberOfLines={1}>
+                        {itemEmoji(l.itemName ?? "")} {l.itemName ?? "Item"}
+                        {l.qty > 1 ? ` ×${l.qty}` : ""}
+                      </Text>
+                      <Money paise={l.amountPaise} />
+                      <ChevronRight size={16} className="text-text-muted" />
+                    </Pressable>
+                  ))}
+                  <Divider className="mx-4" />
+                  <View className="px-4 py-1">
+                    <TextButton onPress={() => onEdit(p)} className="self-start">
+                      + Split into items
+                    </TextButton>
                   </View>
-                ))
+                </View>
               ) : (
-                <Text variant="caption">No items yet. Tap Edit to add what you bought.</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => onEdit(p)}
+                  className="min-h-12 flex-row items-center justify-between px-4 pb-3.5 pt-1 active:bg-surface-muted"
+                >
+                  <Text variant="caption" className="flex-1">
+                    No items yet. Tap to add what you bought.
+                  </Text>
+                  <ChevronRight size={16} className="text-text-muted" />
+                </Pressable>
               )}
               {p.autoRuleId !== null && (
-                <Text variant="caption" className="pt-1">
+                <Text variant="caption" className="px-4 pb-3">
                   Auto-tagged by a rule
                 </Text>
               )}
-            </View>
+            </Card>
 
-            {p.note && (
-              <View className="gap-1">
-                <Text variant="label" className="text-text-muted">
-                  Note
-                </Text>
-                <Text>{p.note}</Text>
+            <ListGroup>
+              <View className="px-4 pb-1 pt-3.5">
+                <Text variant="heading">Details</Text>
               </View>
-            )}
-
-            {(p.rawPayee && p.rawPayee !== p.shopName) || p.rawUpiId ? (
-              <View className="gap-1">
+              <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
                 <Text variant="label" className="text-text-muted">
-                  From bank message
+                  Paid with
                 </Text>
-                <Text variant="caption">{[p.rawPayee, p.rawUpiId].filter(Boolean).join(" · ")}</Text>
+                <Text variant="body-strong">
+                  {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
+                </Text>
               </View>
-            ) : null}
+              <Divider className="mx-4" />
+              <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
+                <Text variant="label" className="text-text-muted">
+                  Source
+                </Text>
+                <Text variant="body-strong">{sourceLabel}</Text>
+              </View>
+              <Divider className="mx-4" />
+              <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
+                <Text variant="label" className="text-text-muted">
+                  Status
+                </Text>
+                <View className="rounded-full bg-surface-muted px-2.5 py-1">
+                  <Text variant="caption" className="font-sans-semibold text-text">
+                    {statusLabel}
+                  </Text>
+                </View>
+              </View>
+              {p.note ? (
+                <>
+                  <Divider className="mx-4" />
+                  <View className="gap-0.5 px-4 py-3">
+                    <Text variant="label" className="text-text-muted">
+                      Note
+                    </Text>
+                    <Text>{p.note}</Text>
+                  </View>
+                </>
+              ) : null}
+              {(p.rawPayee && p.rawPayee !== p.shopName) || p.rawUpiId ? (
+                <>
+                  <Divider className="mx-4" />
+                  <View className="gap-0.5 px-4 py-3">
+                    <Text variant="label" className="text-text-muted">
+                      From bank message
+                    </Text>
+                    <Text variant="caption">{[p.rawPayee, p.rawUpiId].filter(Boolean).join(" · ")}</Text>
+                  </View>
+                </>
+              ) : null}
+            </ListGroup>
 
             {p.kind === "spend" && p.direction === "debit" && (
-              <Button
-                variant="tertiary"
-                size="md"
-                className="self-start"
-                onPress={() => {
-                  setSplitError(undefined);
-                  setOwedMode(true);
-                }}
-              >
-                Paid for someone else
-              </Button>
+              <ListGroup>
+                <RowLink
+                  icon={<Wallet size={18} className="text-text-muted" />}
+                  label="Paid for someone else"
+                  className="min-h-[56px]"
+                  onPress={() => {
+                    setSplitError(undefined);
+                    setOwedMode(true);
+                  }}
+                />
+              </ListGroup>
             )}
 
-            <View className="flex-row items-center justify-between">
-              <Button variant="destructive" size="md" onPress={() => onDeleted(p)}>
-                Delete
-              </Button>
-              <Button
-                variant="secondary"
-                size="md"
-                onPress={() => onEdit(p)}
-                icon={<Pencil size={18} className="text-neem" />}
-              >
-                Edit
-              </Button>
-            </View>
+            <Button
+              size="lg"
+              onPress={() => onEdit(p)}
+              icon={<Pencil size={18} className="text-on-lime" />}
+            >
+              Edit
+            </Button>
           </>
         )}
         {splitError && <Text className="text-label text-sindoor">{splitError}</Text>}
-    </BottomSheetScrollView>
+      </BottomSheetScrollView>
+      <PickerSheet
+        open={menuOpen}
+        title="Payment actions"
+        value={null}
+        options={[{ value: "delete", label: "Delete payment" }]}
+        onSelect={(choice) => {
+          setMenuOpen(false);
+          if (choice === "delete") onDeleted(p);
+        }}
+        onClose={() => setMenuOpen(false)}
+      />
+    </>
   );
 }
