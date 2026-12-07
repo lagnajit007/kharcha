@@ -59,8 +59,11 @@ jest.mock("react-native-reanimated", () => {
         React.createElement(Native.View, props, props.children as React.ReactNode),
       createAnimatedComponent: <P extends object>(Comp: React.ComponentType<P>) => Comp,
     },
+    Default: {},
+    FadeIn: { duration: () => ({}) },
     FadeInDown: { duration: () => ({}) },
     FadeOutDown: { duration: () => ({}) },
+    LinearTransition: { duration: () => ({}) },
     Easing: { out: () => ({}), inOut: () => ({}), cubic: () => 0 },
     useSharedValue: (v: number) => ({ value: v, set: jest.fn() }),
     useAnimatedStyle: (fn: () => object) => fn(),
@@ -146,6 +149,7 @@ jest.mock("@/db/provider", () => ({
   }),
   useQuery: (fn: (db: unknown) => unknown) => {
     const text = fn.toString();
+    if (text.includes("listShops")) return [{ id: 1, displayName: "Nidhi", aliases: [] }];
     if (text.includes("matchingOwedForCredit")) return [];
     if (text.includes("getPayment") && !text.includes("linkedPaymentId")) return mockActivePayment;
     return undefined;
@@ -162,7 +166,7 @@ describe("PaymentDetail split visual tree UX", () => {
     await render(<PaymentDetail id={1} onEdit={jest.fn()} onNotify={jest.fn()} onDeleted={jest.fn()} />);
 
     await fireEvent.press(screen.getByText("Paid for someone else"));
-    await fireEvent.press(screen.getByText("Split equally"));
+    await fireEvent.press(screen.getByRole("tab", { name: "Equal" }));
 
     expect(screen.getByText("Items stay with the payment")).toBeTruthy();
     expect(screen.getByText("Mark full ₹247 as owed")).toBeTruthy();
@@ -174,23 +178,24 @@ describe("PaymentDetail split visual tree UX", () => {
     expect(mockClearItems).toHaveBeenCalledTimes(1);
   });
 
-  it("disables Save when custom shares do not add up and enables it on balanced 3-way split with remainder", async () => {
+  it("shows Linear-style tree with pre-filled payee, balances Custom split to All assigned, and rejects negative numbers", async () => {
     mockActivePayment = untaggedPayment;
     await render(<PaymentDetail id={2} onEdit={jest.fn()} onNotify={jest.fn()} onDeleted={jest.fn()} />);
 
     await fireEvent.press(screen.getByText("Paid for someone else"));
-    await fireEvent.press(screen.getByText("Split equally"));
+    expect(screen.getByRole("button", { name: "Beta QA Cafe, owes 100 rupees, double-tap to edit" })).toBeTruthy();
 
-    expect(screen.getByText("Adds up · ₹100")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("tab", { name: "Equal" }));
+    expect(screen.getByText("All assigned")).toBeTruthy();
 
-    await fireEvent.press(screen.getByLabelText("More people in split"));
-    expect(screen.getByText(/Includes 1p rounding remainder/)).toBeTruthy();
-    expect(screen.getByText("Adds up · ₹100")).toBeTruthy();
+    await fireEvent.press(screen.getByText("+ Add person"));
+    expect(screen.getByText("All assigned")).toBeTruthy();
 
+    await fireEvent.press(screen.getByRole("tab", { name: "Custom" }));
     const shareInput = screen.getByLabelText("Your share in rupees");
-    await fireEvent.changeText(shareInput, "20");
-
-    expect(screen.getByText("Remaining ₹13.34")).toBeTruthy();
+    await fireEvent.changeText(shareInput, "-20");
+    // Negative sign is stripped to "20", leaving ₹13.34 unassigned
+    expect(screen.getByText("₹13.34 left to assign")).toBeTruthy();
     const saveBtn = screen.getByRole("button", { name: /Save/ });
     expect(saveBtn.props.accessibilityState?.disabled).toBe(true);
   });

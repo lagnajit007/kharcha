@@ -15,6 +15,7 @@ import {
   deletePayment,
   getPayment,
   InputError,
+  listShops,
   markPaidForOther,
   matchingOwedForCredit,
   setPaymentKind,
@@ -396,6 +397,11 @@ export function PaymentDetail({
   const [menuOpen, setMenuOpen] = useState(false);
   const [splitError, setSplitError] = useState<string>();
   const p = useQuery((db) => getPayment(db, id), [id]);
+  const shops = useQuery(listShops);
+  const recentPeople = useMemo(
+    () => (shops ?? []).map((s) => s.displayName),
+    [shops],
+  );
   const linked = useQuery(
     (db) => (p?.linkedPaymentId ? getPayment(db, p.linkedPaymentId) : undefined),
     [p?.linkedPaymentId],
@@ -562,8 +568,17 @@ export function PaymentDetail({
           <OwedForm
             amountPaise={p.amountPaise}
             shopName={p.shopName}
+            occurredLabel={dayLabel(istDayKey(p.occurredAt), now)}
+            recentPeople={recentPeople}
             hasItems={p.lines.length > 0}
             onClearItems={() => mutate((db) => untagPayment(db, p.id))}
+            onMarkMine={() => {
+              const prevKind = p.kind;
+              mutate((db) => setPaymentKind(db, p.id, "spend"));
+              setSplitError(undefined);
+              setOwedMode(false);
+              onNotify("Counted in your own spend", () => mutate((db) => setPaymentKind(db, p.id, prevKind)));
+            }}
             onCancel={() => {
               setSplitError(undefined);
               setOwedMode(false);
@@ -571,10 +586,16 @@ export function PaymentDetail({
             onSave={(opts) => {
               try {
                 const res = mutate((db) => markPaidForOther(db, p.id, opts));
+                const owedTotal =
+                  opts.mySharePaise !== null && opts.mySharePaise !== undefined
+                    ? p.amountPaise - opts.mySharePaise
+                    : p.amountPaise;
                 setSplitError(undefined);
                 setOwedMode(false);
                 onNotify(
-                  opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you",
+                  opts.personName
+                    ? `${formatINR(owedTotal)} marked as owed by ${opts.personName}`
+                    : `${formatINR(owedTotal)} marked as owed`,
                   () => mutate((db) => undoPaidForOtherSplit(db, p.id, res.previousState, res.createdIds)),
                 );
               } catch (error) {

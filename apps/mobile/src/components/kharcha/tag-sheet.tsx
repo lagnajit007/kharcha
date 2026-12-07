@@ -200,6 +200,7 @@ export function TagSheet({
         <OwedForm
           amountPaise={p.amountPaise}
           shopName={p.shopName}
+          occurredLabel={dayLabel(istDayKey(p.occurredAt), now)}
           hasItems={p.lines.length > 0}
           onClearItems={() => mutate((db) => untagPayment(db, paymentId))}
           onCancel={() => {
@@ -209,11 +210,17 @@ export function TagSheet({
           onSave={(opts) => {
             try {
               const res = mutate((db) => markPaidForOther(db, paymentId, opts));
+              const owedTotal =
+                opts.mySharePaise !== null && opts.mySharePaise !== undefined
+                  ? p.amountPaise - opts.mySharePaise
+                  : p.amountPaise;
               setSplitError(undefined);
               dismissTagPrompt(paymentId);
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
               onTagged(
-                opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you",
+                opts.personName
+                  ? `${formatINR(owedTotal)} marked as owed by ${opts.personName}`
+                  : `${formatINR(owedTotal)} marked as owed`,
                 () => mutate((db) => undoPaidForOtherSplit(db, paymentId, res.previousState, res.createdIds)),
               );
             } catch (error) {

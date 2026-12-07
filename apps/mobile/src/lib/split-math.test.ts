@@ -45,4 +45,16 @@ describe("split math & visual tree reconciliation (Task 3C)", () => {
     expect(formatSpokenRupees(10000)).toBe("100 rupees");
     expect(formatSpokenRupees(3334)).toBe("33 rupees and 34 paise");
   });
+
+  it("preserves exact total paise across 2-way through 6-way equal splits and excludes owed share from own spend", () => {
+    for (let n = 2; n <= 6; n++) {
+      const total = 10_003;
+      const split = splitEquallyPaise(total, n);
+      expect(split.partsPaise.reduce((a, b) => a + b, 0)).toBe(total);
+      const ownSpend = split.partsPaise[0]!;
+      const owed = split.partsPaise.slice(1).reduce((a, b) => a + b, 0);
+      expect(ownSpend + owed).toBe(total);
+      expect(computeSplitReconciliation(total, [ownSpend, ...split.partsPaise.slice(1)]).balanced).toBe(true);
+    }
+  });
 });
