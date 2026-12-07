@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { AccessibilityInfo, Pressable, View } from "react-native";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
@@ -9,7 +9,26 @@ import { useDb, useQuery } from "@/db/provider";
 import { earliestPaymentAt, paymentMonthOffsets } from "@/db/repo";
 import { monthAtOffset, monthOffsetForTimestamp, monthOffsetForYearMonth } from "@/lib/days";
 import { useNow } from "@/hooks/use-now";
-import { useMotion } from "@/theme/motion";
+
+function useReducedMotionFlag(): boolean {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled?.()
+      .then((val) => {
+        if (active) setReduced(Boolean(val));
+      })
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener?.("reduceMotionChanged", (val) => {
+      if (active) setReduced(Boolean(val));
+    });
+    return () => {
+      active = false;
+      sub?.remove?.();
+    };
+  }, []);
+  return reduced;
+}
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const MONTH_SHEET_SNAP_POINTS = ["70%"];
@@ -33,7 +52,7 @@ export function useMonthPeriod() {
 export function MonthPeriodProvider({ children }: { children: ReactNode }) {
   const { db } = useDb();
   const now = useNow();
-  const { reduced } = useMotion();
+  const reduced = useReducedMotionFlag();
   const earliestAt = useQuery(earliestPaymentAt);
   const earliestOffset = earliestAt === null ? 0 : Math.min(0, monthOffsetForTimestamp(now, earliestAt));
   const [storedOffset, setOffset] = useState(0);
