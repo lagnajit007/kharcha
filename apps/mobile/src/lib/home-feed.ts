@@ -32,3 +32,19 @@ export function shouldShowSmsGapBanner(opts: {
   if (!baseline || baseline <= 0) return false;
   return opts.now - baseline >= SMS_GAP_THRESHOLD_DAYS * DAY_MS;
 }
+
+export type HomeNoticeKind = "balanceGap" | "batteryTip" | "smsGap" | "backupReminder";
+
+/** Shows at most one calm Home notice above To-tag in strict priority order. */
+export function pickHomeNotice(flags: {
+  hasBalanceGap: boolean;
+  showBatteryTip: boolean;
+  showSmsGapBanner: boolean;
+  showBackupReminder: boolean;
+}): HomeNoticeKind | null {
+  if (flags.hasBalanceGap) return "balanceGap";
+  if (flags.showBatteryTip) return "batteryTip";
+  if (flags.showSmsGapBanner) return "smsGap";
+  if (flags.showBackupReminder) return "backupReminder";
+  return null;
+}

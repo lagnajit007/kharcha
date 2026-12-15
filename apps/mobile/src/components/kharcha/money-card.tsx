@@ -4,9 +4,8 @@ import * as Haptics from "expo-haptics";
 import { monthRange } from "@/lib/days";
 import { formatINR } from "@/lib/money";
 import { useNow } from "@/hooks/use-now";
-import { ChevronDown } from "@/components/ui/icons";
 import { Money } from "@/components/ui/money";
-import { Text } from "@/components/ui/primitives";
+import { MonthPill, Text } from "@/components/ui/primitives";
 import { useMotion } from "@/theme/motion";
 
 const DAY_MS = 86_400_000;
@@ -70,22 +69,12 @@ export function MoneyCard({
           {periodLabel}
         </Text>
         {onPressMonth ? (
-          <Pressable
-            accessibilityRole="button"
+          <MonthPill
+            tone="on-hero"
+            label={shortCurrent}
             accessibilityLabel={`Choose month, ${monthLabel}`}
-            hitSlop={6}
-            onPress={(e) => {
-              e.stopPropagation?.();
-              Haptics.selectionAsync().catch(() => {});
-              onPressMonth();
-            }}
-            className="min-h-8 flex-row items-center gap-1 rounded-full bg-white/15 px-3 py-1 active:opacity-80"
-          >
-            <Text variant="caption" className="font-sans-semibold text-on-hero" maxFontSizeMultiplier={1.2}>
-              {shortCurrent}
-            </Text>
-            <ChevronDown size={14} className="text-on-hero" />
-          </Pressable>
+            onPress={onPressMonth}
+          />
         ) : null}
       </View>
 

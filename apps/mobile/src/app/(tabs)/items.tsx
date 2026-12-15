@@ -17,13 +17,14 @@ import { BETA_FEATURES } from "@/lib/features";
 import { monthName } from "@/lib/days";
 import { appLabel, categoryColour, itemEmoji } from "@/lib/starter";
 import { useNow } from "@/hooks/use-now";
-import { Calendar, ChevronDown, ChevronRight, Lock, SlidersHorizontal } from "@/components/ui/icons";
+import { ChevronRight, Lock, SlidersHorizontal } from "@/components/ui/icons";
 import {
   Button,
   Card,
   Chip,
   Divider,
   Empty,
+  MonthPill,
   Section,
   SegmentedControl,
   Text,
@@ -161,20 +162,7 @@ export default function Items() {
     setLimitRupees("");
   }
 
-  const monthPill = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Choose month, ${monthName(now, monthOffset)}`}
-      onPress={openMonthPicker}
-      className="min-h-10 flex-row items-center gap-1.5 rounded-full bg-surface-muted px-3 active:opacity-80"
-    >
-      <Calendar size={14} className="text-text-muted" />
-      <Text variant="label" maxFontSizeMultiplier={1.2}>
-        {monthName(now, monthOffset)}
-      </Text>
-      <ChevronDown size={14} className="text-text-muted" />
-    </Pressable>
-  );
+  const monthPill = <MonthPill label={monthName(now, monthOffset)} onPress={openMonthPicker} />;
 
   if (paymentCount === 0) {
     return (
@@ -197,7 +185,12 @@ export default function Items() {
         showsVerticalScrollIndicator={false}
       >
         {left > 0 ? (
-          <Card className="gap-3">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${tagged} of ${TAGGED_NEEDED} tagged. Tap to open payments to tag`}
+            onPress={() => router.navigate({ pathname: "/payments", params: { status: "untagged" } })}
+            className="gap-3 rounded-card border border-border bg-surface p-4 active:bg-surface-muted/60"
+          >
             <View className="flex-row items-center gap-1.5" accessibilityLabel={`${tagged} of ${TAGGED_NEEDED} tagged`}>
               {Array.from({ length: TAGGED_NEEDED }, (_, idx) => (
                 <View
@@ -206,11 +199,14 @@ export default function Items() {
                 />
               ))}
             </View>
-            <View className="gap-0.5">
-              <Text variant="body-strong">{`${tagged} of ${TAGGED_NEEDED} tagged`}</Text>
-              <Text variant="caption">{`Tag ${left} more to see trends`}</Text>
+            <View className="flex-row items-center justify-between gap-2">
+              <View className="flex-1 gap-0.5">
+                <Text variant="body-strong">{`${tagged} of ${TAGGED_NEEDED} tagged`}</Text>
+                <Text variant="caption">{`Tag ${left} more to see trends`}</Text>
+              </View>
+              <ChevronRight size={18} className="shrink-0 text-text-muted" />
             </View>
-          </Card>
+          </Pressable>
         ) : null}
 
         <SegmentedControl
@@ -289,9 +285,9 @@ export default function Items() {
                   {i < visibleRows.length - 1 && <Divider />}
                 </View>
               ))}
-              {rows.length > MAX_VISIBLE_ROWS && !showAllRows ? (
-                <TextButton onPress={() => setShowAllRows(true)} className="self-start">
-                  See all
+              {rows.length > MAX_VISIBLE_ROWS ? (
+                <TextButton onPress={() => setShowAllRows((v) => !v)} className="self-start">
+                  {showAllRows ? "Show less" : "See all"}
                 </TextButton>
               ) : null}
             </View>
@@ -307,7 +303,12 @@ export default function Items() {
         </Card>
 
         {left > 0 ? (
-          <Card className="items-center gap-3">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Trends preview locked. Tap to open payments to tag"
+            onPress={() => router.navigate({ pathname: "/payments", params: { status: "untagged" } })}
+            className="items-center gap-3 rounded-card border border-border bg-surface p-4 active:bg-surface-muted/60"
+          >
             <View className="w-full flex-row items-center justify-between gap-2">
               <Text variant="heading" className="text-text-muted">
                 Trends preview
@@ -320,10 +321,13 @@ export default function Items() {
               <View className="h-3 w-8/12 rounded-full bg-surface-muted" />
               <View className="h-3 w-5/12 rounded-full bg-surface-muted" />
             </View>
-            <Text variant="caption" className="text-center">
-              Tag 5 payments to see item and category breakdowns.
-            </Text>
-          </Card>
+            <View className="flex-row items-center gap-1">
+              <Text variant="caption" className="text-center">
+                Tag 5 payments to see item and category breakdowns.
+              </Text>
+              <ChevronRight size={14} className="shrink-0 text-text-muted" />
+            </View>
+          </Pressable>
         ) : null}
 
         {BETA_FEATURES.goals && left === 0 && (
@@ -396,8 +400,17 @@ export default function Items() {
                 {goals.map((g) => (
                   <Pressable
                     key={g.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      g.itemId
+                        ? `${g.name} goal, view item details`
+                        : `${g.name} category goal, view matching payments`
+                    }
+                    className="active:opacity-80"
                     onPress={() => {
                       if (g.itemId) router.push({ pathname: "/item/[id]", params: { id: String(g.itemId) } });
+                      else if (g.categoryId)
+                        router.navigate({ pathname: "/payments", params: { categoryId: String(g.categoryId) } });
                     }}
                     onLongPress={() =>
                       Alert.alert("Remove goal?", `Stop tracking the monthly limit for ${g.name}?`, [

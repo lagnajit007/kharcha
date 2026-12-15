@@ -22,7 +22,7 @@ import * as Haptics from "expo-haptics";
 import Svg, { Line } from "react-native-svg";
 import { cn } from "@/lib/utils";
 import { useThemeColors } from "./theme";
-import { ChevronRight, Search, X } from "./icons";
+import { Calendar, ChevronDown, ChevronRight, Search, X } from "./icons";
 import { IllustrationView, type IllustrationId } from "@/components/kharcha/illustrations";
 
 export { cn };
@@ -229,6 +229,115 @@ export function TextButton({
         {children}
       </RNText>
       {chevron ? <ChevronRight size={16} className={disabled ? "text-text-faint" : "text-neem"} /> : null}
+    </Pressable>
+  );
+}
+
+/** Shared 48 dp circular icon button for dismiss, reset, and row remove actions. */
+export function IconButton({
+  icon,
+  label,
+  variant = "ghost",
+  disabled,
+  className,
+  onPress,
+}: {
+  icon: ReactNode;
+  label: string;
+  variant?: "ghost" | "muted" | "lime-soft";
+  disabled?: boolean;
+  className?: string;
+  onPress?: () => void;
+}) {
+  const surfaceClass =
+    variant === "lime-soft"
+      ? "bg-lime-soft active:opacity-80"
+      : variant === "muted"
+        ? "bg-surface-muted active:opacity-80"
+        : "active:bg-surface-muted";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={(e) => {
+        e.stopPropagation?.();
+        Haptics.selectionAsync().catch(() => {});
+        onPress?.();
+      }}
+      className={cn(
+        "h-12 w-12 shrink-0 items-center justify-center rounded-full",
+        disabled && "opacity-45",
+        surfaceClass,
+        className,
+      )}
+    >
+      {icon}
+    </Pressable>
+  );
+}
+
+/** Shared 44 dp month selector pill used consistently across Home, Payments, and Items. */
+export function MonthPill({
+  label,
+  tone = "default",
+  active = false,
+  accessibilityLabel,
+  className,
+  onPress,
+}: {
+  label: string;
+  tone?: "default" | "on-hero";
+  active?: boolean;
+  accessibilityLabel?: string;
+  className?: string;
+  onPress?: () => void;
+}) {
+  const pillClass =
+    tone === "on-hero"
+      ? "bg-white/15"
+      : active
+        ? "bg-lime-soft"
+        : "bg-surface-muted";
+  const textClass =
+    tone === "on-hero"
+      ? "text-on-hero"
+      : active
+        ? "text-neem"
+        : "text-text";
+  const iconClass =
+    tone === "on-hero"
+      ? "text-on-hero"
+      : active
+        ? "text-neem"
+        : "text-text-muted";
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? `Choose month, ${label}`}
+      hitSlop={4}
+      onPress={(e) => {
+        e.stopPropagation?.();
+        Haptics.selectionAsync().catch(() => {});
+        onPress?.();
+      }}
+      className={cn(
+        "min-h-11 flex-row items-center gap-1.5 rounded-full px-3.5 active:opacity-80",
+        pillClass,
+        className,
+      )}
+    >
+      <Calendar size={15} className={iconClass} />
+      <RNText
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.2}
+        className={cn("font-sans-semibold text-label", textClass)}
+      >
+        {label}
+      </RNText>
+      <ChevronDown size={14} className={iconClass} />
     </Pressable>
   );
 }

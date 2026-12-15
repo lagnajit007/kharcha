@@ -1,4 +1,4 @@
-import { excludeToTagFromRecent, shouldShowSmsGapBanner, shouldShowSwipeHint } from "./home-feed";
+import { excludeToTagFromRecent, pickHomeNotice, shouldShowSmsGapBanner, shouldShowSwipeHint } from "./home-feed";
 
 const DAY_MS = 86_400_000;
 
@@ -67,5 +67,48 @@ describe("Home feed H13/H14 and SMS-gap helpers", () => {
         now,
       }),
     ).toBe(false);
+  });
+
+  it("picks at most one Home notice in strict priority order", () => {
+    expect(
+      pickHomeNotice({
+        hasBalanceGap: true,
+        showBatteryTip: true,
+        showSmsGapBanner: true,
+        showBackupReminder: true,
+      }),
+    ).toBe("balanceGap");
+    expect(
+      pickHomeNotice({
+        hasBalanceGap: false,
+        showBatteryTip: true,
+        showSmsGapBanner: true,
+        showBackupReminder: true,
+      }),
+    ).toBe("batteryTip");
+    expect(
+      pickHomeNotice({
+        hasBalanceGap: false,
+        showBatteryTip: false,
+        showSmsGapBanner: true,
+        showBackupReminder: true,
+      }),
+    ).toBe("smsGap");
+    expect(
+      pickHomeNotice({
+        hasBalanceGap: false,
+        showBatteryTip: false,
+        showSmsGapBanner: false,
+        showBackupReminder: true,
+      }),
+    ).toBe("backupReminder");
+    expect(
+      pickHomeNotice({
+        hasBalanceGap: false,
+        showBatteryTip: false,
+        showSmsGapBanner: false,
+        showBackupReminder: false,
+      }),
+    ).toBeNull();
   });
 });

@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] - 2026-12-13
+
+### Step 1 — Touch & consistency
+- Standardized `MonthPill` (44 dp across Home, Payments, and Items) and `IconButton` (48 dp across Home notices, Payments filter reset, Prompts rules, and Owed rows).
+- Limited Home banners above `To tag` to one notice at a time (`balanceGap` → `batteryTip` → `smsGap` → `backupReminder`) and added `"Show all (N)"` / `"Show less"` on Home `Owed to me`.
+- Made Items `"x of 5 tagged"`, `"Trends preview"`, and category goal cards interactive (`To tag` and category-filtered Payments), added `"Show less"` after `"See all"`, unified Payments empty-state Clear to `Button`, and fixed `android-icon-monochrome.png` rupee cutout.
+
 ## [1.0.0-beta.3] - 2026-12-07
 
 ### Changed

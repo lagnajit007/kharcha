@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { Text } from "react-native";
 import { PickerSheet } from "./PickerSheet";
 import { PressableScale } from "./PressableScale";
-import { DashedDivider, SegmentedControl, Spinner, TextButton } from "./primitives";
+import { DashedDivider, IconButton, MonthPill, SegmentedControl, Spinner, TextButton } from "./primitives";
 import { RowLink } from "./RowLink";
 import { ScreenHeader } from "./ScreenHeader";
 import { Skeleton } from "./Skeleton";
@@ -41,7 +41,9 @@ jest.mock("expo-router", () => ({
 }));
 
 jest.mock("@/components/ui/icons", () => ({
+  Calendar: () => null,
   Check: () => null,
+  ChevronDown: () => null,
   ChevronLeft: () => null,
   ChevronRight: () => null,
   Search: () => null,
@@ -188,5 +190,24 @@ describe("Spec 01 shared foundation components", () => {
     expect(getByLabelText("Loading Home")).toBeTruthy();
     expect(getByLabelText("Loading Payments")).toBeTruthy();
     expect(getByLabelText("Loading Items")).toBeTruthy();
+  });
+
+  it("renders 48dp IconButton and unified MonthPill across tones", async () => {
+    const onDismiss = jest.fn();
+    const onMonth = jest.fn();
+    const { getByRole, getByText } = await render(
+      <>
+        <IconButton label="Dismiss notice" icon={<Text>X</Text>} onPress={onDismiss} />
+        <MonthPill label="Dec" tone="on-hero" onPress={onMonth} />
+        <MonthPill label="December" active onPress={onMonth} />
+      </>,
+    );
+    await fireEvent.press(getByRole("button", { name: "Dismiss notice" }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    await fireEvent.press(getByRole("button", { name: "Choose month, Dec" }));
+    await fireEvent.press(getByRole("button", { name: "Choose month, December" }));
+    expect(onMonth).toHaveBeenCalledTimes(2);
+    expect(getByText("Dec")).toBeTruthy();
+    expect(getByText("December")).toBeTruthy();
   });
 });

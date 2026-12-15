@@ -38,6 +38,7 @@ import { dismissBalanceGap, listPendingBalanceGaps } from "@/capture/balance-gap
 import { batteryRestricted, hasSmsPermission, openBatterySettings } from "@/capture/sms";
 import {
   excludeToTagFromRecent,
+  pickHomeNotice,
   shouldShowSmsGapBanner,
   shouldShowSwipeHint,
   SMS_GAP_DISMISSED_AT_KEY,
@@ -49,7 +50,7 @@ import { TransactionRow } from "@/components/kharcha/transaction-row";
 import { MoneyCard } from "@/components/kharcha/money-card";
 import { InboxCard } from "@/components/kharcha/inbox-card";
 import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
-import { Button, Card, DashedDivider, Divider, Empty, Text, TextButton, cn } from "@/components/ui/primitives";
+import { Button, Card, DashedDivider, Divider, Empty, IconButton, Text, TextButton, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { Check, X } from "@/components/ui/icons";
 import { useMonthPeriod } from "@/components/period/month-period";
@@ -79,6 +80,7 @@ export default function Home() {
   const now = useNow();
   const { monthOffset, isSwitchingMonth, openMonthPicker } = useMonthPeriod();
   const [timelineOwed, setTimelineOwed] = useState<PaymentRow | null>(null);
+  const [showAllOwed, setShowAllOwed] = useState(false);
   const timelineSheetRef = useRef<BottomSheetModal>(null);
 
   const totalPayments = useQuery((db) => countPayments(db));
@@ -149,6 +151,13 @@ export default function Home() {
     }
   }, [hasSwiped, mutate, swipeHintSessions, toTag.length]);
 
+  const activeNotice = pickHomeNotice({
+    hasBalanceGap: Boolean(balanceGaps[0]),
+    showBatteryTip,
+    showSmsGapBanner,
+    showBackupReminder,
+  });
+
   if (totalPayments === 0 && !owedRows.length) {
     return (
       <Screen title="kharcha" headerBrand={<BrandLockup showBadge={false} />} bottomInset={false}>
@@ -206,7 +215,7 @@ export default function Home() {
           onPress={() => router.navigate("/payments")}
         />
 
-        {showBatteryTip && (
+        {activeNotice === "batteryTip" && (
           <View className="gap-2 rounded-card border border-border bg-surface p-4">
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1 gap-1">
@@ -215,14 +224,11 @@ export default function Home() {
                   Android battery optimization may pause SMS capture while Kharcha is closed.
                 </Text>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss battery tip"
+              <IconButton
+                label="Dismiss battery tip"
+                icon={<X size={18} className="text-text-muted" />}
                 onPress={() => mutate((db) => setSetting(db, "capture.batteryTipDismissed", "1"))}
-                className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
-              >
-                <X size={16} className="text-text-muted" />
-              </Pressable>
+              />
             </View>
             <Button size="md" variant="secondary" onPress={openBatterySettings}>
               Open battery settings
@@ -230,7 +236,7 @@ export default function Home() {
           </View>
         )}
 
-        {balanceGaps[0] && (
+        {activeNotice === "balanceGap" && balanceGaps[0] && (
           <View className="gap-2 rounded-card bg-haldi-soft p-4">
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1 gap-0.5">
@@ -241,14 +247,11 @@ export default function Home() {
                   Your bank balance dropped between messages without a matching payment record.
                 </Text>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss missing payment suggestion"
+              <IconButton
+                label="Dismiss missing payment suggestion"
+                icon={<X size={18} className="text-text-muted" />}
                 onPress={() => mutate((db) => dismissBalanceGap(db, balanceGaps[0]!.id))}
-                className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
-              >
-                <X size={16} className="text-text-muted" />
-              </Pressable>
+              />
             </View>
             <Button
               size="md"
@@ -263,23 +266,20 @@ export default function Home() {
           </View>
         )}
 
-        {showSmsGapBanner && (
+        {activeNotice === "smsGap" && (
           <View className="flex-row items-center justify-between gap-2 rounded-card border border-border bg-surface px-4 py-2.5">
             <Text variant="caption" className="flex-1 text-text-muted">
               No bank SMS captured lately. Add payments yourself anytime.
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Dismiss reminder"
+            <IconButton
+              label="Dismiss reminder"
+              icon={<X size={18} className="text-text-muted" />}
               onPress={() => mutate((db) => setSetting(db, SMS_GAP_DISMISSED_AT_KEY, String(now)))}
-              className="h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
-            >
-              <X size={16} className="text-text-muted" />
-            </Pressable>
+            />
           </View>
         )}
 
-        {showBackupReminder && (
+        {activeNotice === "backupReminder" && (
           <View className="gap-2 rounded-card border border-border bg-surface p-4">
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1 gap-0.5">
@@ -288,14 +288,11 @@ export default function Home() {
                   No encrypted backup saved recently. A forgotten recovery phrase or password cannot be reset.
                 </Text>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss backup reminder"
+              <IconButton
+                label="Dismiss backup reminder"
+                icon={<X size={18} className="text-text-muted" />}
                 onPress={() => mutate((db) => setSetting(db, BACKUP_REMINDER_DISMISSED_AT_KEY, String(now)))}
-                className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
-              >
-                <X size={16} className="text-text-muted" />
-              </Pressable>
+              />
             </View>
             <Button
               size="md"
@@ -428,12 +425,17 @@ export default function Home() {
                 {formatINR(owed.totalPaise)}
               </Text>
             </View>
-            {owedRows.slice(0, 3).map((o, i, arr) => (
+            {(showAllOwed ? owedRows : owedRows.slice(0, 3)).map((o, i, arr) => (
               <View key={o.id}>
                 <TransactionRow payment={o} onPress={setTimelineOwed} />
                 {i < arr.length - 1 && <Divider className="mx-2" />}
               </View>
             ))}
+            {owedRows.length > 3 ? (
+              <TextButton onPress={() => setShowAllOwed((v) => !v)} className="self-start">
+                {showAllOwed ? "Show less" : `Show all (${owedRows.length})`}
+              </TextButton>
+            ) : null}
           </Card>
         )}
 
