@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, View } from "react-native";
+import { Alert, ScrollView, View } from "react-native";
 import { useDb, useQuery } from "@/db/provider";
 import { deleteAutoRule, listAutoRules, toggleAutoRule } from "@/db/repo";
 import { formatINR } from "@/lib/money";
@@ -19,7 +19,7 @@ import {
 import type { PromptMode } from "@/lib/prompts";
 import { useLock } from "@/lock/lock";
 import { Delete } from "@/components/ui/icons";
-import { AppSwitch, Button, Chip, Section, Text } from "@/components/ui/primitives";
+import { AppSwitch, Button, Chip, IconButton, Section, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { SCREEN_COPY } from "@/i18n/strings";
 
@@ -183,10 +183,9 @@ export default function PromptsAndRules() {
                   value={r.enabled}
                   onValueChange={(on) => mutate((db) => toggleAutoRule(db, r.id, on))}
                 />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Delete rule for ${r.shopName}`}
-                  hitSlop={10}
+                <IconButton
+                  label={`Delete rule for ${r.shopName}`}
+                  icon={<Delete size={18} className="text-sindoor" />}
                   onPress={() =>
                     Alert.alert("Remove rule?", `${r.shopName} (${formatINR(r.amountPaise)}) won't auto-tag anymore.`, [
                       { text: "Keep", style: "cancel" },
@@ -197,10 +196,7 @@ export default function PromptsAndRules() {
                       },
                     ])
                   }
-                  className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
-                >
-                  <Delete size={18} className="text-sindoor" />
-                </Pressable>
+                />
               </View>
             ))
           )}

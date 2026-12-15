@@ -18,6 +18,7 @@ import {
   Button,
   Card,
   DashedDivider,
+  IconButton,
   SegmentedControl,
   Text,
   TextButton,
@@ -421,15 +422,11 @@ export function OwedForm({
                             </Text>
                           )}
                           {isSplit && friends.length > 1 && (
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityLabel={`Remove ${personLabel}`}
-                              hitSlop={6}
+                            <IconButton
+                              label={`Remove ${personLabel}`}
+                              icon={<X size={16} className="text-text-muted" />}
                               onPress={() => removePerson(friend.id)}
-                              className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
-                            >
-                              <X size={16} className="text-text-muted" />
-                            </Pressable>
+                            />
                           )}
                         </View>
                       </View>

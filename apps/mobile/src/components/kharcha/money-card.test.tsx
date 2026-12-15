@@ -2,7 +2,7 @@ import { fireEvent, render } from "@testing-library/react-native";
 import { MoneyCard } from "./money-card";
 
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
-jest.mock("@/components/ui/icons", () => ({ ChevronDown: () => null, Search: () => null, X: () => null }));
+jest.mock("@/components/ui/icons", () => ({ Calendar: () => null, ChevronDown: () => null, Search: () => null, X: () => null }));
 jest.mock("react-native-reanimated", () => {
   const React = jest.requireActual("react");
   const Native = jest.requireActual("react-native");
