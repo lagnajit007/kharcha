@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { Settings } from "@/components/ui/icons";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
-import { Text, cn } from "@/components/ui/primitives";
+import { IconButton, Text, cn } from "@/components/ui/primitives";
 
 /**
  * Page frame: pushed screens render <ScreenHeader> (48dp back chevron + title + 1-line subtitle);
@@ -59,12 +59,9 @@ export function Screen({
             {headerCenter}
             {headerRight ? <View className="shrink-0">{headerRight}</View> : null}
             {showSettings && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={settingsAlertDot ? "Settings, SMS capture off" : "Settings"}
-                hitSlop={6}
+              <IconButton
+                label={settingsAlertDot ? "Settings, SMS capture off" : "Settings"}
                 onPress={() => router.navigate("/settings")}
-                className="h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
               >
                 <View>
                   <Settings size={22} className="text-text" />
@@ -72,7 +69,7 @@ export function Screen({
                     <View className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-[1.5px] border-canvas bg-haldi" />
                   )}
                 </View>
-              </Pressable>
+              </IconButton>
             )}
           </View>
           {subtitle ? (

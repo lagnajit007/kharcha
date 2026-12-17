@@ -23,7 +23,7 @@ import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { useNow } from "@/hooks/use-now";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { ReceiptEdge } from "@/components/kharcha/receipt-edge";
-import { Button, Card, Input, Section, Text, cn, inputClass } from "@/components/ui/primitives";
+import { Button, Card, IconButton, Input, Section, Text, cn, inputClass } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
 import { Screen } from "@/components/ui/screen";
 import { Check, Plus, X } from "@/components/ui/icons";
@@ -523,18 +523,15 @@ function ShareReceiptDevelopmentScreen() {
                 <Text variant="label" className="text-text-muted">
                   Extracted items &amp; fees
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Add receipt item"
-                  hitSlop={8}
+                <Button
+                  variant="secondary"
+                  size="md"
+                  icon={<Plus size={14} className="text-neem" />}
                   onPress={() => addCustomLine()}
-                  className="rounded-pill flex-row items-center gap-1 px-2.5 py-1.5 active:bg-surface-muted"
+                  accessibilityLabel="Add receipt item"
                 >
-                  <Plus size={14} className="text-neem" />
-                  <Text variant="label" className="text-neem">
-                    Add item
-                  </Text>
-                </Pressable>
+                  Add item
+                </Button>
               </View>
 
               {draftLines.map((l) => (
@@ -546,7 +543,7 @@ function ShareReceiptDevelopmentScreen() {
                       placeholderTextColor={colors.textFaint}
                       value={l.name}
                       onChangeText={(t) => updateLineName(l.key, t)}
-                      className={cn(inputClass, "min-h-11 flex-1 px-3")}
+                      className={cn(inputClass, "min-h-12 flex-1 px-3")}
                       maxLength={60}
                     />
                     <TextInput
@@ -556,42 +553,32 @@ function ShareReceiptDevelopmentScreen() {
                       keyboardType="decimal-pad"
                       value={l.amountText}
                       onChangeText={(t) => updateLineAmount(l.key, t)}
-                      className={cn(inputClass, "min-h-11 w-24 px-3 text-right")}
+                      className={cn(inputClass, "min-h-12 w-24 px-3 text-right")}
                     />
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Remove ${l.name || "item"}`}
-                      hitSlop={8}
-                      onPress={() => removeLine(l.key)}
-                      className="h-11 w-11 items-center justify-center rounded-full active:bg-surface-muted"
-                    >
+                    <IconButton label={`Remove ${l.name || "item"}`} onPress={() => removeLine(l.key)}>
                       <X size={16} className="text-text-muted" />
-                    </Pressable>
+                    </IconButton>
                   </View>
                   <View className="flex-row items-center justify-between">
                     <Text variant="caption">{l.isFee ? "Fee / charge" : "Item"}</Text>
                     <View className="flex-row items-center gap-2">
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Decrease quantity for ${l.name || "item"}`}
-                        hitSlop={6}
+                      <IconButton
+                        label={`Decrease quantity for ${l.name || "item"}`}
                         onPress={() => updateLineQty(l.key, -1)}
-                        className="h-8 w-8 items-center justify-center rounded-full border border-border active:bg-surface-muted"
+                        className="border border-border"
                       >
                         <Text variant="body-strong">-</Text>
-                      </Pressable>
+                      </IconButton>
                       <Text variant="label" style={{ fontVariant: ["tabular-nums"] }}>
                         Qty {l.qty}
                       </Text>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Increase quantity for ${l.name || "item"}`}
-                        hitSlop={6}
+                      <IconButton
+                        label={`Increase quantity for ${l.name || "item"}`}
                         onPress={() => updateLineQty(l.key, 1)}
-                        className="h-8 w-8 items-center justify-center rounded-full border border-border active:bg-surface-muted"
+                        className="border border-border"
                       >
                         <Text variant="body-strong">+</Text>
-                      </Pressable>
+                      </IconButton>
                     </View>
                   </View>
                 </View>

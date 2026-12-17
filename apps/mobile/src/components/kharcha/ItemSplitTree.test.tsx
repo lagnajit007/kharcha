@@ -1,6 +1,36 @@
 import { fireEvent, render } from "@testing-library/react-native";
 import { ItemSplitTree } from "./ItemSplitTree";
 
+jest.mock("react-native-reanimated", () => {
+  const RN = jest.requireActual<typeof import("react-native")>("react-native");
+  return {
+    __esModule: true,
+    default: {
+      View: RN.View,
+      createAnimatedComponent: <P extends object>(Component: React.ComponentType<P>) => Component,
+    },
+    Easing: { out: (fn: (value: number) => number) => fn, cubic: (value: number) => value },
+    useSharedValue: (initial: number) => {
+      const shared: { value: number; set: (next: number) => void } = {
+        value: initial,
+        set(next) {
+          shared.value = next;
+        },
+      };
+      return shared;
+    },
+    useAnimatedStyle: (worklet: () => object) => worklet(),
+    withSpring: (value: number) => value,
+    withTiming: (value: number) => value,
+    useReducedMotion: () => false,
+  };
+});
+
+jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
+jest.mock("@/theme/motion", () => ({
+  useMotion: () => ({ reduced: false, pressScale: 0.98, duration: { press: 120 }, easing: (value: number) => value }),
+}));
+
 jest.mock("@gorhom/bottom-sheet", () => {
   const RN = jest.requireActual<typeof import("react-native")>("react-native");
   return {

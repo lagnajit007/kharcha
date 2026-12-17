@@ -34,6 +34,7 @@ import {
   Button,
   Chip,
   Empty,
+  IconButton,
   SearchField,
   SegmentedControl,
   Text,
@@ -42,7 +43,8 @@ import {
 } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { SCREEN_COPY } from "@/i18n/strings";
-import { Calendar, ChevronDown, Search, SlidersHorizontal, X } from "@/components/ui/icons";
+import { Calendar, Search, SlidersHorizontal, X } from "@/components/ui/icons";
+import { MonthPill } from "@/components/period/MonthPill";
 import { useMonthPeriod } from "@/components/period/month-period";
 
 const DAY_GROUP_VISIBLE_CAP = 7;
@@ -309,34 +311,24 @@ export default function Payments() {
 
         <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row items-center gap-1">
-            <Pressable
-              accessibilityRole="button"
+            <MonthPill
+              label={staged.useGlobalMonth ? globalMonthLabel : "Custom"}
               accessibilityLabel={`Date period: ${globalMonthLabel}. Choose month`}
               onPress={openMonthPicker}
-              className={cn(
-                "min-h-11 flex-row items-center gap-1.5 rounded-full px-3.5 active:opacity-80",
-                isCustomMonth ? "bg-lime-soft" : "bg-surface-muted",
-              )}
-            >
-              <Calendar size={15} className={isCustomMonth ? "text-neem" : "text-text-muted"} />
-              <Text variant="label" className={isCustomMonth ? "text-neem" : "text-text"} numberOfLines={1}>
-                {staged.useGlobalMonth ? globalMonthLabel : "Custom"}
-              </Text>
-              <ChevronDown size={14} className={isCustomMonth ? "text-neem" : "text-text-muted"} />
-            </Pressable>
+              tone={isCustomMonth ? "selected" : "neutral"}
+              leadingIcon={<Calendar size={16} className={isCustomMonth ? "text-neem" : "text-text-muted"} />}
+            />
             {isCustomMonth ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Reset month filter"
-                hitSlop={6}
+              <IconButton
+                label="Reset month filter"
                 onPress={() => {
                   setMonthOffset(0);
                   setStaged((s) => ({ ...s, useGlobalMonth: true, datePreset: "all" }));
                 }}
-                className="h-9 w-9 items-center justify-center rounded-full bg-lime-soft active:opacity-80"
+                className="bg-lime-soft"
               >
                 <X size={14} className="text-neem" />
-              </Pressable>
+              </IconButton>
             ) : null}
           </View>
 
@@ -344,7 +336,7 @@ export default function Payments() {
             accessibilityRole="button"
             accessibilityLabel={advCount ? `Filters, ${advCount} active` : "Filters"}
             onPress={() => filterSheetRef.current?.present()}
-            className="min-h-11 flex-row items-center gap-1.5 rounded-full bg-surface-muted px-3.5 active:opacity-80"
+            className="min-h-12 flex-row items-center gap-1.5 rounded-full bg-surface-muted px-3.5 active:opacity-80"
           >
             <SlidersHorizontal size={15} className="text-text-muted" />
             <Text variant="label" className="text-text">

@@ -18,6 +18,7 @@ import {
   Button,
   Card,
   DashedDivider,
+  IconButton,
   SegmentedControl,
   Text,
   TextButton,
@@ -222,15 +223,9 @@ export function OwedForm({
       {/* 1. Header + summary caption + dashed divider */}
       <View className="gap-3">
         <View className="flex-row items-center gap-2">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            hitSlop={6}
-            onPress={onCancel}
-            className="-ml-2 h-11 w-11 items-center justify-center rounded-full active:bg-surface-muted"
-          >
+          <IconButton label="Go back" onPress={onCancel} className="-ml-2">
             <ChevronLeft size={24} className="text-text" />
-          </Pressable>
+          </IconButton>
           <View className="flex-1 gap-0.5">
             <Text variant="heading">Who owes you?</Text>
             <Text variant="caption" numberOfLines={1}>
@@ -329,7 +324,7 @@ export function OwedForm({
 
             {/* 3. Linear-style flat tree (no child containers) */}
             <View className="gap-1">
-              <View className="min-h-11 flex-row items-center justify-between gap-2 px-1">
+              <View className="min-h-12 flex-row items-center justify-between gap-2 px-1">
                 <Text variant="body-strong" numberOfLines={1} className="flex-1" style={{ fontVariant: ["tabular-nums"] }}>
                   {`${formatINR(amountPaise)}  ${shopName?.trim() ? `${shopName.trim()} payment` : "Total payment"}`}
                 </Text>
@@ -360,7 +355,7 @@ export function OwedForm({
                           inputMode="decimal"
                           value={myShareText}
                           onChangeText={(t) => setMyShareText(sanitizeDecimalInput(t))}
-                          className={cn(inputClass, "min-h-11 w-24 text-right")}
+                          className={cn(inputClass, "min-h-12 w-24 text-right")}
                         />
                       ) : (
                         <Text variant="body-strong" style={{ fontVariant: ["tabular-nums"] }}>
@@ -413,7 +408,7 @@ export function OwedForm({
                                   prev.map((item) => (item.id === friend.id ? { ...item, amountText: cleaned } : item)),
                                 );
                               }}
-                              className={cn(inputClass, "min-h-11 w-24 text-right")}
+                              className={cn(inputClass, "min-h-12 w-24 text-right")}
                             />
                           ) : (
                             <Text variant="body-strong" style={{ fontVariant: ["tabular-nums"] }}>
@@ -421,15 +416,9 @@ export function OwedForm({
                             </Text>
                           )}
                           {isSplit && friends.length > 1 && (
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityLabel={`Remove ${personLabel}`}
-                              hitSlop={6}
-                              onPress={() => removePerson(friend.id)}
-                              className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
-                            >
+                            <IconButton label={`Remove ${personLabel}`} onPress={() => removePerson(friend.id)}>
                               <X size={16} className="text-text-muted" />
-                            </Pressable>
+                            </IconButton>
                           )}
                         </View>
                       </View>

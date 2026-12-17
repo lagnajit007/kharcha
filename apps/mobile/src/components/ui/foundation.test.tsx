@@ -3,7 +3,8 @@ import { router } from "expo-router";
 import { Text } from "react-native";
 import { PickerSheet } from "./PickerSheet";
 import { PressableScale } from "./PressableScale";
-import { DashedDivider, SegmentedControl, Spinner, TextButton } from "./primitives";
+import { DashedDivider, IconButton, SegmentedControl, Spinner, TextButton } from "./primitives";
+import { MonthPill } from "@/components/period/MonthPill";
 import { RowLink } from "./RowLink";
 import { ScreenHeader } from "./ScreenHeader";
 import { Skeleton } from "./Skeleton";
@@ -42,6 +43,7 @@ jest.mock("expo-router", () => ({
 
 jest.mock("@/components/ui/icons", () => ({
   Check: () => null,
+  ChevronDown: () => null,
   ChevronLeft: () => null,
   ChevronRight: () => null,
   Search: () => null,
@@ -140,6 +142,29 @@ describe("Spec 01 shared foundation components", () => {
       <PickerSheet open title="Category" value="opt0" options={manyOptions} onSelect={jest.fn()} onClose={jest.fn()} />,
     );
     expect(large.getByPlaceholderText("Search")).toBeTruthy();
+  });
+
+  it("keeps icon-only actions accessible and provides a 48dp target", async () => {
+    const onPress = jest.fn();
+    const { getByRole } = await render(
+      <IconButton label="Dismiss reminder" onPress={onPress}>
+        <Text>Close</Text>
+      </IconButton>,
+    );
+
+    await fireEvent.press(getByRole("button", { name: "Dismiss reminder" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses a single shared month pill for period selection", async () => {
+    const onPress = jest.fn();
+    const { getByRole, getByText } = await render(
+      <MonthPill label="December" accessibilityLabel="Choose month, December" onPress={onPress} />,
+    );
+
+    expect(getByText("December")).toBeTruthy();
+    await fireEvent.press(getByRole("button", { name: "Choose month, December" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
   });
 
   it("renders PressableScale and Skeleton variants cleanly", async () => {

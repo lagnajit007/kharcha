@@ -25,6 +25,8 @@ Select skills according to the task:
 
 ## UX and visual quality
 
+- Read `UI_LANGUAGE.md` before changing any screen, component, or sheet. Reuse the shared patterns in `src/components/ui`; do not create a parallel component style.
+- Use React Native Reusables conventions for foundational controls and the existing Reanimated setup for motion; don't add another UI or animation library.
 - Prioritize clarity, speed, consistency and low-friction interactions.
 - Respect Android interaction conventions and system insets.
 - Maintain consistent typography, spacing, colors, icons, radii and component behavior.

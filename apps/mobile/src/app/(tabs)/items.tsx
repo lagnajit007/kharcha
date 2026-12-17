@@ -17,7 +17,8 @@ import { BETA_FEATURES } from "@/lib/features";
 import { monthName } from "@/lib/days";
 import { appLabel, categoryColour, itemEmoji } from "@/lib/starter";
 import { useNow } from "@/hooks/use-now";
-import { Calendar, ChevronDown, ChevronRight, Lock, SlidersHorizontal } from "@/components/ui/icons";
+import { Calendar, ChevronRight, Lock, SlidersHorizontal } from "@/components/ui/icons";
+import { MonthPill } from "@/components/period/MonthPill";
 import {
   Button,
   Card,
@@ -162,18 +163,12 @@ export default function Items() {
   }
 
   const monthPill = (
-    <Pressable
-      accessibilityRole="button"
+    <MonthPill
+      label={monthName(now, monthOffset)}
       accessibilityLabel={`Choose month, ${monthName(now, monthOffset)}`}
       onPress={openMonthPicker}
-      className="min-h-10 flex-row items-center gap-1.5 rounded-full bg-surface-muted px-3 active:opacity-80"
-    >
-      <Calendar size={14} className="text-text-muted" />
-      <Text variant="label" maxFontSizeMultiplier={1.2}>
-        {monthName(now, monthOffset)}
-      </Text>
-      <ChevronDown size={14} className="text-text-muted" />
-    </Pressable>
+      leadingIcon={<Calendar size={16} className="text-text-muted" />}
+    />
   );
 
   if (paymentCount === 0) {

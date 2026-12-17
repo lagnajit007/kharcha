@@ -6,7 +6,7 @@ Follow @DESIGN_RULES.md, @DESIGN.md, and @UX-PRINCIPLES.md for UI/UX, product be
 
 ## Mandatory UI/UX Guidelines
 
-Before implementing, generating, or modifying any UI/UX for Kharcha, read and follow `DESIGN_RULES.md`.
+Before implementing, generating, or modifying any UI/UX for Kharcha, read and follow `DESIGN_RULES.md` and `UI_LANGUAGE.md`. The latter is the current surface-pattern guide for spacing, component anatomy, states, and motion; keep the app's product behavior, approved tokens, and equal three-destination navigation intact.
 Treat it as the persistent design and implementation standard across all screens and features.
 Where `DESIGN_RULES.md` and `DESIGN.md` intersect: keep `DESIGN.md`'s approved tokens/palette/typography, and follow `DESIGN_RULES.md` for navigation layout (equal 3-tab bar with FAB above the bar), progressive disclosure (date-period + filter sheet), and merchant avatar rules.
 These override the general `mobile-app-ui-design` skill wherever they differ (e.g. DESIGN.md's 7-step type scale).

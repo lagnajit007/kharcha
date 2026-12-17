@@ -25,7 +25,7 @@ import { UPI_APPS, appLabel, itemEmoji } from "@/data/seed";
 import { rankItemSuggestions } from "@/logic/suggestions";
 import { dispatchPendingAlerts } from "@/capture/alerts";
 import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
-import { Button, Chip, Divider, ListGroup, Text, TextButton, cn, inputClass } from "@/components/ui/primitives";
+import { Button, Chip, Divider, IconButton, ListGroup, Text, TextButton, cn, inputClass } from "@/components/ui/primitives";
 import { X } from "@/components/ui/icons";
 import { PickerSheet, type PickerOption } from "@/components/ui/PickerSheet";
 import { RowLink } from "@/components/ui/RowLink";
@@ -496,27 +496,23 @@ export function PaymentForm({
               Quantity · {labelFor(selected[0])}
             </Text>
             <View className="flex-row items-center gap-2">
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Decrease quantity for ${labelFor(selected[0])}`}
-                hitSlop={6}
+              <IconButton
+                label={`Decrease quantity for ${labelFor(selected[0])}`}
                 onPress={() => setQtyByKey((q) => ({ ...q, [selected[0]]: Math.max(1, (q[selected[0]] ?? 1) - 1) }))}
-                className="h-10 w-10 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
+                className="bg-surface"
               >
                 <Text variant="heading">−</Text>
-              </Pressable>
+              </IconButton>
               <Text variant="body-strong" className="w-7 text-center" style={{ fontVariant: ["tabular-nums"] }}>
                 {qtyByKey[selected[0]] ?? 1}
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Increase quantity for ${labelFor(selected[0])}`}
-                hitSlop={6}
+              <IconButton
+                label={`Increase quantity for ${labelFor(selected[0])}`}
                 onPress={() => setQtyByKey((q) => ({ ...q, [selected[0]]: Math.min(99, (q[selected[0]] ?? 1) + 1) }))}
-                className="h-10 w-10 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
+                className="bg-surface"
               >
                 <Text variant="heading">+</Text>
-              </Pressable>
+              </IconButton>
             </View>
           </View>
         )}

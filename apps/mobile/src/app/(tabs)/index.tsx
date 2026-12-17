@@ -49,7 +49,7 @@ import { TransactionRow } from "@/components/kharcha/transaction-row";
 import { MoneyCard } from "@/components/kharcha/money-card";
 import { InboxCard } from "@/components/kharcha/inbox-card";
 import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
-import { Button, Card, DashedDivider, Divider, Empty, Text, TextButton, cn } from "@/components/ui/primitives";
+import { Button, Card, DashedDivider, Divider, Empty, IconButton, Text, TextButton, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { Check, X } from "@/components/ui/icons";
 import { useMonthPeriod } from "@/components/period/month-period";
@@ -215,14 +215,9 @@ export default function Home() {
                   Android battery optimization may pause SMS capture while Kharcha is closed.
                 </Text>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss battery tip"
-                onPress={() => mutate((db) => setSetting(db, "capture.batteryTipDismissed", "1"))}
-                className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
-              >
+              <IconButton label="Dismiss battery tip" onPress={() => mutate((db) => setSetting(db, "capture.batteryTipDismissed", "1"))}>
                 <X size={16} className="text-text-muted" />
-              </Pressable>
+              </IconButton>
             </View>
             <Button size="md" variant="secondary" onPress={openBatterySettings}>
               Open battery settings
@@ -241,14 +236,12 @@ export default function Home() {
                   Your bank balance dropped between messages without a matching payment record.
                 </Text>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss missing payment suggestion"
+              <IconButton
+                label="Dismiss missing payment suggestion"
                 onPress={() => mutate((db) => dismissBalanceGap(db, balanceGaps[0]!.id))}
-                className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
               >
                 <X size={16} className="text-text-muted" />
-              </Pressable>
+              </IconButton>
             </View>
             <Button
               size="md"
@@ -288,14 +281,12 @@ export default function Home() {
                   No encrypted backup saved recently. A forgotten recovery phrase or password cannot be reset.
                 </Text>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss backup reminder"
+              <IconButton
+                label="Dismiss backup reminder"
                 onPress={() => mutate((db) => setSetting(db, BACKUP_REMINDER_DISMISSED_AT_KEY, String(now)))}
-                className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
               >
                 <X size={16} className="text-text-muted" />
-              </Pressable>
+              </IconButton>
             </View>
             <Button
               size="md"

@@ -2,7 +2,7 @@ import { Pressable, TextInput, View } from "react-native";
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { Check } from "@/components/ui/icons";
 import { Money } from "@/components/ui/money";
-import { Text, cn, inputClass } from "@/components/ui/primitives";
+import { IconButton, Text, cn, inputClass } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
 import { formatINR } from "@/lib/money";
 import { sanitizeDecimalInput, type SplitState } from "@/lib/split";
@@ -60,14 +60,14 @@ export function ItemSplitTree({
 
       <View className="ml-2 gap-2.5 border-l border-border pl-4">
         {rows.map((row) => (
-          <View key={row.key} className="min-h-11 flex-row items-center justify-between gap-2">
+          <View key={row.key} className="min-h-12 flex-row items-center justify-between gap-2">
             <View className="min-w-0 flex-1 flex-row items-center gap-2">
               {editable && onSwapItem ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Change item ${row.label}`}
                   onPress={() => onSwapItem(row.key)}
-                  className="min-h-10 flex-1 justify-center py-1 active:opacity-75"
+                  className="min-h-12 flex-1 justify-center py-1 active:opacity-75"
                 >
                   <Text variant="body" className="text-text" numberOfLines={1}>
                     {row.label}
@@ -81,27 +81,15 @@ export function ItemSplitTree({
               )}
               {editable && onChangeQty ? (
                 <View className="flex-row items-center gap-1">
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Decrease quantity for ${row.label}`}
-                    hitSlop={6}
-                    onPress={() => onChangeQty(row.key, -1)}
-                    className="h-8 w-8 items-center justify-center rounded-full bg-surface-muted active:opacity-80"
-                  >
+                  <IconButton label={`Decrease quantity for ${row.label}`} onPress={() => onChangeQty(row.key, -1)}>
                     <Text variant="label">−</Text>
-                  </Pressable>
+                  </IconButton>
                   <Text variant="label" className="w-5 text-center" style={{ fontVariant: ["tabular-nums"] }}>
                     {row.qty}
                   </Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Increase quantity for ${row.label}`}
-                    hitSlop={6}
-                    onPress={() => onChangeQty(row.key, 1)}
-                    className="h-8 w-8 items-center justify-center rounded-full bg-surface-muted active:opacity-80"
-                  >
+                  <IconButton label={`Increase quantity for ${row.label}`} onPress={() => onChangeQty(row.key, 1)}>
                     <Text variant="label">+</Text>
-                  </Pressable>
+                  </IconButton>
                 </View>
               ) : null}
             </View>
@@ -116,7 +104,7 @@ export function ItemSplitTree({
                 placeholderTextColor={colors.textFaint}
                 onChangeText={(t) => onChangeAmount(row.key, sanitizeDecimalInput(t))}
                 style={{ fontVariant: ["tabular-nums"] }}
-                className={cn(inputClass, "min-h-11 w-28 text-right")}
+                className={cn(inputClass, "min-h-12 w-28 text-right")}
               />
             ) : (
               <Money paise={row.amountPaise ?? 0} />
@@ -129,7 +117,7 @@ export function ItemSplitTree({
             accessibilityRole="button"
             accessibilityLabel="Add item to split"
             onPress={onAddItem}
-            className="min-h-11 justify-center py-1 active:opacity-75"
+            className="min-h-12 justify-center py-1 active:opacity-75"
           >
             <Text variant="label" className="text-neem">
               + Add item
@@ -147,7 +135,7 @@ export function ItemSplitTree({
                   accessibilityRole="button"
                   accessibilityLabel="Split equally"
                   onPress={onSplitEqually}
-                  className="min-h-10 justify-center active:opacity-75"
+                  className="min-h-12 justify-center active:opacity-75"
                 >
                   <Text variant="label" className="text-neem">
                     Split equally
@@ -159,7 +147,7 @@ export function ItemSplitTree({
                   accessibilityRole="button"
                   accessibilityLabel="Fill last with remainder"
                   onPress={onFillRemainder}
-                  className="min-h-10 justify-center active:opacity-75"
+                  className="min-h-12 justify-center active:opacity-75"
                 >
                   <Text variant="label" className="text-neem">
                     Fill last with remainder

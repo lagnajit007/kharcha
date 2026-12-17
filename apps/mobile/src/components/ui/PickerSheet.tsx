@@ -10,7 +10,7 @@ import {
 } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Check, Search, X } from "@/components/ui/icons";
-import { Text, cn } from "@/components/ui/primitives";
+import { IconButton, Text, cn } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
 import { COMMON_COPY } from "@/i18n/strings";
 
@@ -128,15 +128,9 @@ export function PickerSheet<T extends string = string>({
                 returnKeyType="search"
               />
               {query.length > 0 && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={COMMON_COPY.clearSearch}
-                  hitSlop={10}
-                  onPress={() => setQuery("")}
-                  className="h-8 w-8 items-center justify-center rounded-full active:bg-border"
-                >
+                <IconButton label={COMMON_COPY.clearSearch} onPress={() => setQuery("")} className="active:bg-border">
                   <X size={16} className="text-text-muted" />
-                </Pressable>
+                </IconButton>
               )}
             </View>
           )}

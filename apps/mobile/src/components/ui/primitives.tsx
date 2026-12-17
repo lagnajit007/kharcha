@@ -24,6 +24,8 @@ import { cn } from "@/lib/utils";
 import { useThemeColors } from "./theme";
 import { ChevronRight, Search, X } from "./icons";
 import { IllustrationView, type IllustrationId } from "@/components/kharcha/illustrations";
+import { Button as RNRButton } from "@/components/ui/button";
+import { Text as RNRText } from "@/components/ui/text";
 
 export { cn };
 
@@ -51,7 +53,7 @@ const textVariants = cva("font-sans text-body text-text", {
 export type TextVariant = NonNullable<VariantProps<typeof textVariants>["variant"]>;
 
 export function Text({ className, variant, ...props }: TextProps & VariantProps<typeof textVariants>) {
-  return <RNText className={cn(textVariants({ variant }), className)} {...props} />;
+  return <RNRText className={cn(textVariants({ variant }), className)} {...props} />;
 }
 
 /** Native switch with checked, unchecked, and iOS track colors from the shared theme. */
@@ -148,7 +150,7 @@ export function Button({
           ? colors.neem
           : colors.onLime;
   const labelNode = isTextualChildren(children) ? (
-    <RNText
+    <RNRText
       className={cn(
         buttonText({ variant }),
         isDisabledLook && "text-text-faint",
@@ -156,12 +158,14 @@ export function Button({
       )}
     >
       {children}
-    </RNText>
+    </RNRText>
   ) : (
     children
   );
   return (
-    <Pressable
+    <RNRButton
+      variant="ghost"
+      size="default"
       accessibilityRole="button"
       accessibilityState={{ disabled: !!off, busy: !!loading }}
       disabled={off}
@@ -174,6 +178,7 @@ export function Button({
       className={cn(
         buttonVariants({ variant, size }),
         isDisabledLook && !isTextOnlyVariant && "border-transparent bg-surface-muted active:scale-100 active:bg-surface-muted",
+        off && "opacity-100",
         className,
       )}
       {...props}
@@ -189,7 +194,7 @@ export function Button({
           </View>
         ) : null}
       </View>
-    </Pressable>
+    </RNRButton>
   );
 }
 
@@ -230,6 +235,51 @@ export function TextButton({
       </RNText>
       {chevron ? <ChevronRight size={16} className={disabled ? "text-text-faint" : "text-neem"} /> : null}
     </Pressable>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// IconButton: one 48 dp, labelled target for icon-only actions.
+// ---------------------------------------------------------------------------------------------
+
+export function IconButton({
+  label,
+  children,
+  onPress,
+  disabled = false,
+  haptic = true,
+  className,
+  accessibilityHint,
+}: {
+  label: string;
+  children: ReactNode;
+  onPress?: () => void;
+  disabled?: boolean;
+  haptic?: boolean;
+  className?: string;
+  accessibilityHint?: string;
+}) {
+  return (
+    <RNRButton
+      variant="ghost"
+      size="icon"
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={() => {
+        if (haptic) Haptics.selectionAsync().catch(() => {});
+        onPress?.();
+      }}
+      className={cn(
+        "h-12 w-12 min-h-12 rounded-full p-0 shadow-none active:scale-[0.98]",
+        disabled ? "opacity-100" : "active:bg-surface-muted",
+        className,
+      )}
+    >
+      {children}
+    </RNRButton>
   );
 }
 
@@ -315,15 +365,9 @@ export function SearchField({
         returnKeyType="search"
       />
       {value.length > 0 && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Clear search"
-          hitSlop={10}
-          onPress={() => onChangeText("")}
-          className="h-8 w-8 items-center justify-center rounded-full active:bg-border"
-        >
+        <IconButton label="Clear search" onPress={() => onChangeText("")} className="active:bg-border">
           <X size={16} className="text-text-muted" />
-        </Pressable>
+        </IconButton>
       )}
     </View>
   );

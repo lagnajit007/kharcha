@@ -115,7 +115,7 @@ Add payment is an action, not a navigation destination.
 - Keep Home, Payments, and Items as the three primary navigation destinations unless product requirements explicitly change.
 - Give the three destinations equal navigation importance.
 - Do not place Quick Add as a fourth tab competing with the destinations.
-- Use a separate floating Add payment action on Home and Payments, positioned above the bottom navigation surface.
+- Use one separate floating Add payment action on Home, Payments, and Items, positioned above the bottom navigation surface; it is an action, not a fourth destination.
 - Respect Android navigation/system-bar insets and ensure the FAB does not cover content.
 - Keep the bottom navigation visually quiet and consistent across primary screens.
 - Clearly distinguish the selected destination using more than color alone where appropriate.
@@ -124,9 +124,9 @@ Add payment is an action, not a navigation destination.
 ### Add payment
 
 - Show “Add payment” beside the plus icon before the tap; the label names the action and keeps it separate from destination navigation.
-- Make the action available on Home and Payments only; omit it on Items.
+- Keep one centered Add payment action available on all three primary tabs; it is an action, not a fourth destination.
 - Open the Add payment form directly.
-- Use a 52 dp lime pill with neem icon and text; collapse it to a 52 dp icon button while scrolling down and expand it at the top or while scrolling up.
+- Use the shared 56 dp lime circular FAB with a neem plus, centered just above the floating navigation pill. Keep its accessible label as “Add payment”; do not collapse or expand it during scrolling.
 - Include only actions that the app genuinely supports, such as adding an expense, income, or item.
 - Keep action labels explicit; do not rely on icons alone.
 - Make dismissal, back handling, and outside-tap behaviour consistent with other sheets.

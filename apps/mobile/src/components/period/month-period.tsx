@@ -4,7 +4,7 @@ import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import { ChevronLeft, ChevronRight } from "@/components/ui/icons";
-import { Text, TextButton } from "@/components/ui/primitives";
+import { IconButton, Text, TextButton } from "@/components/ui/primitives";
 import { useDb, useQuery } from "@/db/provider";
 import { earliestPaymentAt, paymentMonthOffsets } from "@/db/repo";
 import { monthAtOffset, monthOffsetForTimestamp, monthOffsetForYearMonth } from "@/lib/days";
@@ -37,6 +37,7 @@ type MonthPeriodContextValue = {
   monthOffset: number;
   earliestOffset: number;
   isSwitchingMonth: boolean;
+  sheetOpen: boolean;
   setMonthOffset: (offset: number) => void;
   openMonthPicker: () => void;
 };
@@ -57,6 +58,7 @@ export function MonthPeriodProvider({ children }: { children: ReactNode }) {
   const earliestOffset = earliestAt === null ? 0 : Math.min(0, monthOffsetForTimestamp(now, earliestAt));
   const [storedOffset, setOffset] = useState(0);
   const [isSwitchingMonth, setIsSwitchingMonth] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const switchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const monthOffset = Math.max(earliestOffset, Math.min(0, storedOffset));
   const sheetRef = useRef<BottomSheetModal>(null);
@@ -89,7 +91,7 @@ export function MonthPeriodProvider({ children }: { children: ReactNode }) {
   const closeMonthPicker = useCallback(() => {
     sheetRef.current?.dismiss();
   }, []);
-  const value = { monthOffset, earliestOffset, isSwitchingMonth, setMonthOffset, openMonthPicker };
+  const value = { monthOffset, earliestOffset, isSwitchingMonth, sheetOpen, setMonthOffset, openMonthPicker };
 
   return (
     <MonthPeriodContext.Provider value={value}>
@@ -104,6 +106,7 @@ export function MonthPeriodProvider({ children }: { children: ReactNode }) {
         setOffset={setMonthOffset}
         setYear={setPickerYear}
         onClose={closeMonthPicker}
+        onOpenChange={setSheetOpen}
       />
     </MonthPeriodContext.Provider>
   );
@@ -119,6 +122,7 @@ function MonthPickerSheet({
   setOffset,
   setYear,
   onClose,
+  onOpenChange,
 }: {
   sheetRef: React.RefObject<BottomSheetModal | null>;
   now: number;
@@ -129,6 +133,7 @@ function MonthPickerSheet({
   setOffset: (offset: number) => void;
   setYear: (year: number) => void;
   onClose: () => void;
+  onOpenChange: (open: boolean) => void;
 }) {
   const current = monthAtOffset(now, 0);
   const earliest = monthAtOffset(now, earliestOffset);
@@ -139,6 +144,7 @@ function MonthPickerSheet({
       ref={sheetRef}
       snapPoints={MONTH_SHEET_SNAP_POINTS}
       enableDynamicSizing={false}
+      onChange={(index) => onOpenChange(index >= 0)}
     >
       <BottomSheetScrollView contentContainerClassName="gap-5 px-5 pb-8">
         <View className="flex-row items-center justify-between">
@@ -155,27 +161,21 @@ function MonthPickerSheet({
         </View>
 
         <View className="flex-row items-center justify-between">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Previous year"
-            accessibilityState={{ disabled: year <= earliest.year }}
+          <IconButton
+            label="Previous year"
             disabled={year <= earliest.year}
             onPress={() => setYear(year - 1)}
-            className="h-11 w-11 items-center justify-center rounded-full active:bg-surface-muted"
           >
             <ChevronLeft size={18} className={year <= earliest.year ? "text-text-faint" : "text-text"} />
-          </Pressable>
+          </IconButton>
           <Text variant="heading">{year}</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Next year"
-            accessibilityState={{ disabled: year >= current.year }}
+          <IconButton
+            label="Next year"
             disabled={year >= current.year}
             onPress={() => setYear(year + 1)}
-            className="h-11 w-11 items-center justify-center rounded-full active:bg-surface-muted"
           >
             <ChevronRight size={18} className={year >= current.year ? "text-text-faint" : "text-text"} />
-          </Pressable>
+          </IconButton>
         </View>
 
         <View className="flex-row flex-wrap gap-y-2">

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Step 5 native UI system:** replaced the docked tab strip with a floating neem navigation pill, active-only labels, and a separate centered Add FAB; hide it under pushed screens, payment/month sheets, and the keyboard.
+- **Shared controls:** introduced a shared 48 dp `IconButton` and reusable `MonthPill` across Home, Payments, and Items; routed the app's token-aware `Button` and `Text` foundations through React Native Reusables.
+- **Motion and feedback:** used Reanimated for active-tab state and refined hit targets in payment split/edit controls while preserving reduced-motion behavior and existing app flows.
+
 ## [1.0.0-beta.3] - 2026-12-07
 
 ### Changed

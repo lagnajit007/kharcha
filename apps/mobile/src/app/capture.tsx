@@ -382,7 +382,7 @@ export default function Capture() {
                   accessibilityRole="button"
                   accessibilityState={{ expanded: showTroubleshooting }}
                   onPress={() => setShowTroubleshooting((v) => !v)}
-                  className="min-h-11 flex-row items-center justify-between rounded-tile bg-surface-muted px-3 py-2 active:opacity-80"
+                  className="min-h-12 flex-row items-center justify-between rounded-tile bg-surface-muted px-3 py-2 active:opacity-80"
                 >
                   <Text variant="label" className="text-text-muted">
                     Troubleshooting
