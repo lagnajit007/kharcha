@@ -12,7 +12,7 @@ export function Screen({
   children,
   showSettings = true,
   settingsAlertDot = false,
-  headerCenter,
+  headerCenter, headerRight, subtitle,
   headerBrand,
   lowercaseTitle = false,
   bottomInset = true,
@@ -21,7 +21,7 @@ export function Screen({
   children: ReactNode;
   showSettings?: boolean;
   settingsAlertDot?: boolean;
-  headerCenter?: ReactNode;
+  headerCenter?: ReactNode;headerRight?:ReactNode;subtitle?:string;
   headerBrand?: ReactNode;
   lowercaseTitle?: boolean;
   /** Keep true on Stack routes to clear Android 3-button / gesture navigation bars; false on tab screens & sticky-footer routes. */
@@ -51,6 +51,7 @@ export function Screen({
           </Text>
         )}
         {!separate && headerCenter}
+        {headerRight}
         {showSettings && (
           <IconButton
             outlined
@@ -67,6 +68,7 @@ export function Screen({
         )}
       </View>
       {separate && <View className="min-h-16 flex-row px-5">{headerCenter}</View>}
+      {subtitle && <Text variant="caption" className="px-5 pb-2">{subtitle}</Text>}
       {children}
     </SafeAreaView>
   );

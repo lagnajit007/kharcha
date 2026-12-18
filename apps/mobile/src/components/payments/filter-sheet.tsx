@@ -1,25 +1,22 @@
-import { STAGE_MOTION } from "@/components/ui/motion";
-import { useEffect, useMemo, useState } from "react";
-import { BackHandler, View } from "react-native";
-import {
-  BottomSheetBackdrop,
-  BottomSheetModal,
-  BottomSheetScrollView,
-  BottomSheetTextInput,
-  type BottomSheetBackgroundProps,
-} from "@gorhom/bottom-sheet";
+import { useMemo, useState } from "react";
+import { View } from "react-native";
+import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
+import type { BottomSheetModal } from "@gorhom/bottom-sheet";
+import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@/db/provider";
 import { countPayments, listCategories, listShops, type PaymentFilters } from "@/db/repo";
-import { DATE_PRESETS, datePresetRange, type DatePreset } from "@/lib/days";
+import { DATE_PRESETS, datePresetRange, monthName, monthRange, type DatePreset } from "@/lib/days";
 import { parseRupees } from "@/lib/money";
 import { UPI_APPS } from "@/lib/starter";
 import { useNow } from "@/hooks/use-now";
-import { Button, Chip, SearchField, Text, cn, fieldBorder, inputClass } from "@/components/ui/primitives";
+import { Button, Chip, SearchField, Text } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
+import { useMonthPeriod } from "@/components/period/month-period";
 
 export type StagedFilters = {
   datePreset: DatePreset;
+  useGlobalMonth: boolean;
   status?: "untagged" | "tagged";
   direction?: "debit" | "credit";
   categoryIds: number[];
@@ -32,14 +29,15 @@ export type StagedFilters = {
 
 export const EMPTY_STAGED_FILTERS: StagedFilters = {
   datePreset: "all",
+  useGlobalMonth: true,
   categoryIds: [],
   minRupees: "",
   maxRupees: "",
 };
 
 /** Converts UI filter state into SQL-backed `PaymentFilters` (DESIGN_RULES §7). */
-export function toPaymentFilters(s: StagedFilters, query: string, now: number): PaymentFilters {
-  const range = datePresetRange(s.datePreset, now);
+export function toPaymentFilters(s: StagedFilters, query: string, now: number, monthOffset = 0): PaymentFilters {
+  const range = s.useGlobalMonth ? monthRange(now, monthOffset) : datePresetRange(s.datePreset, now);
   const minPaise = s.minRupees.trim() ? (parseRupees(s.minRupees) ?? undefined) : undefined;
   const maxPaise = s.maxRupees.trim() ? (parseRupees(s.maxRupees) ?? undefined) : undefined;
   return {
@@ -59,7 +57,7 @@ export function toPaymentFilters(s: StagedFilters, query: string, now: number): 
 
 export function activeAdvancedCount(s: StagedFilters): number {
   let n = 0;
-  if (s.datePreset !== "all") n++;
+  if (!s.useGlobalMonth) n++;
   if (s.direction) n++;
   if (s.categoryIds.length) n++;
   if (s.itemId !== undefined) n++;
@@ -80,57 +78,35 @@ function amountFilterError(s: StagedFilters): string | null {
   return null;
 }
 
-const backdrop = (props: React.ComponentProps<typeof BottomSheetBackdrop>) => (
-  <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} />
-);
-const surfaceBg = ({ style }: BottomSheetBackgroundProps) => (
-  <View style={style} className="rounded-t-sheet bg-surface" />
-);
-const handle = () => (
-  <View className="items-center rounded-t-sheet bg-surface py-3">
-    <View className="h-1 w-10 rounded-full bg-border" />
-  </View>
-);
-
 /**
  * Reusable advanced filter bottom sheet (DESIGN_RULES §7, §10): staged filters with searchable
  * category & merchant pickers, live SQLite match count, Reset, and explicit Apply.
  */
-export function FilterSheet({
-  onClose,
+export function FilterSheet({onClose,
   sheetRef,
   applied,
   query,
   onApply,
 }: {
-  onClose: () => void;
-  sheetRef: React.RefObject<BottomSheetModal | null>;
+  onClose?:()=>void; sheetRef: React.RefObject<BottomSheetModal | null>;
   applied: StagedFilters;
   query: string;
   onApply: (next: StagedFilters) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const colors = useThemeColors();
   const now = useNow();
+  const { monthOffset } = useMonthPeriod();
+  const globalMonthLabel = monthName(now, monthOffset);
+  const colors = useThemeColors();
   const categories = useQuery(listCategories);
   const shops = useQuery(listShops);
 
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    if (!visible) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      sheetRef.current?.dismiss();
-      return true;
-    });
-    return () => sub.remove();
-  }, [visible, sheetRef]);
-  const [focus, setFocus] = useState<"min" | "max" | null>(null);
   const [draft, setDraft] = useState<StagedFilters>(applied);
   const [catSearch, setCatSearch] = useState("");
   const [shopSearch, setShopSearch] = useState("");
   const amountError = amountFilterError(draft);
 
-  const draftSql = useMemo(() => toPaymentFilters(draft, query, now), [draft, query, now]);
+  const draftSql = useMemo(() => toPaymentFilters(draft, query, now, monthOffset), [draft, query, now, monthOffset]);
   const matchCount = useQuery((db) => countPayments(db, draftSql), [draftSql]);
 
   const filteredCats = useMemo(() => {
@@ -152,26 +128,14 @@ export function FilterSheet({
   };
 
   return (
-    <BottomSheetModal
-      animationConfigs={STAGE_MOTION.sheetSpring}
+    <AppBottomSheetModal onDismiss={onClose}
       ref={sheetRef}
       snapPoints={["88%"]}
       enableDynamicSizing={false}
-      backdropComponent={backdrop}
-      backgroundComponent={surfaceBg}
-      handleComponent={handle}
-      enableBlurKeyboardOnGesture
-      keyboardBlurBehavior="restore"
       keyboardBehavior="interactive"
       android_keyboardInputMode="adjustResize"
-      onDismiss={() => {
-        onClose();
-        setVisible(false);
-        setFocus(null);
-      }}
       onChange={(idx) => {
-        if (idx >= 0 && !visible) {
-          setVisible(true);
+        if (idx >= 0) {
           setDraft(applied);
           setCatSearch("");
           setShopSearch("");
@@ -202,11 +166,20 @@ export function FilterSheet({
                 <Chip
                   key={p.id}
                   label={p.label}
-                  selected={draft.datePreset === p.id}
-                  onPress={() => setDraft((d) => ({ ...d, datePreset: p.id }))}
+                  selected={!draft.useGlobalMonth && draft.datePreset === p.id}
+                  onPress={() => setDraft((d) => ({ ...d, useGlobalMonth: false, datePreset: p.id }))}
                 />
               ))}
             </View>
+            {!draft.useGlobalMonth && (
+              <Button
+                variant="tertiary"
+                size="md"
+                onPress={() => setDraft((d) => ({ ...d, useGlobalMonth: true, datePreset: "all" }))}
+              >
+                Back to {globalMonthLabel}
+              </Button>
+            )}
           </View>
 
           <View className="gap-2">
@@ -297,9 +270,7 @@ export function FilterSheet({
                 keyboardType="numeric"
                 value={draft.minRupees}
                 onChangeText={(v) => setDraft((d) => ({ ...d, minRupees: v }))}
-                onFocus={() => setFocus("min")}
-                onBlur={() => setFocus(null)}
-                className={cn(inputClass, "flex-1", fieldBorder(focus === "min", !!amountError))}
+                className="min-h-12 flex-1 rounded-input bg-surface-muted px-4 font-sans text-body text-text"
               />
               <BottomSheetTextInput
                 accessibilityLabel="Maximum amount"
@@ -308,9 +279,7 @@ export function FilterSheet({
                 keyboardType="numeric"
                 value={draft.maxRupees}
                 onChangeText={(v) => setDraft((d) => ({ ...d, maxRupees: v }))}
-                onFocus={() => setFocus("max")}
-                onBlur={() => setFocus(null)}
-                className={cn(inputClass, "flex-1", fieldBorder(focus === "max", !!amountError))}
+                className="min-h-12 flex-1 rounded-input bg-surface-muted px-4 font-sans text-body text-text"
               />
             </View>
             {amountError && (
@@ -350,6 +319,6 @@ export function FilterSheet({
           </Button>
         </View>
       </View>
-    </BottomSheetModal>
+    </AppBottomSheetModal>
   );
 }

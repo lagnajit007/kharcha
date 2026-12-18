@@ -17,6 +17,7 @@ import {
   tagCreditChoice,
   tagPayment,
   tagSuggestions,
+  undoPaidForOtherSplit,
   unskipPayment,
   untagPayment,
   type ItemRow,
@@ -28,10 +29,9 @@ import { dismissTagPrompt } from "@/capture/tag-prompts";
 import { dispatchPendingAlerts } from "@/capture/alerts";
 import { useNow } from "@/hooks/use-now";
 import { Money } from "@/components/ui/money";
-import { Button, Chip, Text, cn, inputClass } from "@/components/ui/primitives";
+import { Button, Chip, DashedDivider, Text, cn, inputClass } from "@/components/ui/primitives";
 import { MerchantAvatar } from "./merchant-avatar";
 import { OwedForm } from "./owed-form";
-import { ReceiptEdge } from "./receipt-edge";
 
 const GROUP_SIZE = 6;
 
@@ -57,6 +57,7 @@ export function TagSheet({
   const p = useQuery((db) => getPayment(db, paymentId), [paymentId]);
   const suggestions = useQuery((db) => tagSuggestions(db, paymentId), [paymentId]);
   const [mode, setMode] = useState<"main" | "more" | "owed">("main");
+  const [splitError, setSplitError] = useState<string>();
 
   const insets = useSafeAreaInsets();
   if (!p) return null;
@@ -118,17 +119,20 @@ export function TagSheet({
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 12 }}
       contentContainerClassName="gap-5 bg-surface px-5 pb-6 pt-2"
     >
-      <View className="overflow-hidden rounded-card bg-surface-muted/70">
-        <View className="flex-row items-center gap-3 p-4">
-          <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={40} />
+      <View className="gap-3 pt-1">
+        <View className="flex-row items-center gap-3">
+          <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={44} />
           <View className="flex-1 gap-0.5">
-            <Text variant="caption" numberOfLines={1}>
-              {p.shopName ?? "Payment"} · {dayLabel(istDayKey(p.occurredAt), now)}, {formatTime(p.occurredAt)}
+            <Text variant="body-strong" numberOfLines={1}>
+              {p.shopName ?? "Payment"}
             </Text>
-            <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
+            <Text variant="caption" numberOfLines={1}>
+              {dayLabel(istDayKey(p.occurredAt), now)} · {formatTime(p.occurredAt)}
+            </Text>
           </View>
         </View>
-        <ReceiptEdge className="fill-surface-muted" />
+        <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
+        <DashedDivider className="mt-1" />
       </View>
 
       {mode === "main" && p.direction === "credit" && (
@@ -195,15 +199,37 @@ export function TagSheet({
       {mode === "owed" && (
         <OwedForm
           amountPaise={p.amountPaise}
-          onCancel={() => setMode("main")}
+          shopName={p.shopName}
+          occurredLabel={dayLabel(istDayKey(p.occurredAt), now)}
+          hasItems={p.lines.length > 0}
+          onClearItems={() => mutate((db) => untagPayment(db, paymentId))}
+          onCancel={() => {
+            setSplitError(undefined);
+            setMode("main");
+          }}
           onSave={(opts) => {
-            mutate((db) => markPaidForOther(db, paymentId, opts));
-            dismissTagPrompt(paymentId);
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-            onTagged(opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you");
+            try {
+              const res = mutate((db) => markPaidForOther(db, paymentId, opts));
+              const owedTotal =
+                opts.mySharePaise !== null && opts.mySharePaise !== undefined
+                  ? p.amountPaise - opts.mySharePaise
+                  : p.amountPaise;
+              setSplitError(undefined);
+              dismissTagPrompt(paymentId);
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+              onTagged(
+                opts.personName
+                  ? `${formatINR(owedTotal)} marked as owed by ${opts.personName}`
+                  : `${formatINR(owedTotal)} marked as owed`,
+                () => mutate((db) => undoPaidForOtherSplit(db, paymentId, res.previousState, res.createdIds)),
+              );
+            } catch (error) {
+              setSplitError(error instanceof InputError ? error.message : "Couldn't split this payment. Try again.");
+            }
           }}
         />
       )}
+      {splitError && <Text className="px-5 pb-3 text-label text-sindoor">{splitError}</Text>}
     </BottomSheetScrollView>
   );
 }

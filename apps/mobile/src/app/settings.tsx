@@ -1,11 +1,12 @@
-import { Alert, Linking, Platform, Pressable, ScrollView, Share, Switch, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, View } from "react-native";
 import { useState } from "react";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import Constants from "expo-constants";
 import { useDb, useQuery } from "@/db/provider";
 import { deleteEverything, exportPaymentsCsv } from "@/db/backup";
 import { getSetting } from "@/db/repo";
 import { istDayKey } from "@/lib/days";
+import { formatBackupSettingsHint } from "@/lib/backup-record";
 import { BETA_FEATURES } from "@/lib/features";
 import { filesAvailable, saveDocumentFile } from "@/lib/files";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
@@ -13,13 +14,15 @@ import { TIMEOUT_CHOICES, useLock } from "@/lock/lock";
 import { AI_RECEIPT_ENABLED_KEY, deleteGeminiApiKey } from "@/lib/ai-receipt";
 import { clearNotificationQueue, setNotificationsEnabled } from "@/capture/notifications";
 import { stopBackgroundCapture, unregisterBackgroundCapture } from "@/capture/background";
-import { setSmsEnabled } from "@/capture/sms";
+import { hasSmsPermission, setSmsEnabled } from "@/capture/sms";
 import { useCapture } from "@/capture/capture-provider";
+import { useNow } from "@/hooks/use-now";
 import { checkForKharchaUpdate, isVersionNewer } from "@/lib/updates";
 import { KharchaMark } from "@/components/kharcha/brand-mark";
-import { Chip, Divider, ListGroup, Text } from "@/components/ui/primitives";
+import { AppSwitch, Chip, Divider, ListGroup, Text } from "@/components/ui/primitives";
+import { RowLink } from "@/components/ui/RowLink";
 import { Screen } from "@/components/ui/screen";
-import { ChevronRight } from "@/components/ui/icons";
+import { COMMON_COPY, SCREEN_COPY } from "@/i18n/strings";
 import { useThemePreference } from "@/components/ui/theme";
 
 function Row({
@@ -35,18 +38,21 @@ function Row({
   right?: React.ReactNode;
   destructive?: boolean;
 }) {
+  if (onPress && !right) {
+    return <RowLink label={label} subtitle={hint} danger={destructive} onPress={onPress} />;
+  }
   return (
     <Pressable
       accessibilityRole={onPress ? "button" : undefined}
       disabled={!onPress}
       onPress={onPress}
-      className="min-h-14 flex-row items-center gap-3 px-4 py-3 active:bg-surface-muted/60"
+      className="min-h-[64px] flex-row items-center gap-3 px-4 py-3 active:bg-surface-muted/60"
     >
       <View className="flex-1 gap-0.5">
         <Text className={destructive ? "font-sans-medium text-sindoor" : "font-sans-medium"}>{label}</Text>
         {hint && <Text variant="caption">{hint}</Text>}
       </View>
-      {right ?? (onPress && <ChevronRight size={18} className="text-text-muted" />)}
+      {right}
     </Pressable>
   );
 }
@@ -64,26 +70,17 @@ function SettingsGroup({ title, children }: { title: string; children: React.Rea
 
 /** Settings (PRD §7): app lock, capture, prompts & rules, shops, items, backup, CSV export & wipe. */
 export default function Settings() {
-  const [preview, setPreview] = useState(false);
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [preview,setPreview]=useState(false);const [checkingUpdate, setCheckingUpdate] = useState(false);
   const { db, mutate } = useDb();
   const { notify } = usePaymentsUi();
   const { preference, setPreference } = useThemePreference();
   const lock = useLock();
   const capture = useCapture();
   const aiEnabled = useQuery((db) => getSetting(db, AI_RECEIPT_ENABLED_KEY, "0") === "1");
+  const lastBackupAt = useQuery((db) => Number(getSetting(db, "backup.lastAt", "0")));
+  const lastBackupDest = useQuery((db) => getSetting(db, "backup.lastDestination", ""));
+  const now = useNow();
   const appVersion = Constants.expoConfig?.version ?? "1.0.0";
-
-  async function handleSendFeedback() {
-    try {
-      await Share.share({
-        title: "Kharcha Beta feedback",
-        message: `Kharcha ${appVersion} (${Platform.OS} ${Platform.Version}) feedback:\n\n`,
-      });
-    } catch {
-      notify("Could not open share sheet");
-    }
-  }
 
   async function handleCheckForUpdates() {
     if (checkingUpdate) return;
@@ -121,11 +118,7 @@ export default function Settings() {
       const csv = exportPaymentsCsv(db);
       const saved = await saveDocumentFile(`kharcha-payments-${istDayKey(Date.now())}.csv`, "text/csv", csv);
       if (saved) notify("Saved CSV export");
-      else
-        Alert.alert(
-          "CSV not saved",
-          "No CSV file was saved. The save may have been cancelled; choose a location and try again.",
-        );
+      else Alert.alert("CSV not saved", "No CSV file was saved. The save may have been cancelled; choose a location and try again.");
     } catch {
       Alert.alert("Could not save CSV", "Check storage permissions or free space and try again.");
     }
@@ -203,7 +196,7 @@ export default function Settings() {
   };
 
   return (
-    <Screen title="Settings" showSettings={false}>
+    <Screen title={SCREEN_COPY.settings.title} subtitle={SCREEN_COPY.settings.subtitle} showSettings={false}>
       <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
         <SettingsGroup title="Appearance">
           <View className="gap-1 px-4 pb-3 pt-4">
@@ -211,13 +204,11 @@ export default function Settings() {
             <Text variant="caption">Choose how Kharcha looks on your device.</Text>
           </View>
           <Divider className="mx-4" />
-          {(
-            [
-              ["system", "System default", "Follows your device settings."],
-              ["light", "Light", "Always use the light appearance."],
-              ["dark", "Dark", "Always use the dark appearance."],
-            ] as const
-          ).map(([value, label, hint]) => {
+          {([
+            ["system", "System default", "Follows your device settings."],
+            ["light", "Light", "Always use the light appearance."],
+            ["dark", "Dark", "Always use the dark appearance."],
+          ] as const).map(([value, label, hint]) => {
             const selected = preference === value;
             return (
               <Pressable
@@ -228,9 +219,7 @@ export default function Settings() {
                 onPress={() => setPreference(value)}
                 className="min-h-[64px] flex-row items-center gap-3 px-4 py-2 active:bg-surface-muted/60"
               >
-                <View
-                  className={`h-5 w-5 items-center justify-center rounded-full border-2 ${selected ? "border-neem" : "border-text-faint"}`}
-                >
+                <View className={`h-5 w-5 items-center justify-center rounded-full border-2 ${selected ? "border-neem" : "border-text-faint"}`}>
                   {selected && <View className="h-2.5 w-2.5 rounded-full bg-lime" />}
                 </View>
                 <View className="flex-1 gap-0.5">
@@ -247,7 +236,7 @@ export default function Settings() {
             label="Lock Kharcha"
             hint="PIN or fingerprint; hides amounts in recent apps"
             right={
-              <Switch accessibilityLabel="Lock Kharcha" value={lock.settings.enabled} onValueChange={toggleLock} />
+              <AppSwitch accessibilityLabel="Lock Kharcha" value={lock.settings.enabled} onValueChange={toggleLock} />
             }
           />
           {lock.settings.enabled && (
@@ -256,7 +245,7 @@ export default function Settings() {
               <Row
                 label="Fingerprint or face"
                 right={
-                  <Switch
+                  <AppSwitch
                     accessibilityLabel="Fingerprint or face"
                     value={lock.settings.biometric}
                     onValueChange={lock.setBiometric}
@@ -284,19 +273,21 @@ export default function Settings() {
         </SettingsGroup>
 
         <SettingsGroup title="Capture">
-          <Row
-            label="Automatic capture"
-            hint={
-              BETA_FEATURES.notificationCapture && capture.enabled && capture.notificationsEnabled
-                ? "On: bank SMS and UPI alerts"
-                : capture.enabled
-                  ? "On: reading bank SMS"
-                  : BETA_FEATURES.notificationCapture && capture.notificationsEnabled
-                    ? "On: reading UPI alerts"
-                    : "Off: read payments from bank SMS automatically"
-            }
-            onPress={() => router.push("/capture")}
-          />
+          {BETA_FEATURES.smsCapture ? (
+            <Row
+              label="Bank SMS capture"
+              hint={
+                !capture.enabled
+                  ? "Off · tap to read supported bank SMS on this phone"
+                  : hasSmsPermission()
+                    ? "On · reading supported bank SMS locally"
+                    : "Permission missing · tap to fix or add manually"
+              }
+              onPress={() => router.push("/capture")}
+            />
+          ) : (
+            <Row label="Bank SMS capture" hint="Not in this build. Add payments manually." />
+          )}
           <Divider className="mx-4" />
           <Row
             label="Prompts & auto-tag rules"
@@ -318,7 +309,7 @@ export default function Settings() {
         <SettingsGroup title="Your data">
           <Row
             label="Shop names"
-            hint="Rename shops or merge duplicates from bank SMS"
+            hint="Rename shops or merge duplicates"
             onPress={() => router.push("/shops")}
           />
           <Divider className="mx-4" />
@@ -330,7 +321,7 @@ export default function Settings() {
           <Divider className="mx-4" />
           <Row
             label="Backup and restore"
-            hint="Save or restore a password-locked .kharcha file"
+            hint={formatBackupSettingsHint(lastBackupAt, lastBackupDest, now)}
             onPress={() => router.push("/backup")}
           />
           {BETA_FEATURES.csvExport && (
@@ -351,9 +342,15 @@ export default function Settings() {
           </View>
           <Divider className="mx-4" />
           <Row
+            label="About Kharcha"
+            hint="Beta scope, data storage and backup limits"
+            onPress={() => router.push("/about" as Href)}
+          />
+          <Divider className="mx-4" />
+          <Row
             label="Send feedback"
-            hint="Share notes or bugs with a friend"
-            onPress={() => void handleSendFeedback()}
+            hint="Report an issue or share an idea"
+            onPress={() => router.push("/feedback" as Href)}
           />
           <Divider className="mx-4" />
           <Row
@@ -361,14 +358,15 @@ export default function Settings() {
             hint="Checks GitHub Releases only when you tap"
             onPress={checkingUpdate ? undefined : handleCheckForUpdates}
           />
+          <Divider className="mx-4" />
+          <Row
+            label={COMMON_COPY.replayIntro}
+            hint="Show the 3-screen welcome walkthrough again"
+            onPress={() => router.push("/welcome?replay=1" as Href)}
+          />
         </SettingsGroup>
 
-        {__DEV__ && (
-          <SettingsGroup title="Development">
-            <Row label="Kharcha UI Studio" onPress={() => setPreview(true)} />
-            {preview && <Playground onClose={() => setPreview(false)} />}
-          </SettingsGroup>
-        )}
+        {__DEV__ && <SettingsGroup title="Development"><Row label="Kharcha UI Studio" onPress={()=>setPreview(true)}/>{preview&&<Playground onClose={()=>setPreview(false)}/>}</SettingsGroup>}
         <SettingsGroup title="Danger zone">
           <Row
             label="Delete everything"
@@ -386,6 +384,4 @@ export default function Settings() {
   );
 }
 
-// Keep studio fixtures and previews outside release bundles.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const Playground = __DEV__ ? require("@/components/ui/playground").Playground : null;
+const Playground=__DEV__?require("@/components/ui/playground").Playground:null;

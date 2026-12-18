@@ -51,8 +51,9 @@ export function useThemePreference() {
  */
 export const THEME_COLORS = {
   light: {
+    onLight:"#101511",onDark:"#FFFFFF",
     haldiSoft: "#FDF0D2",
-    dock: "#FFFFFF",
+    surfaceRaised:"#FFFFFF",dock: "#FFFFFF",
     inactive: "#5B655E",
     deltaUp: "#FDF0D2",
     deltaDown: "#E6FAD0",
@@ -74,8 +75,9 @@ export const THEME_COLORS = {
     credit: "#206E3B",
   },
   dark: {
+    onLight:"#101511",onDark:"#FFFFFF",
     haldiSoft: "#3A2E12",
-    dock: "#1E2722",
+    surfaceRaised:"#1E2822",dock: "#1E2722",
     inactive: "#A3ADA6",
     deltaUp: "#3A2E12",
     deltaDown: "#233419",

@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import { amountBucket, splitEvenly } from "../lib/split";
-import { isFuture, monthRange } from "../lib/days";
+import { comparableMonthEnd, isFuture, monthOffsetForTimestamp, monthRange } from "../lib/days";
 import { FALLBACK_CATEGORY, STARTER_CATEGORIES, STARTER_ITEMS, starterByAmount } from "../lib/starter";
 import {
   account,
@@ -581,7 +581,14 @@ export function suggestItems(db: Db, shopId: number, amountPaise: number | null)
   }));
 }
 
-export type LineRow = { id: number; itemId: number | null; itemName: string | null; qty: number; amountPaise: number };
+export type LineRow = {
+  id: number;
+  itemId: number | null;
+  itemName: string | null;
+  categoryName?: string | null;
+  qty: number;
+  amountPaise: number;
+};
 export type PaymentRow = {
   id: number;
   amountPaise: number;
@@ -642,11 +649,13 @@ function attachLines(db: Db, rows: Omit<PaymentRow, "lines" | "merchant">[]): Pa
       paymentId: itemLine.paymentId,
       itemId: itemLine.itemId,
       itemName: item.name,
+      categoryName: category.name,
       qty: itemLine.qty,
       amountPaise: itemLine.amountPaise,
     })
     .from(itemLine)
     .leftJoin(item, eq(item.id, itemLine.itemId))
+    .leftJoin(category, eq(category.id, item.categoryId))
     .where(
       inArray(
         itemLine.paymentId,
@@ -743,6 +752,18 @@ export function countPayments(db: Db, f: PaymentFilters = {}): number {
       .where(where.length ? and(...where) : undefined)
       .get()?.n ?? 0,
   );
+}
+
+/** Earliest recorded payment timestamp for month-picker bounds, or null for an empty ledger. */
+export function earliestPaymentAt(db: Db): number | null {
+  const value = db.select({ earliest: sql<number | null>`min(${payment.occurredAt})` }).from(payment).get()?.earliest;
+  return value === null || value === undefined ? null : Number(value);
+}
+
+/** Month offsets with at least one payment, computed only when the user opens the month picker. */
+export function paymentMonthOffsets(db: Db, now: number): number[] {
+  const timestamps = db.select({ occurredAt: payment.occurredAt }).from(payment).all();
+  return [...new Set(timestamps.map(({ occurredAt }) => monthOffsetForTimestamp(now, occurredAt)))].sort((a, b) => a - b);
 }
 
 /** Full filtered day totals for the history headers, independent of the currently loaded page. */
@@ -886,6 +907,8 @@ function netSpendLines(db: Db, from?: number, to?: number, paymentIds?: number[]
 export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
   const cur = monthRange(now, monthOffset);
   const prev = monthRange(now, monthOffset - 1);
+  const currentEnd = monthOffset === 0 ? now + 1 : cur.to;
+  const previousEnd = monthOffset === 0 ? comparableMonthEnd(now, -1) : prev.to;
   const total = (from: number, to: number) => {
     const spent = Number(
       db
@@ -894,22 +917,58 @@ export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
         .where(and(isOwnSpend, gte(payment.occurredAt, from), lt(payment.occurredAt, to)))
         .get()?.s ?? 0,
     );
-    const refunded = Number(
-      db
-        .select({ s: sql<number>`coalesce(sum(${payment.amountPaise}), 0)` })
+    const refundRows = db
+      .select({ amountPaise: payment.amountPaise, linkedPaymentId: payment.linkedPaymentId })
+      .from(payment)
+      .where(
+        and(
+          eq(payment.direction, "credit"),
+          eq(payment.kind, "refund"),
+          gte(payment.occurredAt, from),
+          lt(payment.occurredAt, to),
+        ),
+      )
+      .all();
+    const refunded = refundRows.reduce((sum, refund) => {
+      if (refund.linkedPaymentId === null) return sum + refund.amountPaise;
+      const original = db
+        .select({ id: payment.id, amountPaise: payment.amountPaise, direction: payment.direction, kind: payment.kind })
         .from(payment)
-        .where(
-          and(
-            eq(payment.direction, "credit"),
-            eq(payment.kind, "refund"),
-            gte(payment.occurredAt, from),
-            lt(payment.occurredAt, to),
-          ),
-        )
-        .get()?.s ?? 0,
-    );
-    return Math.max(0, spent - refunded);
+        .where(eq(payment.id, refund.linkedPaymentId))
+        .get();
+      if (!original || original.direction !== "debit" || original.kind !== "spend") {
+        return sum + refund.amountPaise;
+      }
+      const owedPaise = Number(
+        db
+          .select({ s: sql<number>`coalesce(sum(${payment.amountPaise}), 0)` })
+          .from(payment)
+          .where(
+            and(
+              eq(payment.linkedPaymentId, original.id),
+              eq(payment.direction, "debit"),
+              inArray(payment.kind, ["paid_for_other", "reimbursable"]),
+            ),
+          )
+          .get()?.s ?? 0,
+      );
+      const originalTotal = original.amountPaise + owedPaise;
+      const ownRefund = originalTotal > original.amountPaise
+        ? Math.floor((refund.amountPaise * original.amountPaise) / originalTotal)
+        : refund.amountPaise;
+      return sum + ownRefund;
+    }, 0);
+    return { paise: Math.max(0, spent - refunded), refundedPaise: refunded, refundsExceedSpend: refunded > spent };
   };
+  const currentTotal = total(cur.from, currentEnd);
+  const previousTotal = total(prev.from, previousEnd);
+  const hasHistoryBeforePrevious = Boolean(
+    db
+      .select({ id: payment.id })
+      .from(payment)
+      .where(and(isOwnSpend, lt(payment.occurredAt, prev.from)))
+      .get(),
+  );
   const receivedPaise = Number(
     db
       .select({ s: sql<number>`coalesce(sum(${payment.amountPaise}), 0)` })
@@ -919,7 +978,7 @@ export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
           eq(payment.direction, "credit"),
           inArray(payment.kind, ["refund", "paid_for_other", "reimbursable"]),
           gte(payment.occurredAt, cur.from),
-          lt(payment.occurredAt, cur.to),
+          lt(payment.occurredAt, currentEnd),
         ),
       )
       .get()?.s ?? 0,
@@ -933,7 +992,7 @@ export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
     number,
     { name: string; icon: string; colour: string; totalPaise: number }
   >();
-  for (const line of netSpendLines(db, cur.from, cur.to)) {
+  for (const line of netSpendLines(db, cur.from, currentEnd)) {
     if (line.itemId !== null && line.itemName !== null) {
       const current = itemTotals.get(line.itemId) ?? {
         name: line.itemName,
@@ -983,8 +1042,11 @@ export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
     .all();
 
   return {
-    thisMonthPaise: total(cur.from, cur.to),
-    lastMonthPaise: total(prev.from, prev.to),
+    thisMonthPaise: currentTotal.paise,
+    lastMonthPaise: previousTotal.paise,
+    hasHistoryBeforePrevious,
+    refundPaise: currentTotal.refundedPaise,
+    refundsExceedSpend: currentTotal.refundsExceedSpend,
     receivedPaise,
     topItems,
     topCategories,
@@ -1726,64 +1788,112 @@ export function deleteAutoRule(db: Db, id: number) {
   });
 }
 
+export type SplitUndoSnapshot = {
+  amountPaise: number;
+  discountPaise: number;
+  autoRuleId: number | null;
+  kind: "spend" | "self_transfer" | "refund" | "paid_for_other" | "reimbursable";
+  paidForName: string | null;
+  settledAt: number | null;
+  status: "untagged" | "tagged" | "ignored";
+};
+
+export type SplitShareInput = {
+  personName?: string | null;
+  amountPaise: number;
+};
+
 /**
  * Marks a payment as paid for someone else or reimbursable (PRD C6, edges 14, 15, 27).
- * If `mySharePaise` is between 1 and `amountPaise - 1`, splits off the owed share into its own row
+ * If `mySharePaise` is between 1 and `amountPaise - 1`, splits off the owed share(s) into linked rows
  * so own-spend keeps only `mySharePaise`.
  */
 export function markPaidForOther(
   db: Db,
   paymentId: number,
-  opts: { kind: "paid_for_other" | "reimbursable"; personName?: string | null; mySharePaise?: number | null },
+  opts: {
+    kind: "paid_for_other" | "reimbursable";
+    personName?: string | null;
+    mySharePaise?: number | null;
+    shares?: SplitShareInput[];
+  },
   now = Date.now(),
-) {
+): { createdIds: number[]; previousState: SplitUndoSnapshot } {
   const person = opts.personName?.trim() ? opts.personName.trim().slice(0, 80) : null;
-  db.transaction((tx) => {
+  return db.transaction((tx) => {
     const p = tx.select().from(payment).where(eq(payment.id, paymentId)).get();
     if (!p) throw new InputError("That payment no longer exists");
+    const previousState: SplitUndoSnapshot = {
+      amountPaise: p.amountPaise,
+      discountPaise: p.discountPaise,
+      autoRuleId: p.autoRuleId,
+      kind: p.kind,
+      paidForName: p.paidForName,
+      settledAt: p.settledAt,
+      status: p.status,
+    };
 
     const share = opts.mySharePaise;
     if (share !== undefined && share !== null) {
       if (!Number.isInteger(share) || share <= 0 || share >= p.amountPaise) {
         throw new InputError("Your share must be greater than zero and less than the payment total");
       }
-      const owedPaise = p.amountPaise - share;
+      const owedTotalPaise = p.amountPaise - share;
       const lines = tx.select().from(itemLine).where(eq(itemLine.paymentId, paymentId)).all();
-      let ownStatus: "tagged" | "untagged" | "ignored" = p.status === "ignored" ? "ignored" : "tagged";
-      if (lines.length === 1) {
-        tx.update(itemLine).set({ amountPaise: share }).where(eq(itemLine.id, lines[0].id)).run();
-      } else {
-        tx.delete(itemLine).where(eq(itemLine.paymentId, paymentId)).run();
-        if (p.status !== "ignored") ownStatus = "untagged";
+      if (lines.length > 0) {
+        throw new InputError("Items stay as bought. Split a payment before tagging items.");
       }
+
+      const shares: { personName: string | null; amountPaise: number }[] =
+        opts.shares && opts.shares.length > 0
+          ? opts.shares.map((s) => ({
+              personName: s.personName?.trim() ? s.personName.trim().slice(0, 80) : null,
+              amountPaise: s.amountPaise,
+            }))
+          : [{ personName: person, amountPaise: owedTotalPaise }];
+
+      if (shares.some((s) => !Number.isInteger(s.amountPaise) || s.amountPaise <= 0)) {
+        throw new InputError("Each split share must be greater than zero");
+      }
+      const sharesSum = shares.reduce((acc, s) => acc + s.amountPaise, 0);
+      if (sharesSum !== owedTotalPaise) {
+        throw new InputError("Split shares must add up to the payment total");
+      }
+
+      const ownStatus: "tagged" | "untagged" | "ignored" = p.status === "ignored" ? "ignored" : "tagged";
       tx.update(payment)
         .set({ amountPaise: share, discountPaise: 0, autoRuleId: null, kind: "spend", status: ownStatus, updatedAt: now })
         .where(eq(payment.id, paymentId))
         .run();
-      const owedId = tx
-        .insert(payment)
-        .values({
-          amountPaise: owedPaise,
-          direction: "debit",
-          occurredAt: p.occurredAt,
-          shopId: p.shopId,
-          upiApp: p.upiApp,
-          accountId: p.accountId,
-          status: "tagged",
-          kind: opts.kind,
-          paidForName: person,
-          note: p.note,
-          source: p.source,
-          linkedPaymentId: p.id,
-          rawPayee: p.rawPayee,
-          rawUpiId: p.rawUpiId,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning({ id: payment.id })
-        .get().id;
-      refreshSearch(tx, [paymentId, owedId]);
-      return;
+
+      const createdIds: number[] = [];
+      for (const s of shares) {
+        const owedId = tx
+          .insert(payment)
+          .values({
+            amountPaise: s.amountPaise,
+            direction: "debit",
+            occurredAt: p.occurredAt,
+            shopId: p.shopId,
+            upiApp: p.upiApp,
+            accountId: p.accountId,
+            status: "tagged",
+            kind: opts.kind,
+            paidForName: s.personName,
+            note: p.note,
+            source: p.source,
+            linkedPaymentId: p.id,
+            rawPayee: p.rawPayee,
+            rawUpiId: p.rawUpiId,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .returning({ id: payment.id })
+          .get().id;
+        createdIds.push(owedId);
+      }
+      refreshSearch(tx, [paymentId, ...createdIds]);
+      return { createdIds, previousState };
     }
 
     tx.update(payment)
@@ -1792,6 +1902,36 @@ export function markPaidForOther(
         paidForName: person,
         settledAt: null,
         status: p.status === "untagged" ? "tagged" : p.status,
+        updatedAt: now,
+      })
+      .where(eq(payment.id, paymentId))
+      .run();
+    refreshSearch(tx, [paymentId]);
+    return { createdIds: [], previousState };
+  });
+}
+
+export function undoPaidForOtherSplit(
+  db: Db,
+  paymentId: number,
+  previousState: SplitUndoSnapshot,
+  createdIds: number[],
+  now = Date.now(),
+) {
+  db.transaction((tx) => {
+    for (const cid of createdIds) {
+      tx.run(sql`delete from payment_fts where docid = ${cid}`);
+      tx.delete(payment).where(eq(payment.id, cid)).run();
+    }
+    tx.update(payment)
+      .set({
+        amountPaise: previousState.amountPaise,
+        discountPaise: previousState.discountPaise,
+        autoRuleId: previousState.autoRuleId,
+        kind: previousState.kind,
+        paidForName: previousState.paidForName,
+        settledAt: previousState.settledAt,
+        status: previousState.status,
         updatedAt: now,
       })
       .where(eq(payment.id, paymentId))
@@ -2336,4 +2476,30 @@ export function attachReceiptToPayment(
       .run();
     refreshSearch(tx, [paymentId]);
   });
+}
+
+export function getSmsGapSignals(db: Db): {
+  manualCount: number;
+  latestSmsAt: number | null;
+  smsEnabledAt: number | null;
+  dismissedAt: number | null;
+} {
+  const manualRow = db
+    .select({ count: sql<number>`count(*)` })
+    .from(payment)
+    .where(eq(payment.source, "manual"))
+    .get();
+  const smsRow = db
+    .select({ latest: sql<number | null>`max(coalesce(${payment.createdAt}, ${payment.occurredAt}))` })
+    .from(payment)
+    .where(eq(payment.source, "sms"))
+    .get();
+  const enabledRaw = Number(getSetting(db, "sms.enabledAt", "0"));
+  const dismissedRaw = Number(getSetting(db, "home.smsGapDismissedAt", "0"));
+  return {
+    manualCount: Number(manualRow?.count ?? 0),
+    latestSmsAt: smsRow?.latest ?? null,
+    smsEnabledAt: Number.isFinite(enabledRaw) && enabledRaw > 0 ? enabledRaw : null,
+    dismissedAt: Number.isFinite(dismissedRaw) && dismissedRaw > 0 ? dismissedRaw : null,
+  };
 }

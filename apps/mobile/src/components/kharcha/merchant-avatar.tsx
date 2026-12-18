@@ -6,6 +6,7 @@ import { getBundledBrand } from "@/merchants/bundled";
 import type { MerchantPresentation } from "@/merchants/types";
 import { Store } from "@/components/ui/icons";
 import { Text, cn } from "@/components/ui/primitives";
+import { useThemeColors } from "@/components/ui/theme";
 
 function isLightHex(hex: string): boolean {
   const clean = hex.replace("#", "");
@@ -34,6 +35,7 @@ export function MerchantAvatar({
   size?: number;
   untagged?: boolean;
 }) {
+  const colors = useThemeColors();
   const resolvedId = merchant?.shopId ?? shopId;
   const resolvedName = merchant?.displayName ?? displayName;
   const logoUri = merchant?.logoUri ?? null;
@@ -77,7 +79,7 @@ export function MerchantAvatar({
           >
             <Text
               variant="label"
-              style={{ color: isLightHex(bundled.accentHex) ? "#101511" : "#FFFFFF" }}
+              style={{ color: isLightHex(bundled.accentHex) ? colors.onLight : colors.onDark }}
               className="font-sans-heavy"
             >
               {bundled.monogram}

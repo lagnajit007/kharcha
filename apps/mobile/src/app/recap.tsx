@@ -39,7 +39,7 @@ function MonthlyRecap() {
   return (
     <Screen title="Monthly recap" showSettings={false}>
       <ScrollView contentContainerClassName="gap-4 px-5 pb-12">
-        <View className="flex-row flex-wrap gap-2">
+        <View className="flex-row gap-2">
           <Chip label={monthName(now, 0)} selected={offset === 0} onPress={() => setOffset(0)} />
           <Chip label={monthName(now, -1)} selected={offset === -1} onPress={() => setOffset(-1)} />
         </View>

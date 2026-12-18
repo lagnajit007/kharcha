@@ -1,3 +1,5 @@
+import {useMonthPeriod} from "@/components/period/month-period";
+import {MonthPill} from "@/components/ui/primitives";
 import { KharchaAnimatedIcon } from "@/components/ui/animated-icon";
 import { useContext } from "react";
 import { FilterVisibility, useDockPadding } from "@/components/navigation/dock";
@@ -23,7 +25,7 @@ import {
   type PaymentRow as Row,
 } from "@/db/repo";
 import { formatINR } from "@/lib/money";
-import { DATE_PRESETS, groupByDay } from "@/lib/days";
+import { DATE_PRESETS, monthName, groupByDay } from "@/lib/days";
 import { BETA_FEATURES } from "@/lib/features";
 import { UPI_APPS } from "@/lib/starter";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
@@ -40,14 +42,14 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
+
+
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button, Chip, Empty, SearchField, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
-import { Calendar, ChevronDown, Copy, EllipsisVertical, Pencil, Search, Trash2 } from "@/components/ui/icons";
+import { Copy, EllipsisVertical, Pencil, Search, Trash2 } from "@/components/ui/icons";
 
 type ListEntry =
   { type: "day"; key: string; label: string; total: number } | { type: "payment"; key: string; payment: Row };
@@ -64,7 +66,7 @@ const STATUS_TABS = [
  */
 export default function Payments() {
   const colors = useThemeColors();
-  const setFilter = useContext(FilterVisibility);
+  const {monthOffset,openMonthPicker}=useMonthPeriod();const setFilter = useContext(FilterVisibility);
   const [filterActive, activate] = useState(false);
   const paddingBottom = useDockPadding();
   const { sheetOpen, openDetail, openEdit, openDuplicate, scheduleDelete, isPendingDelete } = usePaymentsUi();
@@ -86,11 +88,11 @@ export default function Payments() {
   const [query, setQuery] = useState("");
   const [staged, setStaged] = useState<StagedFilters>(EMPTY_STAGED_FILTERS);
   const deferredQuery = useDeferredValue(query);
-  const filterSig = useMemo(() => JSON.stringify({ q: deferredQuery, s: staged }), [deferredQuery, staged]);
+  const filterSig = useMemo(() => JSON.stringify({ q: deferredQuery, s: staged,monthOffset }), [deferredQuery, staged,monthOffset]);
   const [paging, setPaging] = useState({ sig: filterSig, limit: 150 });
   const limit = paging.sig === filterSig ? paging.limit : 150;
   const now = useNow();
-  const filterNow = staged.datePreset === "all" ? 0 : now;
+  const filterNow = !staged.useGlobalMonth && staged.datePreset === "all" ? 0 : now;
 
   useEffect(() => {
     if (!params.categoryId && !params.shopId && !params.upiApp && !params.itemId && !params.status) return;
@@ -112,8 +114,8 @@ export default function Payments() {
   }, [params.categoryId, params.shopId, params.upiApp, params.itemId, params.status]);
 
   const sqlFilters = useMemo(
-    () => toPaymentFilters(staged, deferredQuery, filterNow),
-    [staged, deferredQuery, filterNow],
+    () => toPaymentFilters(staged, deferredQuery, filterNow,monthOffset),
+    [staged, deferredQuery, filterNow,monthOffset],
   );
   const totalCount = useQuery((db) => countPayments(db, sqlFilters), [sqlFilters]);
   const dailyTotals = useQuery((db) => listDailySpendTotals(db, sqlFilters), [sqlFilters]);
@@ -145,11 +147,11 @@ export default function Payments() {
 
   const activeChips = useMemo(() => {
     const list: { key: string; label: string; clear: () => void }[] = [];
-    if (staged.datePreset !== "all") {
+    if (!staged.useGlobalMonth) {
       list.push({
         key: "date",
         label: `${periodLabel} ×`,
-        clear: () => setStaged((s) => ({ ...s, datePreset: "all" })),
+        clear: () => setStaged((s) => ({ ...s,useGlobalMonth:true, datePreset: "all" })),
       });
     }
     if (staged.direction) {
@@ -248,45 +250,7 @@ export default function Payments() {
         />
 
         <View className="flex-row flex-wrap items-center justify-between gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Pressable
-                accessibilityRole="button"
-                hitSlop={{ top: 4, bottom: 4 }}
-                accessibilityLabel={`Date period: ${periodLabel}. Choose date range`}
-
-                className={cn(
-                  "my-1 min-h-compact flex-row items-center gap-1.5 rounded-full border border-transparent px-3 active:opacity-75",
-                  staged.datePreset !== "all" ? "bg-lime" : "border-border bg-surface",
-                )}
-              >
-                <Calendar size={15} className={staged.datePreset !== "all" ? "text-on-lime" : "text-text-muted"} />
-                <Text
-                  variant="label"
-                  className={staged.datePreset !== "all" ? "text-on-lime" : "text-text"}
-                  numberOfLines={1}
-                >
-                  {periodLabel}
-                </Text>
-                <ChevronDown size={14} className={staged.datePreset !== "all" ? "text-on-lime" : "text-text-muted"} />
-              </Pressable>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
-              <DropdownMenuRadioGroup
-                value={staged.datePreset}
-                onValueChange={(value) => {
-                  const preset = DATE_PRESETS.find((p) => p.id === value);
-                  if (preset) setStaged((s) => ({ ...s, datePreset: preset.id }));
-                }}
-              >
-                {DATE_PRESETS.map((p) => (
-                  <DropdownMenuRadioItem key={p.id} value={p.id}>
-                    {p.label}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <MonthPill label={staged.useGlobalMonth?monthName(now,monthOffset):periodLabel} onPress={()=>{setStaged(s=>({...s,useGlobalMonth:true,datePreset:"all"}));openMonthPicker()}}/>
 
           <Pressable
             accessibilityRole="button"

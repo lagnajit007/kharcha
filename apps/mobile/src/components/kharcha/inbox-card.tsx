@@ -4,7 +4,7 @@ import * as Haptics from "expo-haptics";
 import type { PaymentRow } from "@/db/repo";
 import { itemEmoji } from "@/lib/starter";
 import { CircleCheck } from "@/components/ui/icons";
-import { Button, Text } from "@/components/ui/primitives";
+import { Text, TextButton } from "@/components/ui/primitives";
 import { TransactionRow } from "./transaction-row";
 
 export type QuickTag = { itemId: number; name: string; category: string | null } | null;
@@ -23,6 +23,7 @@ export function InboxCard({
   onSkip,
   onReviewAll,
   showWhenEmpty = false,
+  showHint = true,
 }: {
   total: number;
   rows: PaymentRow[];
@@ -32,42 +33,40 @@ export function InboxCard({
   onSkip?: (p: PaymentRow) => void;
   onReviewAll?: () => void;
   showWhenEmpty?: boolean;
+  showHint?: boolean;
 }) {
   if (!total) {
     if (!showWhenEmpty) return null;
     return (
       <View
         accessible
-        accessibilityLabel="Nothing to tag. All caught up."
-        className="flex-row items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3.5"
+        accessibilityLabel="Nothing to tag"
+        className="flex-row items-center gap-2.5 rounded-card border border-border bg-surface px-4 py-3.5"
       >
-        <View className="flex-row items-center gap-2.5">
-          <View className="h-8 w-8 items-center justify-center rounded-full bg-lime-soft">
-            <CircleCheck size={18} className="text-neem" />
-          </View>
-          <Text variant="body-strong">Nothing to tag</Text>
+        <View className="h-8 w-8 shrink-0 items-center justify-center rounded-full bg-lime-soft">
+          <CircleCheck size={18} className="text-neem" />
         </View>
-        <Text variant="caption">All caught up</Text>
+        <Text variant="body-strong" className="flex-1">Nothing to tag</Text>
       </View>
     );
   }
   return (
     <View className="gap-2.5 rounded-card bg-haldi-soft p-4">
       <View className="flex-row items-center justify-between gap-2">
-        <Text variant="card-title" className="flex-1">
+        <Text variant="heading" className="flex-1">
           {total} {total === 1 ? "payment" : "payments"} to tag
         </Text>
         {onReviewAll && (
-          <Button variant="tertiary" size="md" onPress={onReviewAll}>
-            Review all
-          </Button>
+          <TextButton onPress={onReviewAll}>Review all</TextButton>
         )}
       </View>
-      <Text variant="caption">
-        {onSkip
-          ? "Swipe right to tag, left to skip, or tap to choose."
-          : "Swipe right to accept the suggestion, or tap to choose."}
-      </Text>
+      {showHint && (
+        <Text variant="caption">
+          {onSkip
+            ? "Swipe right to tag, left to skip, or tap to choose."
+            : "Swipe right to accept the suggestion, or tap to choose."}
+        </Text>
+      )}
       {rows.map((p) => {
         const top = topSuggestion(p.id);
         return (

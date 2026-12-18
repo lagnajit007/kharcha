@@ -1,0 +1,52 @@
+# Changelog
+
+## [Unreleased] - 2026-12-13
+
+### Step 1 — Touch & consistency
+- Standardized `MonthPill` (44 dp across Home, Payments, and Items) and `IconButton` (48 dp across Home notices, Payments filter reset, Prompts rules, and Owed rows).
+- Limited Home banners above `To tag` to one notice at a time (`balanceGap` → `batteryTip` → `smsGap` → `backupReminder`) and added `"Show all (N)"` / `"Show less"` on Home `Owed to me`.
+- Made Items `"x of 5 tagged"`, `"Trends preview"`, and category goal cards interactive (`To tag` and category-filtered Payments), added `"Show less"` after `"See all"`, unified Payments empty-state Clear to `Button`, and fixed `android-icon-monochrome.png` rupee cutout.
+
+## [1.0.0-beta.3] - 2026-12-07
+
+### Changed
+- **Six-screen UI & interaction polish (`DESIGN.md` / `UX-PRINCIPLES.md` v2):**
+  - Replaced internal in-sheet zig-zag receipt edges with clean dashed hairline dividers (`DashedDivider`), removed floating screen subtitles, standardized dark `surface-raised` (`#1E2822`) / `surface` (`#161E19`) / `canvas` (`#0C110E`) separation, switched disabled primary buttons to `surface-muted` + `text-faint` without opacity wash, and enforced theme-aware `TextButton` contrast.
+  - Replaced the floating `+` pill with a docked `56dp` lime center `+` button inside `Home · Payments · [+] · Items` navigation.
+  - **Home:** One-row wordmark header, dark forest `MoneyCard` with inline month pill + `Day X of Y` / comparison pill + elapsed progress bar, `Owed to me` summary card with Wise-style settlement timeline modal, stat tiles with previous-month comparison deltas, and capped 5-row `Recent` card.
+  - **Payments:** `All | To tag` segmented filter with haldi badge, neutral default month pill, `₹X spent` day totals, and swipe actions (`Owed` / 5s-undoable `Delete`).
+  - **Items:** Top-right month selector, 5-segment progress card, `Items | Categories` segmented toggle, clean `%` share bars, inline `Manage items & categories` row, and `Trends preview` locked state.
+  - **Add payment, Payment detail, & Owed to me:** Hero ₹ amount with quick-add chips (`+₹10`/`+₹20`/`+₹50`/`+₹100`), live payee autocomplete, uniform 56dp `ListGroup` rows (`Paid with`, `Date`, `Note`), header overflow delete + 5s Undo, Linear-style `1px` elbow split tree with `Mine | Owed to me | Reimbursable` and `Full | Equal | Custom` segmented controls.
+- **Loading, empty, & error feedback:** Delayed `400ms` skeleton placeholders (`Skeleton.Home`, `Skeleton.Payments`, `Skeleton.Items`), `160ms` month-switch fade, cancellable inline SMS import progress row, and local supersampled 3D clay WebP illustrations (`items-locked`, `owed-empty`, `generic-error`) rendered with `expo-image`.
+
+## [1.0.0-beta.2] - 2026-12-07
+
+### Added
+- **Foundation tokens & primitives (Spec 01):** Centralized color, spacing, radius, typography, and motion (`useMotion` respecting reduced motion), `ScreenHeader`, `RowLink`, searchable `PickerSheet`, `PressableScale`, `Skeleton` (`useDelayedLoading`), plain factual copy module, and strict ESLint enforcement (`no-console` and zero raw hex outside theme/brand modules).
+- **Navigation & swipeable onboarding (Spec 02):** Contextual 1-line screen subtitles across tabs and pushed routes, unified back headers, 3-step horizontal swipeable intro carousel with top-right `Skip` and back-navigation recovery, plus `Replay intro` in Settings.
+- **Decluttered Add Payment & smart ranking (Spec 03):** Ranked 3 suggested item chips (`shop+amount > shop > time-of-day > recent > starter`) + searchable `More` picker, `<RowLink>` rows for `Paid with` and `Date`, collapsible `More details` for notes, and capped day groups (`7` visible + `See all (N)`) on Payments.
+- **Itemized split tree (Spec 04):** Linear-style `1px` vertical trunk `ItemSplitTree` inside Add payment (`+ Add item`, `Split equally`, `Fill last with remainder`, live `Left to assign` feedback) and read-only itemized breakdown in Payment Detail.
+- **Capture fallbacks & bank statement CSV import (Spec 05):** Running `(bank, last4)` balance-gap detection (`₹X left your account (••1234). Add it?`), dismissible battery-optimization helper card, and on-device Indian bank statement CSV parser/importer with UPI/amount dedupe.
+- **Micro features (Spec 07):** 5-second undoable shop and item merges (`useUndoableMerge`), non-nagging week-1 / 14-day backup reminder respecting quiet hours, and Android Quick Settings tile (`AddPaymentTileService`) deep-linking to Add payment.
+- **Recovery phrase & share-sheet backup (Spec 08):** Offline 2048-word BIP-39 12-word recovery phrase generator with 3-word confirmation check (alongside optional 8+ char password), native Android `FileProvider` share-sheet export (`Back up now`), SAF folder copy warnings, last-backup destination status in Settings & Backup, 5-failure restore cooldown backoff, `No backup? Rebuild from a bank statement` shortcut, and Google Find Hub safety link.
+
+## [1.0.0-beta.1] - 2026-12-06
+
+### Added
+- Signed universal Android release APK (`app.kharcha.android`, `versionCode` 4, `arm64-v8a` + `armeabi-v7a`) built with the `sideload` flavor.
+- Android distribution flavor split (`sideload` vs `play`): sideload release enables local bank SMS capture and CSV export, while the `play` flavor strips `READ_SMS`, `RECEIVE_SMS`, `SmsReceiver`, and `UpiNotificationListener` from the merged manifest.
+- Optional **Evening check-in** reminder (`off` by default, max once per day, quiet-hours warning, deep-links into Add payment).
+- Calm dismissible 3-day SMS-gap prompt on Home and last-used UPI app / shop autocomplete / 1-tap item chips in Add payment.
+- Redesigned **Split expense** visual tree UX (`Your share` / `Owed to me` / `Paid for someone`, live remaining/balance state, `Split equally` with people counter, `Add person`, explicit paise remainder handling, itemized recovery action, and 5-second Undo snackbar).
+- Out-of-the-box GitHub Issues / OS share fallback in **Send feedback** when no external feedback URL is set, plus **About Kharcha** transparency & GitHub Releases update check.
+- Compressed Home empty-state illustration (`empty-home-sms.webp`) with clean dark-mode surface framing.
+
+### Fixed
+- **PIN lockout across reboot (`SEC-1`):** Re-anchored monotonic lockout deadlines across device reboots and process restarts so penalties never inflate to multi-day lockouts or reset to zero.
+- **App Lock screen-reader privacy (`SEC-2` / `A11Y-1`):** Hid protected screen descendants (`display: none`) when locked or covered so accessibility services cannot read underlying amounts on Android.
+- **Empty Home FAB overlap (`A11Y-2`):** Hid the floating `+ Add payment` pill when there are zero payments, fixing overlap over `Fill automatically` at 200% font scale.
+- **Add payment hero `"0"` & bottom scroll:** Eliminated vertical hero number clipping on Android and kept bottom inputs clear of sticky footer / soft keyboard at 100% and 200% font scale.
+- **CSV export completeness:** Added `Category` and `Source` columns to spreadsheet exports.
+- **Accessibility polish:** Spoken rupee announcements (`formatSpokenRupees`), `min-h-[44px]` chip targets, and `accessibilityViewIsModal` on bottom sheets.
+
+### QA step 1 — integrate beta month picker, notices, split and recovery flows with QA dock

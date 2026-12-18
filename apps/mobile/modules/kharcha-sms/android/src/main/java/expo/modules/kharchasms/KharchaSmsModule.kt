@@ -18,6 +18,7 @@ import android.provider.Telephony
 import android.util.Base64
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.documentfile.provider.DocumentFile
 import expo.modules.kotlin.Promise
@@ -147,10 +148,25 @@ class KharchaSmsModule : Module() {
 
   private fun isDebuggable(): Boolean = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
+  private fun distributionFlavor(): String {
+    val value =
+      runCatching {
+        context.packageManager
+          .getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+          .metaData
+          ?.getString("kharcha.distribution")
+      }.getOrNull()
+    return if (value == "play") "play" else "sideload"
+  }
+
+  private fun isSideloadBuild(): Boolean = distributionFlavor() == "sideload"
+
   override fun definition() = ModuleDefinition {
     Name("KharchaSms")
 
     Events(EVENT_SMS, EVENT_NOTIFICATION, EVENT_TAG_ACTION, EVENT_SHARE_TEXT)
+
+    Function("getDistributionFlavor") { distributionFlavor() }
 
     OnCreate {
       current = WeakReference(this@KharchaSmsModule)
@@ -216,12 +232,12 @@ class KharchaSmsModule : Module() {
     }
 
     Function("hasPermission") {
-      granted(Manifest.permission.READ_SMS) && granted(Manifest.permission.RECEIVE_SMS)
+      isSideloadBuild() && granted(Manifest.permission.READ_SMS) && granted(Manifest.permission.RECEIVE_SMS)
     }
 
     /** Inbox messages received after [sinceMs] (tie-broken by [sinceId]), oldest first, at most [limit]. Covers every SIM (edge 10). */
     AsyncFunction("readSms") { sinceMs: Double, limit: Int, sinceId: Double? ->
-      if (!granted(Manifest.permission.READ_SMS)) return@AsyncFunction emptyList<Map<String, Any>>()
+      if (!isSideloadBuild() || !granted(Manifest.permission.READ_SMS)) return@AsyncFunction emptyList<Map<String, Any>>()
       val out = ArrayList<Map<String, Any>>()
       val ms = sinceMs.toLong()
       val lastId = sinceId?.toLong() ?: -1L
@@ -367,6 +383,10 @@ class KharchaSmsModule : Module() {
       TagPromptNotifier.showAlert(context, notificationId, channelKey, title, body, deepLink)
     }
 
+    Function("scheduleEveningReminder") { enabled: Boolean, hour: Int, minute: Int, quietStart: Int, quietEnd: Int ->
+      EveningReminderReceiver.configure(context, enabled, hour, minute, quietStart, quietEnd)
+    }
+
     AsyncFunction("drainTagActions") {
       TagPromptReceiver.drain(context)
     }
@@ -384,6 +404,26 @@ class KharchaSmsModule : Module() {
         pendingSave = null
         promise.reject("E_FILE_SAVE", err.message, err)
       }
+    }
+
+    AsyncFunction("shareTextFile") { filename: String, mimeType: String, content: String ->
+      val safeName = File(filename).name.ifBlank { "kharcha-backup.kharcha" }
+      val backupDir = File(context.cacheDir, "backups").apply { mkdirs() }
+      val cutoff = System.currentTimeMillis() - 30 * 60_000L
+      backupDir.listFiles()?.forEach { old -> if (old.lastModified() < cutoff) old.delete() }
+      val file = File(backupDir, safeName)
+      file.writeText(content, Charsets.UTF_8)
+      val uri = FileProvider.getUriForFile(context, "${context.packageName}.backupfileprovider", file)
+      val shareIntent =
+        Intent(Intent.ACTION_SEND).apply {
+          type = mimeType
+          putExtra(Intent.EXTRA_STREAM, uri)
+          putExtra(Intent.EXTRA_SUBJECT, safeName)
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+      val chooser = Intent.createChooser(shareIntent, "Send encrypted backup")
+      appContext.throwingActivity.startActivity(chooser)
+      true
     }
 
     AsyncFunction("pickTextFile") { mimeType: String, promise: Promise ->

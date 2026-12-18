@@ -21,7 +21,7 @@ module.exports = {
         "on-hero": token("on-hero"),
         "on-lime": token("on-lime"),
         canvas: token("canvas"),
-        surface: token("surface"),
+        surface: token("surface"), "surface-raised":token("surface-raised"),
         "surface-muted": token("surface-muted"),
         border: token("border"),
         text: token("text"),

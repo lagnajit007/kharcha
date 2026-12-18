@@ -1,0 +1,73 @@
+import { fireEvent, render } from "@testing-library/react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import Welcome from "../app/welcome";
+
+const mockMutate = jest.fn((fn: (db: unknown) => unknown) => fn({}));
+
+jest.mock("expo-router", () => ({
+  router: { replace: jest.fn(), push: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) },
+  useLocalSearchParams: jest.fn(() => ({})),
+}));
+
+jest.mock("@/db/provider", () => ({
+  useDb: () => ({ mutate: mockMutate }),
+}));
+
+jest.mock("@/db/repo", () => ({
+  setSetting: jest.fn(),
+}));
+
+jest.mock("@/components/kharcha/onboarding-illustration", () => ({
+  OnboardingIllustration: () => null,
+}));
+
+jest.mock("@/theme/motion", () => ({
+  useMotion: () => ({
+    reduced: false,
+    pressScale: 0.98,
+    duration: { press: 120, chip: 200, sheet: 280 },
+    sheetSpring: { damping: 20, stiffness: 220 },
+  }),
+}));
+
+jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaView: function MockSafeAreaView({ children }: { children: React.ReactNode }) {
+    const RN = jest.requireActual<typeof import("react-native")>("react-native");
+    return <RN.View>{children}</RN.View>;
+  },
+}));
+
+jest.mock("@/components/ui/icons", () => ({
+  ChevronLeft: () => null,
+}));
+
+describe("Spec 02 onboarding navigation", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (useLocalSearchParams as jest.Mock).mockReturnValue({});
+  });
+
+  it("offers Skip on step 1 and navigates immediately to Home with defaults", async () => {
+    const { getByRole, getByText } = await render(<Welcome />);
+    expect(getByText("Track what your UPI payments bought")).toBeTruthy();
+    await fireEvent.press(getByRole("button", { name: "Skip" }));
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+    expect(router.replace).toHaveBeenCalledWith("/");
+  });
+
+  it("supports Next and top-left Back chevron between steps 1, 2, and 3", async () => {
+    const { getByRole, getByText, queryByRole } = await render(<Welcome />);
+    expect(queryByRole("button", { name: "Go back" })).toBeNull();
+    await fireEvent.press(getByRole("button", { name: "Next" }));
+    expect(getByText("Your data stays on this phone")).toBeTruthy();
+    await fireEvent.press(getByRole("button", { name: "Go back" }));
+    expect(getByText("Track what your UPI payments bought")).toBeTruthy();
+  });
+
+  it("returns to previous screen when replayed from Settings and closed/skipped cleanly", async () => {
+    (useLocalSearchParams as jest.Mock).mockReturnValue({ replay: "1" });
+    const { getByRole } = await render(<Welcome />);
+    await fireEvent.press(getByRole("button", { name: "Skip" }));
+    expect(router.back).toHaveBeenCalledTimes(1);
+  });
+});

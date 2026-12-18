@@ -6,6 +6,7 @@ import { PermissionsAndroid, Platform } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 import type { Db } from "@/db/types";
 import { getSetting, setSetting } from "@/db/repo";
+import { BETA_FEATURES } from "@/lib/features";
 import { LAST_PROCESSED_ID_KEY, LAST_PROCESSED_KEY, ingestMessages, type IngestStats } from "./ingest";
 import { dispatchTagPrompts } from "./tag-prompts";
 import type { SmsInput } from "./parse";
@@ -21,23 +22,24 @@ type NativeSms = {
 const native = Platform.OS === "android" ? requireOptionalNativeModule<NativeSms>("KharchaSms") : null;
 
 export const SMS_ENABLED_KEY = "sms.enabled";
+export const SMS_ENABLED_AT_KEY = "sms.enabledAt";
 export const SMS_IMPORT_DAYS_KEY = "sms.importDays";
 export const IMPORT_CHOICES = [30, 60, 90] as const;
 const DAY_MS = 86_400_000;
 const PAGE = 500;
 const BATCH = 200;
 
-/** Automatic capture is a validation-only feature until its release reliability is demonstrated. */
-export const smsAvailable = () => __DEV__ && native !== null;
-export const hasSmsPermission = () => (__DEV__ ? (native?.hasPermission() ?? false) : false);
-export const isSmsEnabled = (db: Db) => __DEV__ && getSetting(db, SMS_ENABLED_KEY, "0") === "1";
+/** Automatic capture is enabled in sideload builds and stripped from Play builds. */
+export const smsAvailable = () => BETA_FEATURES.smsCapture && native !== null;
+export const hasSmsPermission = () => (BETA_FEATURES.smsCapture ? (native?.hasPermission() ?? false) : false);
+export const isSmsEnabled = (db: Db) => BETA_FEATURES.smsCapture && getSetting(db, SMS_ENABLED_KEY, "0") === "1";
 export const batteryRestricted = () => (native ? !native.isIgnoringBatteryOptimizations() : false);
 export const openBatterySettings = () => native?.openBatterySettings();
 export const onNewSms = (listener: () => void) => native?.addListener("onSms", listener) ?? { remove() {} };
 
 /** Asks for both SMS permissions (B1). Returns whether they were granted; denying is fine (edge 12). */
 export async function requestSmsPermission(): Promise<boolean> {
-  if (!__DEV__ || !native) return false;
+  if (!BETA_FEATURES.smsCapture || !native) return false;
   const result = await PermissionsAndroid.requestMultiple([
     PermissionsAndroid.PERMISSIONS.READ_SMS,
     PermissionsAndroid.PERMISSIONS.RECEIVE_SMS,
@@ -94,7 +96,14 @@ export async function backfill(
   return total;
 }
 
-export function setSmsEnabled(db: Db, on: boolean, importDays?: number) {
-  setSetting(db, SMS_ENABLED_KEY, on && __DEV__ ? "1" : "0");
+export function setSmsEnabled(db: Db, on: boolean, importDays?: number, now = Date.now()) {
+  const enabled = on && BETA_FEATURES.smsCapture;
+  setSetting(db, SMS_ENABLED_KEY, enabled ? "1" : "0");
+  if (enabled && !getSetting(db, SMS_ENABLED_AT_KEY, "")) {
+    setSetting(db, SMS_ENABLED_AT_KEY, String(now));
+  }
+  if (!enabled) {
+    setSetting(db, SMS_ENABLED_AT_KEY, "");
+  }
   if (importDays) setSetting(db, SMS_IMPORT_DAYS_KEY, String(importDays));
 }

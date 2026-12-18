@@ -1,4 +1,4 @@
-import { MOTION, useMotionEnabled } from "./motion";
+
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { cn, Text } from "./primitives";
@@ -43,7 +43,7 @@ export function Segments<T extends string | undefined>({
   value: T;
   onChange: (id: T) => void;
 }) {
-  const motion = useMotionEnabled();
+
   return (
     <View accessibilityRole="tablist" className="flex-row rounded-full bg-surface-muted p-1">
       {options.map(({ id, label, weight }) => {
@@ -56,8 +56,6 @@ export function Segments<T extends string | undefined>({
             hitSlop={{ top: 2, bottom: 2 }}
             style={{
               flex: weight ?? 1,
-              transitionProperty: "backgroundColor",
-              transitionDuration: motion ? MOTION.chipSelectMs : 0,
             }}
             onPress={() => {
               if (!active) onChange(id);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, Switch, View } from "react-native";
+import { Alert, Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
 import { countUnrecognised, getSetting, purgeMessageText } from "@/db/repo";
@@ -23,11 +23,15 @@ import {
   requestNotificationRebind,
   setNotificationsEnabled,
 } from "@/capture/notifications";
+import { importBankStatementCsv } from "@/capture/statement";
+import { filesAvailable, pickDocumentFile } from "@/lib/files";
+import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { BETA_FEATURES } from "@/lib/features";
 import { useNow } from "@/hooks/use-now";
-import { Button, Card, Chip, Divider, Section, Text, cn } from "@/components/ui/primitives";
+import { AppSwitch, Button, Card, Chip, Divider, Section, Spinner, Text, TextButton, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 import { ChevronDown, ChevronRight, ShieldCheck, Smartphone } from "@/components/ui/icons";
 
 function StatusPill({ label, tone }: { label: string; tone: "good" | "warn" | "bad" | "muted" }) {
@@ -43,7 +47,7 @@ function StatusPill({ label, tone }: { label: string; tone: "good" | "warn" | "b
     tone === "good"
       ? "text-neem"
       : tone === "warn"
-        ? "text-haldi"
+        ? "text-text"
         : tone === "bad"
           ? "text-sindoor"
           : "text-text-muted";
@@ -67,8 +71,10 @@ const READ = [
 /** Automatic capture (PRD B1, B2): what gets read, the import range, then on/off and status. */
 export default function Capture() {
   const { mutate } = useDb();
+  const { notify } = usePaymentsUi();
   const capture = useCapture();
   const now = useNow();
+  const [importingCsv, setImportingCsv] = useState(false);
   const days = useQuery((db) => Number(getSetting(db, SMS_IMPORT_DAYS_KEY, "90")));
   const lastProcessed = useQuery((db) => Number(getSetting(db, LAST_PROCESSED_KEY, "0")));
   const unrecognised = useQuery(countUnrecognised);
@@ -76,6 +82,16 @@ export default function Capture() {
   const [range, setRange] = useState<number>(days);
   const [showTroubleshooting, setShowTroubleshooting] = useState(false);
   const restricted = capture.enabled && batteryRestricted();
+
+  if (!BETA_FEATURES.smsCapture) {
+    return (
+      <Screen title="Bank SMS capture" subtitle={SCREEN_COPY.capture.subtitle} showSettings={false}>
+        <View className="px-5">
+          <Text>Bank SMS capture is not in this beta. Add payments manually.</Text>
+        </View>
+      </Screen>
+    );
+  }
 
   async function turnOn() {
     const ok = await requestSmsPermission();
@@ -112,7 +128,7 @@ export default function Capture() {
 
   if (!smsAvailable()) {
     return (
-      <Screen title="Automatic capture" showSettings={false}>
+      <Screen title={SCREEN_COPY.capture.title} subtitle={SCREEN_COPY.capture.subtitle} showSettings={false}>
         <View className="px-5">
           <Text>Automatic capture needs the Android app. You can keep adding payments by hand.</Text>
         </View>
@@ -138,8 +154,30 @@ export default function Capture() {
           ? { label: "Limited by Android", tone: "warn" }
           : { label: "Active", tone: "good" };
 
+  async function handleImportStatementCsv() {
+    if (!filesAvailable()) {
+      Alert.alert("Unavailable here", "Statement import requires the Android app.");
+      return;
+    }
+    setImportingCsv(true);
+    try {
+      const raw = await pickDocumentFile();
+      if (!raw) return;
+      const stats = mutate((db) => importBankStatementCsv(db, raw));
+      if (stats.seen === 0) {
+        Alert.alert("No statement rows found", "Choose a CSV bank statement with Date, Narration, and Debit/Credit columns.");
+        return;
+      }
+      notify(`Imported ${stats.imported} ${stats.imported === 1 ? "payment" : "payments"} (${stats.duplicates} skipped)`);
+    } catch {
+      Alert.alert("Could not read CSV file", "Make sure the file is a valid UTF-8 bank statement CSV.");
+    } finally {
+      setImportingCsv(false);
+    }
+  }
+
   return (
-    <Screen title="Automatic capture" showSettings={false}>
+    <Screen title={SCREEN_COPY.capture.title} subtitle={SCREEN_COPY.capture.subtitle} showSettings={false}>
       <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
         {(capture.enabled || capture.notificationsEnabled) && (
           <Section title="Capture status">
@@ -157,7 +195,15 @@ export default function Capture() {
               </>
             )}
             {capture.running ? (
-              <Text variant="caption">Checking messages… {capture.progress} read so far</Text>
+              <View className="flex-row items-center justify-between gap-2 rounded-input bg-surface-muted px-3 py-2">
+                <View className="flex-1 flex-row items-center gap-2.5">
+                  <Spinner size={20} />
+                  <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
+                    {`Reading messages · ${capture.progress} checked`}
+                  </Text>
+                </View>
+                <TextButton onPress={() => capture.stopCapture()}>Cancel</TextButton>
+              </View>
             ) : capture.last ? (
               <Text variant="caption">
                 Last check: {capture.last.smsCreated} from SMS, {capture.last.notifCreated} from UPI alerts
@@ -165,7 +211,7 @@ export default function Capture() {
               </Text>
             ) : null}
             {capture.lastError && !capture.running && (
-              <Text className="text-sindoor" accessibilityLiveRegion="polite" accessibilityRole="alert">
+              <Text className="text-sindoor" accessibilityRole="alert">
                 {capture.lastError}
               </Text>
             )}
@@ -178,8 +224,10 @@ export default function Capture() {
         {!capture.enabled ? (
           <>
             <Text>
-              Kharcha can read the payment SMS your bank already sends, so payments appear on their own and you only add
-              what you bought.
+              Kharcha reads only bank and UPI payment alerts on this phone so payments appear on their own.
+            </Text>
+            <Text variant="caption">
+              Only messages from supported banks are recognised. Some banks don&apos;t send an SMS for every payment.
             </Text>
 
             <Section title="What gets read">
@@ -216,10 +264,14 @@ export default function Capture() {
             </View>
 
             {denied && (
-              <Text className="text-sindoor" accessibilityLiveRegion="polite" accessibilityRole="alert">
-                Kharcha can&apos;t read SMS without permission. You can still add payments by hand, or allow SMS in
-                Android settings later.
-              </Text>
+              <Card className="gap-2.5 bg-surface-muted">
+                <Text className="text-sindoor" accessibilityRole="alert">
+                  SMS access was not granted. You can add payments manually anytime, or allow SMS in Android settings later.
+                </Text>
+                <Button variant="secondary" size="md" onPress={openAppInfoSettings}>
+                  Open Android settings
+                </Button>
+              </Card>
             )}
             <Button size="lg" onPress={turnOn}>
               Allow SMS reading
@@ -230,7 +282,7 @@ export default function Capture() {
             <Section
               title="Reading bank SMS"
               action={
-                <Switch
+                <AppSwitch
                   accessibilityLabel="Automatic capture"
                   value
                   onValueChange={(v) => {
@@ -240,8 +292,16 @@ export default function Capture() {
               }
             >
               {!smsGranted && (
-                <Text className="text-sindoor">SMS permission was removed. Allow it again to keep capturing.</Text>
+                <View className="gap-2">
+                  <Text className="text-sindoor">SMS permission was turned off. Allow it again or add payments by hand.</Text>
+                  <Button variant="secondary" size="md" onPress={openAppInfoSettings}>
+                    Open Android settings
+                  </Button>
+                </View>
               )}
+              <Text variant="caption">
+                Only messages from supported banks are recognised. Some banks don&apos;t send an SMS for every payment.
+              </Text>
               <Text variant="caption">
                 {lastProcessed
                   ? `Up to date with SMS from ${dayLabel(istDayKey(lastProcessed), now)}, ${formatTime(lastProcessed)}`
@@ -272,11 +332,20 @@ export default function Capture() {
           </>
         )}
 
+        <Section title="Bank statement import (CSV)">
+          <Text variant="caption">
+            Import a downloaded bank statement CSV directly on this phone. Matching payments already recorded are skipped.
+          </Text>
+          <Button variant="secondary" loading={importingCsv} onPress={handleImportStatementCsv}>
+            Import bank statement CSV
+          </Button>
+        </Section>
+
         {BETA_FEATURES.notificationCapture && notificationCaptureAvailable() && (
           <Section
             title="UPI app alerts"
             action={
-              <Switch
+              <AppSwitch
                 accessibilityLabel="UPI app alerts"
                 value={capture.notificationsEnabled}
                 onValueChange={(on) => {
@@ -313,7 +382,7 @@ export default function Capture() {
                   accessibilityRole="button"
                   accessibilityState={{ expanded: showTroubleshooting }}
                   onPress={() => setShowTroubleshooting((v) => !v)}
-                  className="min-h-12 flex-row items-center justify-between rounded-tile bg-surface-muted px-3 py-2 active:opacity-80"
+                  className="min-h-11 flex-row items-center justify-between rounded-tile bg-surface-muted px-3 py-2 active:opacity-80"
                 >
                   <Text variant="label" className="text-text-muted">
                     Troubleshooting

@@ -9,6 +9,7 @@ import { account, itemLine, payment, sourceEvent } from "@/db/schema";
 import type { Db } from "@/db/types";
 import { getSetting, matchAutoRule, refreshSearch, setSetting, transferPairKey } from "@/db/repo";
 import { resolveMerchantIdentity } from "@/merchants/resolver";
+import { recordAccountBalanceAndDetectGap } from "./balance-gap";
 import { PARSER_VERSION, parseSms, type ParsedTxn, type SmsInput } from "./parse";
 import { parseNotification, upiAppFromPackage, type NotificationInput } from "./parse/notification";
 
@@ -147,7 +148,7 @@ function applyTxn(tx: Db, r: ParsedTxn, type: "sms" | "notification", now: numbe
       .where(eq(payment.id, existing))
       .run();
     refreshSearch(tx, [existing]);
-    return { paymentId: existing, merged: true };
+    return { paymentId: existing, merged: true, accountId };
   }
 
   const shopId = shopFor(tx, r.payee, r.upiId, now);
@@ -202,7 +203,7 @@ function applyTxn(tx: Db, r: ParsedTxn, type: "sms" | "notification", now: numbe
     }
   }
   refreshSearch(tx, [id]);
-  return { paymentId: id, merged: false };
+  return { paymentId: id, merged: false, accountId };
 }
 
 /** Ingest a batch of messages (live or back-fill). Re-sending the same message is harmless. */
@@ -249,8 +250,17 @@ export function ingestMessages(
       }
       const r = parseSms(m);
       if (r.type === "txn") {
-        const { paymentId, merged } = applyTxn(tx, r, type, now);
+        const { paymentId, merged, accountId } = applyTxn(tx, r, type, now);
         tx.update(sourceEvent).set({ status: "txn", paymentId }).where(eq(sourceEvent.id, inserted.id)).run();
+        if (type === "sms" && r.balancePaise !== null && r.last4) {
+          recordAccountBalanceAndDetectGap(tx, {
+            accountId,
+            bank: r.bank,
+            last4: r.last4,
+            newBalancePaise: r.balancePaise,
+            occurredAt: r.occurredAt,
+          });
+        }
         if (merged) stats.merged++;
         else {
           stats.created++;

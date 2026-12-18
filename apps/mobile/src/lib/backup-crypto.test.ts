@@ -29,6 +29,15 @@ describe("backup-crypto", () => {
     expect(await decryptBackupPayload(v2Envelope, "strong-test-password")).toBe(payload);
   });
 
+  it("does not expose snapshot plaintext in the saved envelope", async () => {
+    const marker = "synthetic-private-snapshot-marker-4d7b";
+    const envelope = await encryptBackupPayload(JSON.stringify({ marker }), "strong-test-password");
+
+    expect(envelope).not.toContain(marker);
+    expect(envelope).not.toContain(JSON.stringify({ marker }));
+    expect(envelope).toMatch(/^\{"format":"kharcha-backup","version":2,/);
+  });
+
   it("imports a deterministic V1 legacy-format fixture", async () => {
     await expect(decryptBackupPayload(V1_LEGACY_FIXTURE, "pass1234")).resolves.toBe('{"hello":"world"}');
   });

@@ -7,6 +7,7 @@ import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { useNow } from "@/hooks/use-now";
 import { Button, Card, Empty, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
+import { SCREEN_COPY } from "@/i18n/strings";
 
 /**
  * Unrecognised messages (PRD B9): bank SMS that look like a payment but couldn't be read. Nothing is
@@ -19,7 +20,7 @@ export default function Unrecognised() {
   const rows = useQuery((db) => listUnrecognised(db));
 
   return (
-    <Screen title="Unrecognised" showSettings={false}>
+    <Screen title={SCREEN_COPY.unrecognised.title} subtitle={SCREEN_COPY.unrecognised.subtitle} showSettings={false}>
       <FlatList
         data={rows}
         keyExtractor={(r) => String(r.id)}

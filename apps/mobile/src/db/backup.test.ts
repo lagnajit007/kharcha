@@ -1,5 +1,12 @@
 import { eq } from "drizzle-orm";
-import { deleteEverything, exportBackupSnapshot, exportPaymentsCsv, restoreBackupSnapshot } from "./backup";
+import {
+  deleteEverything,
+  exportBackupSnapshot,
+  exportPaymentsCsv,
+  previewBackupSnapshotCounts,
+  replaceConfirmMessage,
+  restoreBackupSnapshot,
+} from "./backup";
 import { decryptBackupPayload, encryptBackupPayload } from "../lib/backup-crypto";
 import { createTestDb } from "./test-db";
 import { account, itemLine, merchantLogo, payment, shop, shopItemStat, shopItemStatCredit, sourceEvent } from "./schema";
@@ -80,6 +87,49 @@ describe("backup, CSV export & wipe (Phase F)", () => {
     const invalidJsonEnvelope = await encryptBackupPayload("not a JSON snapshot", "restore-test-password");
     await expect(runEncryptedReplace(invalidJsonEnvelope, "restore-test-password")).rejects.toThrow();
     expect(exportBackupSnapshot(db, NOW)).toEqual(before);
+  });
+
+  it("round-trips a linked split row and its settled amount through export, replace and repeated merge", async () => {
+    const { db: source } = await createTestDb();
+    seedStarter(source);
+    const originalId = savePayment(source, {
+      amountPaise: 8_000,
+      shopName: "Split Cafe",
+      upiApp: "gpay",
+      lines: [],
+    }, NOW);
+    const owedId = savePayment(source, {
+      amountPaise: 3_000,
+      shopName: "Split Cafe",
+      upiApp: "gpay",
+      lines: [],
+    }, NOW + 1);
+    source.update(payment).set({
+      kind: "paid_for_other",
+      paidForName: "Asha",
+      linkedPaymentId: originalId,
+      settledAt: NOW + 2,
+    }).where(eq(payment.id, owedId)).run();
+
+    const snapshot = exportBackupSnapshot(source, NOW + 3);
+    const { db: replaced } = await createTestDb();
+    expect(restoreBackupSnapshot(replaced, snapshot, "replace")).toEqual({ insertedPayments: 2, skippedDuplicates: 0 });
+    expect(getPayment(replaced, owedId)).toMatchObject({
+      amountPaise: 3_000,
+      kind: "paid_for_other",
+      paidForName: "Asha",
+      linkedPaymentId: originalId,
+      settledAt: NOW + 2,
+    });
+
+    const { db: merged } = await createTestDb();
+    expect(restoreBackupSnapshot(merged, snapshot, "merge")).toEqual({ insertedPayments: 2, skippedDuplicates: 0 });
+    expect(restoreBackupSnapshot(merged, snapshot, "merge")).toEqual({ insertedPayments: 0, skippedDuplicates: 2 });
+    expect(listPayments(merged)).toHaveLength(2);
+    const mergedOwed = listPayments(merged).find((row) => row.kind === "paid_for_other")!;
+    const mergedOriginal = listPayments(merged).find((row) => row.kind === "spend")!;
+    expect(mergedOwed.linkedPaymentId).toBe(mergedOriginal.id);
+    expect(mergedOwed.settledAt).toBe(NOW + 2);
   });
 
   it("restores an encrypted backup generated from the pre-0008 schema in replace and merge modes", async () => {
@@ -283,10 +333,13 @@ describe("backup, CSV export & wipe (Phase F)", () => {
     const csv = exportPaymentsCsv(db);
     const lines = csv.split("\n");
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toContain("Payee,Amount (INR)");
+    expect(lines[0]).toContain("Payee,Amount (INR),Direction,Kind,Category,Items");
+    expect(lines[0]).toContain(",Source,");
     expect(lines[1]).toContain('"Chai, ""Corner"" Stall"');
     expect(lines[1]).toContain("125.50");
+    expect(lines[1]).toContain("Food & drinks");
     expect(lines[1]).toContain("Chai x2");
+    expect(lines[1]).toContain(",manual,");
   });
 
   it("neutralizes spreadsheet formula prefixes in exported user text", async () => {
@@ -861,5 +914,20 @@ describe("backup, CSV export & wipe (Phase F)", () => {
       sourceEvents: repDb.select().from(sourceEvent).all(),
       merchantLogos: repDb.select().from(merchantLogo).all(),
     }).toEqual(beforeInvalidReplace);
+  });
+
+  it("previews backup payment counts and formats replace confirmation copy", async () => {
+    const { db } = await createTestDb();
+    seedStarter(db);
+    savePayment(
+      db,
+      { amountPaise: 4200, shopName: "Chai Point", upiApp: "gpay", occurredAt: NOW, lines: [] },
+      NOW,
+    );
+    const snap = exportBackupSnapshot(db, NOW);
+    expect(previewBackupSnapshotCounts(snap)).toEqual({ payments: 1 });
+    expect(() => previewBackupSnapshotCounts({ app: "other" })).toThrow(/Unrecognised backup structure/i);
+    expect(replaceConfirmMessage(3, 1)).toContain("This replaces 3 payments with 1 payment from the backup.");
+    expect(replaceConfirmMessage(1, 2)).toContain("This replaces 1 payment with 2 payments from the backup.");
   });
 });

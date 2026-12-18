@@ -89,13 +89,33 @@ describe("ingest (B2, B5, B6)", () => {
     expect(listShopDetails(db).filter((s) => s.displayName.startsWith("Shop "))).toHaveLength(40);
   });
 
-  it("#1 merges an SMS into the payment already added by hand", async () => {
+  it("#1 merges an SMS into the payment already added by hand without overwriting user fields", async () => {
     const db = await fresh();
-    const manual = savePayment(db, { amountPaise: 2000, shopName: "Tea stall", upiApp: "gpay", lines: [] }, T0);
+    const manual = savePayment(
+      db,
+      {
+        amountPaise: 2000,
+        shopName: "Tea stall",
+        upiApp: "gpay",
+        note: "Morning masala chai",
+        lines: [{ itemName: "Chai", amountPaise: 2000, qty: 1 }],
+      },
+      T0,
+    );
+    markPaidForOther(db, manual, { kind: "paid_for_other", personName: "Asha" }, T0);
     const stats = ingestMessages(db, [sbiDebit("20.00", "UMBIKA SHAHU", "512345670001", T0 + 3 * MIN)], { now: T0 });
     expect(stats).toMatchObject({ merged: 1, created: 0 });
     expect(payments(db)).toHaveLength(1);
-    expect(getPayment(db, manual)).toMatchObject({ upiRef: "512345670001", shopName: "Tea stall", source: "manual" });
+    const merged = getPayment(db, manual)!;
+    expect(merged).toMatchObject({
+      upiRef: "512345670001",
+      shopName: "Tea stall",
+      note: "Morning masala chai",
+      kind: "paid_for_other",
+      paidForName: "Asha",
+      source: "manual",
+    });
+    expect(merged.lines.map((l) => l.itemName)).toEqual(["Chai"]);
   });
 
   it("#2 keeps two identical ₹20 SMS a minute apart as two payments", async () => {

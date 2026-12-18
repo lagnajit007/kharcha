@@ -1,43 +1,46 @@
-import { KharchaAnimatedIcon } from "@/components/ui/animated-icon";
-import { useDockPadding } from "@/components/navigation/dock";
-import { THEME_COLORS } from "@/components/ui/theme";
-import { STAGE_MOTION, MOTION, useMotionDuration } from "@/components/ui/motion";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BackHandler, AppState, Dimensions, Pressable, View } from "react-native";
+import { AppState, Dimensions, Linking, Pressable, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { router, useSegments } from "expo-router";
-import {
-  BottomSheetBackdrop,
-  BottomSheetModal,
-  BottomSheetScrollView,
-  type BottomSheetBackgroundProps,
-} from "@gorhom/bottom-sheet";
+import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import type { BottomSheetModal } from "@gorhom/bottom-sheet";
+import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
-import { Pencil } from "@/components/ui/icons";
+import { ChevronRight, EllipsisVertical, Pencil, Wallet } from "@/components/ui/icons";
+import { MOTION, useMotionDuration } from "@/components/ui/motion";
 import { useDb, useQuery } from "@/db/provider";
 import {
   confirmTransferPair,
   deletePayment,
   getPayment,
+  InputError,
+  listShops,
   markPaidForOther,
   matchingOwedForCredit,
   setPaymentKind,
   settleOwedPayment,
+  undoPaidForOtherSplit,
   unsettleOwedPayment,
+  untagPayment,
   type PaymentRow,
 } from "@/db/repo";
 import { formatINR } from "@/lib/money";
-import { dayLabel, istDayKey } from "@/lib/days";
-import { itemEmoji } from "@/lib/starter";
+import { dayLabel, formatTime, istDayKey } from "@/lib/days";
+import { appLabel, itemEmoji } from "@/lib/starter";
 import { Money } from "@/components/ui/money";
-import { Button, Card, Text } from "@/components/ui/primitives";
-import { PaymentReceipt } from "./payment-receipt";
+import { Button, Card, DashedDivider, Divider, ListGroup, Text, TextButton } from "@/components/ui/primitives";
+import { PickerSheet } from "@/components/ui/PickerSheet";
+import { RowLink } from "@/components/ui/RowLink";
+import { MerchantAvatar } from "@/components/kharcha/merchant-avatar";
+import { ItemSplitTree } from "@/components/kharcha/ItemSplitTree";
 import { OwedForm } from "@/components/kharcha/owed-form";
-
 import { TagSheet, type TagActionOffer } from "@/components/kharcha/tag-sheet";
 import { PaymentForm } from "./payment-sheet";
 import { useNow } from "@/hooks/use-now";
+import {useDockPadding} from "@/components/navigation/dock";
+import {KharchaAnimatedIcon} from "@/components/ui/animated-icon";
+import {THEME_COLORS} from "@/components/ui/theme";
 
 type Ctx = {
   openAdd: (prefill?: { amountPaise?: number | null }) => void;
@@ -45,6 +48,7 @@ type Ctx = {
   openDuplicate: (p: PaymentRow) => void;
   /** Untagged spends open "What was this payment for?"; everything else opens the detail sheet. */
   openDetail: (p: PaymentRow) => void;
+  openOwed: (p: PaymentRow) => void;
   openTag: (p: PaymentRow) => void;
   openTagById: (id: number) => void;
   /** Soft-deletes a payment with a 5 s Undo window; commits to SQLite when expired or backgrounded. */
@@ -59,6 +63,7 @@ const PaymentsUiContext = createContext<Ctx>({
   openEdit: () => {},
   openDuplicate: () => {},
   openDetail: () => {},
+  openOwed: () => {},
   openTag: () => {},
   openTagById: () => {},
   scheduleDelete: () => {},
@@ -72,20 +77,7 @@ export const usePaymentsUi = () => useContext(PaymentsUiContext);
 
 const UNDO_MS = 5000;
 
-const backdrop = (props: React.ComponentProps<typeof BottomSheetBackdrop>) => (
-  <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} />
-);
-
-/** Sheets follow DESIGN.md §4 & Redesign §10: clean white surface, 32 dp top corners, Android drag handle. */
-const surfaceBackground = ({ style }: BottomSheetBackgroundProps) => (
-  <View style={style} className="rounded-t-sheet bg-surface" />
-);
-const handle = () => (
-  <View className="items-center rounded-t-sheet bg-surface py-3">
-    <View className="h-1 w-10 rounded-full bg-border" />
-  </View>
-);
-const sheetChrome = { backdropComponent: backdrop, backgroundComponent: surfaceBackground, handleComponent: handle };
+/** Sheets follow DESIGN.md §4 & Redesign §10: clean white surface, 28 dp top corners, Android drag handle. */
 const MAX_SHEET_HEIGHT = Math.round(Dimensions.get("window").height * 0.88);
 
 const isUntaggedSpend = (p: PaymentRow) => p.status === "untagged" && p.direction === "debit" && p.kind === "spend";
@@ -95,12 +87,16 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
   const formRef = useRef<BottomSheetModal>(null);
   const detailRef = useRef<BottomSheetModal>(null);
   const tagRef = useRef<BottomSheetModal>(null);
+  const insets = useSafeAreaInsets();
+  const segments = useSegments();
+  const toastMs = useMotionDuration(MOTION.dismissMs);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<PaymentRow | null>(null);
   const [duplicate, setDuplicate] = useState<PaymentRow | null>(null);
   const [prefill, setPrefill] = useState<number | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [detailId, setDetailId] = useState<number | null>(null);
+  const [detailInitialOwed, setDetailInitialOwed] = useState(false);
   const [tagId, setTagId] = useState<number | null>(null);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<number[]>([]);
   const deleteTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
@@ -109,19 +105,11 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
     message: string;
     undo?: () => void;
     action?: TagActionOffer;
-    saved?: boolean;
-    key: number;
+    saved?:boolean; key: number;
   } | null>(null);
   const sheetOpen = formOpen || detailId !== null || tagId !== null;
-  useEffect(() => {
-    if (!sheetOpen) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      const sheet = formOpen ? formRef : tagId !== null ? tagRef : detailRef;
-      sheet.current?.dismiss();
-      return true;
-    });
-    return () => sub.remove();
-  }, [formOpen, sheetOpen, tagId]);
+  const inTabs = segments[0] === "(tabs)";
+  const dockPadding=useDockPadding(); const toastBottom=inTabs?dockPadding:Math.max(12,insets.bottom)+12;
 
   const flushPendingDeletes = useCallback(() => {
     const ids = [...deleteTimersRef.current.keys()];
@@ -192,6 +180,18 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
     formRef.current?.present();
   }, []);
 
+  useEffect(() => {
+    const handleUrl = (url?: string | null) => {
+      if (!url) return;
+      if (url.startsWith("kharcha://add") || url.includes("action=add")) {
+        openAdd();
+      }
+    };
+    Linking.getInitialURL().then(handleUrl).catch(() => {});
+    const sub = Linking.addEventListener("url", (event) => handleUrl(event.url));
+    return () => sub.remove();
+  }, [openAdd]);
+
   const openTagById = useCallback((id: number) => {
     setTagId(id);
     tagRef.current?.present();
@@ -202,11 +202,18 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
   const openDetail = useCallback(
     (p: PaymentRow) => {
       if (isUntaggedSpend(p)) return openTag(p);
+      setDetailInitialOwed(false);
       setDetailId(p.id);
       detailRef.current?.present();
     },
     [openTag],
   );
+
+  const openOwed = useCallback((p: PaymentRow) => {
+    setDetailInitialOwed(true);
+    setDetailId(p.id);
+    detailRef.current?.present();
+  }, []);
 
   const startEdit = useCallback((p: PaymentRow) => {
     detailRef.current?.dismiss();
@@ -234,6 +241,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
         openEdit: startEdit,
         openDuplicate,
         openDetail,
+        openOwed,
         openTag,
         openTagById,
         scheduleDelete,
@@ -244,15 +252,11 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
     >
       {children}
 
-      <BottomSheetModal
-        animationConfigs={STAGE_MOTION.sheetSpring}
+      <AppBottomSheetModal
         ref={formRef}
         snapPoints={["92%"]}
         enableDynamicSizing={false}
-        {...sheetChrome}
         onChange={(idx) => setFormOpen(idx >= 0)}
-        keyboardBlurBehavior="restore"
-        enableBlurKeyboardOnGesture
         keyboardBehavior="interactive"
         android_keyboardInputMode="adjustResize"
       >
@@ -261,25 +265,22 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
           editing={editing}
           duplicate={duplicate}
           prefillAmountPaise={prefill}
-          onDone={(message) => {
+          onDone={(message, undo) => {
             formRef.current?.dismiss();
-            setToast({ message, saved: true, key: Date.now() });
+            setToast({message,undo,saved:true,key:Date.now()});
           }}
+          onCancel={() => formRef.current?.dismiss()}
           onPasteReceipt={() => {
             formRef.current?.dismiss();
             router.push("/share");
           }}
         />
-      </BottomSheetModal>
+      </AppBottomSheetModal>
 
-      <BottomSheetModal
-        animationConfigs={STAGE_MOTION.sheetSpring}
+      <AppBottomSheetModal
         ref={tagRef}
         enableDynamicSizing
         maxDynamicContentSize={MAX_SHEET_HEIGHT}
-        {...sheetChrome}
-        keyboardBlurBehavior="restore"
-        enableBlurKeyboardOnGesture
         keyboardBehavior="interactive"
         android_keyboardInputMode="adjustResize"
         onDismiss={() => setTagId(null)}
@@ -292,19 +293,21 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
           }}
           onDetails={(p) => startEdit(p)}
         />
-      </BottomSheetModal>
+      </AppBottomSheetModal>
 
-      <BottomSheetModal
-        animationConfigs={STAGE_MOTION.sheetSpring}
+      <AppBottomSheetModal
         ref={detailRef}
         enableDynamicSizing
         maxDynamicContentSize={MAX_SHEET_HEIGHT}
-        {...sheetChrome}
-        onDismiss={() => setDetailId(null)}
+        onDismiss={() => {
+          setDetailId(null);
+          setDetailInitialOwed(false);
+        }}
       >
         {detailId !== null && (
           <PaymentDetail
             id={detailId}
+            initialOwedMode={detailInitialOwed}
             onEdit={startEdit}
             onNotify={(message, undo) => {
               detailRef.current?.dismiss();
@@ -316,12 +319,18 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
             }}
           />
         )}
-      </BottomSheetModal>
+      </AppBottomSheetModal>
 
       {toast && (
-        <ToastFrame key={toast.key}>
-          {toast.saved && <KharchaAnimatedIcon name="CircleCheck" color={THEME_COLORS.light.lime} />}
-          <Text className="flex-1 text-on-hero">{toast.message}</Text>
+        <Animated.View
+          key={toast.key}
+          entering={toastMs > 0 ? FadeInDown.duration(toastMs) : undefined}
+          exiting={toastMs > 0 ? FadeOutDown.duration(toastMs) : undefined}
+          accessibilityLiveRegion="polite"
+          style={{ bottom: toastBottom }}
+          className="absolute left-5 right-5 min-h-12 flex-row items-center gap-3 rounded-input bg-hero px-4 py-3"
+        >
+          {toast.saved&&<KharchaAnimatedIcon name="CircleCheck" color={THEME_COLORS.light.lime}/>}<Text className="flex-1 text-on-hero">{toast.message}</Text>
           {toast.action && (
             <Pressable
               accessibilityRole="button"
@@ -350,7 +359,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
               </Text>
             </Pressable>
           )}
-        </ToastFrame>
+        </Animated.View>
       )}
     </PaymentsUiContext.Provider>
   );
@@ -370,13 +379,15 @@ function TagSheetHost({
   return <TagSheet paymentId={paymentId} onTagged={onTagged} onDetails={() => onDetails(p)} />;
 }
 
-function PaymentDetail({
+export function PaymentDetail({
   id,
+  initialOwedMode = false,
   onEdit,
   onNotify,
   onDeleted,
 }: {
   id: number;
+  initialOwedMode?: boolean;
   onEdit: (p: PaymentRow) => void;
   onNotify: (message: string, undo?: () => void) => void;
   onDeleted: (target: PaymentRow) => void;
@@ -384,8 +395,15 @@ function PaymentDetail({
   const { mutate } = useDb();
   const insets = useSafeAreaInsets();
   const now = useNow();
-  const [owedMode, setOwedMode] = useState(false);
+  const [owedMode, setOwedMode] = useState(initialOwedMode);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [splitError, setSplitError] = useState<string>();
   const p = useQuery((db) => getPayment(db, id), [id]);
+  const shops = useQuery(listShops);
+  const recentPeople = useMemo(
+    () => (shops ?? []).map((s) => s.displayName),
+    [shops],
+  );
   const linked = useQuery(
     (db) => (p?.linkedPaymentId ? getPayment(db, p.linkedPaymentId) : undefined),
     [p?.linkedPaymentId],
@@ -396,201 +414,350 @@ function PaymentDetail({
   );
   if (!p) return null;
 
-  return (
-    <BottomSheetScrollView
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 12 }}
-      contentContainerClassName="gap-5 bg-surface px-5 pb-6"
-    >
-      <PaymentReceipt payment={p} now={now} />
+  const sourceLabel =
+    p.source === "sms"
+      ? "SMS"
+      : p.source === "notification"
+        ? "UPI alert"
+        : p.source === "share"
+          ? "Share"
+          : "Manual";
 
-      {p.transferPeerId && p.kind === "spend" && (
-        <Card className="gap-3">
-          <Text variant="body-strong">Moved between your own accounts?</Text>
-          <Text variant="caption">
-            The same amount left one of your accounts and reached another minutes apart. Transfers aren&apos;t counted
-            as spending. Kharcha remembers your answer for these two accounts.
-          </Text>
-          <View className="flex-row gap-3">
-            <Button className="flex-1" size="md" onPress={() => mutate((db) => confirmTransferPair(db, p.id, true))}>
-              Yes, a transfer
-            </Button>
-            <Button
-              variant="secondary"
-              size="md"
-              className="flex-1"
-              onPress={() => mutate((db) => confirmTransferPair(db, p.id, false))}
-            >
-              No
-            </Button>
-          </View>
-        </Card>
-      )}
-      {p.kind === "self_transfer" && (
-        <View className="flex-row items-center justify-between gap-3">
-          <Text variant="caption" className="flex-1">
-            Transfer between your accounts, not counted as spending.
-          </Text>
-          <Button variant="tertiary" size="md" onPress={() => mutate((db) => setPaymentKind(db, p.id, "spend"))}>
-            Count it
-          </Button>
-        </View>
-      )}
-      {p.kind === "refund" && (
-        <Text variant="caption">
-          {linked
-            ? `Refund of ${formatINR(linked.amountPaise)} paid to ${linked.shopName ?? "a payee"}, ${dayLabel(istDayKey(linked.occurredAt), now)}`
-            : "Refund"}
-        </Text>
-      )}
-      {(p.kind === "paid_for_other" || p.kind === "reimbursable") && (
-        <Card className="flex-row items-center justify-between gap-3 bg-haldi-soft">
-          <View className="flex-1 gap-0.5">
-            <Text variant="body-strong">
-              {p.kind === "reimbursable" ? "Reimbursable" : "Paid for someone else"}
-              {p.paidForName ? ` · ${p.paidForName}` : ""}
-            </Text>
-            <Text variant="caption">
-              {p.settledAt ? `Settled ${dayLabel(istDayKey(p.settledAt), now)}` : "Waiting to get paid back"}
-            </Text>
-          </View>
-          <Button
-            variant={p.settledAt ? "tertiary" : "secondary"}
-            size="md"
-            onPress={() => {
-              if (p.settledAt) {
-                mutate((db) => unsettleOwedPayment(db, p.id));
-              } else {
-                mutate((db) => settleOwedPayment(db, p.id));
-                onNotify("Marked settled", () => mutate((db) => unsettleOwedPayment(db, p.id)));
-              }
-            }}
-          >
-            {p.settledAt ? "Reopen" : "Got paid"}
-          </Button>
-        </Card>
-      )}
-      {owedMatches.length > 0 && (
-        <Card className="gap-2 bg-haldi-soft">
-          <Text variant="body-strong">Settling something owed to you?</Text>
-          {owedMatches.slice(0, 2).map((o) => (
-            <View key={o.id} className="flex-row items-center justify-between gap-2">
-              <Text variant="caption" className="flex-1" numberOfLines={1}>
-                {o.paidForName ?? o.shopName ?? "Owed"} · {formatINR(o.amountPaise)}
+  const statusLabel =
+    p.kind === "paid_for_other"
+      ? p.settledAt
+        ? "Settled"
+        : "Owed to you"
+      : p.kind === "reimbursable"
+        ? p.settledAt
+          ? "Settled"
+          : "Reimbursable"
+        : p.kind === "self_transfer"
+          ? "Transfer"
+          : p.kind === "refund"
+            ? "Refund"
+            : p.status === "tagged"
+              ? "Tagged"
+              : p.status === "ignored"
+                ? "Ignored"
+                : "Untagged";
+
+  return (
+    <>
+      <BottomSheetScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 12 }}
+        contentContainerClassName="gap-4 bg-surface-raised px-5 pb-6"
+      >
+        <View className="gap-3 pt-1">
+          <View className="flex-row items-center gap-3">
+            <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={48} />
+            <View className="flex-1 gap-0.5">
+              <Text variant="body-strong" numberOfLines={1}>
+                {p.shopName ?? "Payment"}
               </Text>
+              <Text variant="caption" numberOfLines={1}>
+                {dayLabel(istDayKey(p.occurredAt), now)} · {formatTime(p.occurredAt)} ·{" "}
+                {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Payment actions"
+              hitSlop={6}
+              onPress={() => setMenuOpen(true)}
+              className="-mr-2 h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
+            >
+              <EllipsisVertical size={20} className="text-text" />
+            </Pressable>
+          </View>
+          <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
+          <DashedDivider className="mt-1" />
+        </View>
+
+        {p.transferPeerId && p.kind === "spend" && (
+          <Card className="gap-3">
+            <Text variant="body-strong">Moved between your own accounts?</Text>
+            <Text variant="caption">
+              The same amount left one of your accounts and reached another minutes apart. Transfers aren&apos;t counted
+              as spending. Kharcha remembers your answer for these two accounts.
+            </Text>
+            <View className="flex-row gap-3">
+              <Button className="flex-1" size="md" onPress={() => mutate((db) => confirmTransferPair(db, p.id, true))}>
+                Yes, a transfer
+              </Button>
               <Button
                 variant="secondary"
                 size="md"
-                onPress={() => {
-                  mutate((db) => settleOwedPayment(db, o.id));
-                  onNotify(`Marked ${formatINR(o.amountPaise)} settled`, () =>
-                    mutate((db) => unsettleOwedPayment(db, o.id)),
-                  );
-                }}
+                className="flex-1"
+                onPress={() => mutate((db) => confirmTransferPair(db, p.id, false))}
               >
-                Mark settled
+                No
               </Button>
             </View>
-          ))}
-        </Card>
-      )}
-
-      {owedMode ? (
-        <OwedForm
-          amountPaise={p.amountPaise}
-          onCancel={() => setOwedMode(false)}
-          onSave={(opts) => {
-            mutate((db) => markPaidForOther(db, p.id, opts));
-            setOwedMode(false);
-            onNotify(opts.personName ? `Tracked as owed by ${opts.personName}` : "Tracked as owed to you");
-          }}
-        />
-      ) : (
-        <>
-          <View className="gap-1">
-            <Text variant="label" className="text-text-muted">
-              What it bought
+          </Card>
+        )}
+        {p.kind === "self_transfer" && (
+          <View className="flex-row items-center justify-between gap-3">
+            <Text variant="caption" className="flex-1">
+              Transfer between your accounts, not counted as spending.
             </Text>
-            {p.lines.length ? (
-              p.lines.map((l) => (
-                <View key={l.id} className="min-h-12 flex-row items-center justify-between border-b border-border">
-                  <Text>
-                    {itemEmoji(l.itemName ?? "")} {l.itemName ?? "Item"}
-                    {l.qty > 1 ? ` ×${l.qty}` : ""}
-                  </Text>
-                  <Money paise={l.amountPaise} />
-                </View>
-              ))
-            ) : (
-              <Text variant="caption">No items yet. Tap Edit to add what you bought.</Text>
-            )}
-            {p.autoRuleId !== null && (
-              <Text variant="caption" className="pt-1">
-                Auto-tagged by a rule
-              </Text>
-            )}
+            <Button variant="tertiary" size="md" onPress={() => mutate((db) => setPaymentKind(db, p.id, "spend"))}>
+              Count it
+            </Button>
           </View>
-
-          {p.note && (
-            <View className="gap-1">
-              <Text variant="label" className="text-text-muted">
-                Note
+        )}
+        {p.kind === "refund" && (
+          <Text variant="caption">
+            {linked
+              ? `Refund of ${formatINR(linked.amountPaise)} paid to ${linked.shopName ?? "a payee"}, ${dayLabel(istDayKey(linked.occurredAt), now)}`
+              : "Refund"}
+          </Text>
+        )}
+        {(p.kind === "paid_for_other" || p.kind === "reimbursable") && (
+          <Card className="flex-row items-center justify-between gap-3 bg-haldi-soft">
+            <View className="flex-1 gap-0.5">
+              <Text variant="body-strong">
+                {p.kind === "reimbursable" ? "Reimbursable" : "Paid for someone else"}
+                {p.paidForName ? ` · ${p.paidForName}` : ""}
               </Text>
-              <Text>{p.note}</Text>
-            </View>
-          )}
-
-          {(p.rawPayee && p.rawPayee !== p.shopName) || p.rawUpiId ? (
-            <View className="gap-1">
-              <Text variant="label" className="text-text-muted">
-                From bank message
+              <Text variant="caption">
+                {p.settledAt ? `Settled ${dayLabel(istDayKey(p.settledAt), now)}` : "Waiting to get paid back"}
               </Text>
-              <Text variant="caption">{[p.rawPayee, p.rawUpiId].filter(Boolean).join(" · ")}</Text>
             </View>
-          ) : null}
-
-          {p.kind === "spend" && p.direction === "debit" && (
-            <Button variant="tertiary" size="md" className="self-start" onPress={() => setOwedMode(true)}>
-              Paid for someone else
-            </Button>
-          )}
-
-          <View className="flex-row items-center justify-between">
-            <Button variant="destructive" size="md" onPress={() => onDeleted(p)}>
-              Delete
-            </Button>
             <Button
-              variant="secondary"
+              variant={p.settledAt ? "tertiary" : "secondary"}
               size="md"
+              onPress={() => {
+                if (p.settledAt) {
+                  mutate((db) => unsettleOwedPayment(db, p.id));
+                } else {
+                  mutate((db) => settleOwedPayment(db, p.id));
+                  onNotify("Marked settled", () => mutate((db) => unsettleOwedPayment(db, p.id)));
+                }
+              }}
+            >
+              {p.settledAt ? "Reopen" : "Got paid"}
+            </Button>
+          </Card>
+        )}
+        {owedMatches.length > 0 && (
+          <Card className="gap-2 bg-haldi-soft">
+            <Text variant="body-strong">Settling something owed to you?</Text>
+            {owedMatches.slice(0, 2).map((o) => (
+              <View key={o.id} className="flex-row items-center justify-between gap-2">
+                <Text variant="caption" className="flex-1" numberOfLines={1}>
+                  {o.paidForName ?? o.shopName ?? "Owed"} · {formatINR(o.amountPaise)}
+                </Text>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onPress={() => {
+                    mutate((db) => settleOwedPayment(db, o.id));
+                    onNotify(`Marked ${formatINR(o.amountPaise)} settled`, () =>
+                      mutate((db) => unsettleOwedPayment(db, o.id)),
+                    );
+                  }}
+                >
+                  Mark settled
+                </Button>
+              </View>
+            ))}
+          </Card>
+        )}
+
+        {owedMode ? (
+          <OwedForm
+            amountPaise={p.amountPaise}
+            shopName={p.shopName}
+            occurredLabel={dayLabel(istDayKey(p.occurredAt), now)}
+            recentPeople={recentPeople}
+            hasItems={p.lines.length > 0}
+            onClearItems={() => mutate((db) => untagPayment(db, p.id))}
+            onMarkMine={() => {
+              const prevKind = p.kind;
+              mutate((db) => setPaymentKind(db, p.id, "spend"));
+              setSplitError(undefined);
+              setOwedMode(false);
+              onNotify("Counted in your own spend", () => mutate((db) => setPaymentKind(db, p.id, prevKind)));
+            }}
+            onCancel={() => {
+              setSplitError(undefined);
+              setOwedMode(false);
+            }}
+            onSave={(opts) => {
+              try {
+                const res = mutate((db) => markPaidForOther(db, p.id, opts));
+                const owedTotal =
+                  opts.mySharePaise !== null && opts.mySharePaise !== undefined
+                    ? p.amountPaise - opts.mySharePaise
+                    : p.amountPaise;
+                setSplitError(undefined);
+                setOwedMode(false);
+                onNotify(
+                  opts.personName
+                    ? `${formatINR(owedTotal)} marked as owed by ${opts.personName}`
+                    : `${formatINR(owedTotal)} marked as owed`,
+                  () => mutate((db) => undoPaidForOtherSplit(db, p.id, res.previousState, res.createdIds)),
+                );
+              } catch (error) {
+                setSplitError(error instanceof InputError ? error.message : "Couldn't split this payment. Try again.");
+              }
+            }}
+          />
+        ) : (
+          <>
+            <Card className="gap-0 p-0">
+              <View className="px-4 pb-2 pt-3.5">
+                <Text variant="heading">What it bought</Text>
+              </View>
+              {p.lines.length >= 2 ? (
+                <View className="px-4 pb-3.5">
+                  <ItemSplitTree
+                    shopLabel={p.shopName ?? "Payment"}
+                    totalPaise={p.amountPaise}
+                    rows={p.lines.map((l) => ({
+                      key: String(l.id),
+                      label: `${itemEmoji(l.itemName ?? "")} ${l.itemName ?? "Item"}`,
+                      qty: l.qty,
+                      amountPaise: l.amountPaise,
+                    }))}
+                  />
+                </View>
+              ) : p.lines.length === 1 ? (
+                <View>
+                  {p.lines.map((l) => (
+                    <Pressable
+                      key={l.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Edit ${l.itemName ?? "item"}`}
+                      onPress={() => onEdit(p)}
+                      className="min-h-12 flex-row items-center justify-between gap-2 px-4 py-3 active:bg-surface-muted"
+                    >
+                      <Text className="flex-1" numberOfLines={1}>
+                        {itemEmoji(l.itemName ?? "")} {l.itemName ?? "Item"}
+                        {l.qty > 1 ? ` ×${l.qty}` : ""}
+                      </Text>
+                      <Money paise={l.amountPaise} />
+                      <ChevronRight size={16} className="text-text-muted" />
+                    </Pressable>
+                  ))}
+                  <Divider className="mx-4" />
+                  <View className="px-4 py-1">
+                    <TextButton onPress={() => onEdit(p)} className="self-start">
+                      + Split into items
+                    </TextButton>
+                  </View>
+                </View>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => onEdit(p)}
+                  className="min-h-12 flex-row items-center justify-between px-4 pb-3.5 pt-1 active:bg-surface-muted"
+                >
+                  <Text variant="caption" className="flex-1">
+                    No items yet. Tap to add what you bought.
+                  </Text>
+                  <ChevronRight size={16} className="text-text-muted" />
+                </Pressable>
+              )}
+              {p.autoRuleId !== null && (
+                <Text variant="caption" className="px-4 pb-3">
+                  Auto-tagged by a rule
+                </Text>
+              )}
+            </Card>
+
+            <ListGroup>
+              <View className="px-4 pb-1 pt-3.5">
+                <Text variant="heading">Details</Text>
+              </View>
+              <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
+                <Text variant="label" className="text-text-muted">
+                  Paid with
+                </Text>
+                <Text variant="body-strong">
+                  {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
+                </Text>
+              </View>
+              <Divider className="mx-4" />
+              <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
+                <Text variant="label" className="text-text-muted">
+                  Source
+                </Text>
+                <Text variant="body-strong">{sourceLabel}</Text>
+              </View>
+              <Divider className="mx-4" />
+              <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
+                <Text variant="label" className="text-text-muted">
+                  Status
+                </Text>
+                <View className="rounded-full bg-surface-muted px-2.5 py-1">
+                  <Text variant="caption" className="font-sans-semibold text-text">
+                    {statusLabel}
+                  </Text>
+                </View>
+              </View>
+              {p.note ? (
+                <>
+                  <Divider className="mx-4" />
+                  <View className="gap-0.5 px-4 py-3">
+                    <Text variant="label" className="text-text-muted">
+                      Note
+                    </Text>
+                    <Text>{p.note}</Text>
+                  </View>
+                </>
+              ) : null}
+              {(p.rawPayee && p.rawPayee !== p.shopName) || p.rawUpiId ? (
+                <>
+                  <Divider className="mx-4" />
+                  <View className="gap-0.5 px-4 py-3">
+                    <Text variant="label" className="text-text-muted">
+                      From bank message
+                    </Text>
+                    <Text variant="caption">{[p.rawPayee, p.rawUpiId].filter(Boolean).join(" · ")}</Text>
+                  </View>
+                </>
+              ) : null}
+            </ListGroup>
+
+            {p.kind === "spend" && p.direction === "debit" && (
+              <ListGroup>
+                <RowLink
+                  icon={<Wallet size={18} className="text-text-muted" />}
+                  label="Paid for someone else"
+                  className="min-h-[56px]"
+                  onPress={() => {
+                    setSplitError(undefined);
+                    setOwedMode(true);
+                  }}
+                />
+              </ListGroup>
+            )}
+
+            <Button
+              size="lg"
               onPress={() => onEdit(p)}
-              icon={<Pencil size={18} className="text-neem" />}
+              icon={<Pencil size={18} className="text-on-lime" />}
             >
               Edit
             </Button>
-          </View>
-        </>
-      )}
-    </BottomSheetScrollView>
-  );
-}
-
-// Only the visible toast needs route updates. Keep the payment provider stable across tab switches.
-function ToastFrame({ children }: { children: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  const segments = useSegments();
-  const toastMs = useMotionDuration(MOTION.dismissMs);
-  const inTabs = segments[0] === "(tabs)";
-  const dockPadding = useDockPadding();
-  const toastBottom = inTabs ? dockPadding : Math.max(insets.bottom, 12) + 12;
-  return (
-    <Animated.View
-      entering={toastMs > 0 ? FadeInDown.duration(toastMs) : undefined}
-      exiting={toastMs > 0 ? FadeOutDown.duration(toastMs) : undefined}
-      accessibilityLiveRegion="polite"
-      style={{ bottom: toastBottom }}
-      className="absolute left-5 right-5 min-h-12 flex-row items-center gap-3 rounded-input bg-hero px-4 py-3"
-    >
-      {children}
-    </Animated.View>
+          </>
+        )}
+        {splitError && <Text className="text-label text-sindoor">{splitError}</Text>}
+      </BottomSheetScrollView>
+      <PickerSheet
+        open={menuOpen}
+        title="Payment actions"
+        value={null}
+        options={[{ value: "delete", label: "Delete payment" }]}
+        onSelect={(choice) => {
+          setMenuOpen(false);
+          if (choice === "delete") onDeleted(p);
+        }}
+        onClose={() => setMenuOpen(false)}
+      />
+    </>
   );
 }

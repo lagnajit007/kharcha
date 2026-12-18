@@ -17,6 +17,7 @@ import {
 } from "./notifications";
 import { drainPendingTagActions, onTagPromptAction } from "./tag-prompts";
 import { dispatchPendingAlerts } from "./alerts";
+import { syncEveningReminder } from "./evening-reminder";
 import { consumePendingShare, onShareText } from "./share";
 import { registerBackgroundCapture } from "./background";
 
@@ -70,7 +71,8 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     pathnameRef.current = pathname;
   }, [pathname]);
-  const enabled = useQuery(isSmsEnabled);
+  const storedSmsEnabled = useQuery(isSmsEnabled);
+  const enabled = BETA_FEATURES.smsCapture && storedSmsEnabled;
   const notificationsEnabled = useQuery(isNotificationsEnabled);
   const [notificationAccess, setNotificationAccess] = useState(hasNotificationAccess);
   const [notificationHealth, setNotificationHealth] = useState<NotificationHealth | null>(getNotificationHealth);
@@ -85,6 +87,8 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
   const stopCapture = useCallback(() => {
     stopped.current = true;
     generation.current++;
+    busy.current = false;
+    setRunning(false);
   }, []);
 
   const refreshHealth = useCallback(() => {
@@ -121,7 +125,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         return fn(db);
       });
     };
-    const smsOk = enabled && hasSmsPermission();
+    const smsOk = BETA_FEATURES.smsCapture && enabled && hasSmsPermission();
     const notifOk = BETA_FEATURES.notificationCapture && notificationsEnabled && hasNotificationAccess();
     if (!smsOk && !notifOk) {
       refreshHealth();
@@ -172,7 +176,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (enabled || notificationsEnabled) stopped.current = false;
-    if (enabled) registerBackgroundCapture().catch(() => {});
+    if (BETA_FEATURES.smsCapture && enabled) registerBackgroundCapture().catch(() => {});
     const timers: ReturnType<typeof setTimeout>[] = [];
     let checkingShare = false;
     const checkShare = () => {
@@ -201,6 +205,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     };
     timers.push(setTimeout(() => drainPendingTagActions(mutate).catch(() => {}), 0));
     timers.push(setTimeout(() => mutate((db) => dispatchPendingAlerts(db)), 200));
+    timers.push(setTimeout(() => mutate((db) => syncEveningReminder(db)), 250));
     timers.push(setTimeout(checkShare, 150));
     if (enabled || notificationsEnabled) {
       timers.push(setTimeout(() => runNow().catch(() => {}), 0));
@@ -213,7 +218,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
         runNow().catch(() => {});
       }
     });
-    const sms = enabled
+    const sms = BETA_FEATURES.smsCapture && enabled
       ? onNewSms(() => {
           timers.push(setTimeout(() => runNow().catch(() => {}), 1500));
           timers.push(setTimeout(() => runNow().catch(() => {}), 5000));

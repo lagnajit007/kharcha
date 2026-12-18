@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, ScrollView, Switch, View } from "react-native";
+import { Alert, ScrollView, View } from "react-native";
 import { useDb, useQuery } from "@/db/provider";
 import { getSetting, setSetting } from "@/db/repo";
 import {
@@ -10,7 +10,7 @@ import {
   testGeminiApiKey,
 } from "@/lib/ai-receipt";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
-import { Button, Input, Section, Text } from "@/components/ui/primitives";
+import { AppSwitch, Button, Input, Section, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 
 export default function AiSettingsScreen() {
@@ -147,7 +147,7 @@ function AiSettingsDevelopmentScreen() {
               <Text>Allow Gemini receipt fallback</Text>
               <Text variant="caption">{hasKey ? "Key saved in Android Keystore" : "No API key saved yet"}</Text>
             </View>
-            <Switch
+            <AppSwitch
               accessibilityLabel="Allow Gemini receipt fallback"
               value={enabled}
               onValueChange={(on) => {
@@ -183,7 +183,7 @@ function AiSettingsDevelopmentScreen() {
             )}
           </View>
 
-          {statusNote && <Text accessibilityLiveRegion="polite" className="text-label text-credit">{statusNote}</Text>}
+          {statusNote && <Text className="text-label text-credit">{statusNote}</Text>}
 
           <Button variant="secondary" size="md" loading={busy} onPress={saveAndTest}>
             {busy ? "Checking key…" : "Save & test key"}

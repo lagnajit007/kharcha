@@ -1,6 +1,6 @@
 import { formatINR, formatINRCompact, inrParts, parseRupees } from "./money";
 import { amountBucket, splitEvenly, splitStatus } from "./split";
-import { dayLabel, groupByDay, isFuture, istDayKey, monthName, monthRange } from "./days";
+import { dayLabel, groupByDay, isFuture, istDayKey, monthName, monthOffsetForTimestamp, monthRange } from "./days";
 
 const NOW = Date.parse("2026-11-28T10:00:00+05:30");
 
@@ -66,6 +66,12 @@ describe("days (IST)", () => {
     expect(new Date(monthRange(NOW).to).toISOString()).toBe("2026-11-30T18:30:00.000Z");
     const jan = Date.parse("2027-01-10T10:00:00+05:30");
     expect(new Date(monthRange(jan, -1).from).toISOString()).toBe("2026-11-30T18:30:00.000Z");
+  });
+
+  it("maps a payment timestamp to its global month offset in IST", () => {
+    const january = Date.parse("2026-01-01T00:00:00+05:30");
+    expect(monthOffsetForTimestamp(january, Date.parse("2025-12-31T23:59:00+05:30"))).toBe(-1);
+    expect(monthOffsetForTimestamp(january, january)).toBe(0);
   });
 
   it("flags future-dated payments beyond a small clock allowance", () => {

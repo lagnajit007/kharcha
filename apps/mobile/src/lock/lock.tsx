@@ -8,9 +8,18 @@ import { Delete, Fingerprint, Lock } from "@/components/ui/icons";
 import { useDb, useQuery } from "@/db/provider";
 import { getSetting, setSetting } from "@/db/repo";
 import { createPinRecord, readyToCheck, verifyPin, type PinRecord } from "@/lib/pin";
+import {
+  EMPTY_PIN_THROTTLE,
+  monotonicNowMs,
+  nextThrottleState,
+  parseThrottleState,
+  reconcileThrottleState,
+  remainingDelayMs,
+} from "@/lib/pin-throttle";
 import { Button, Text, cn } from "@/components/ui/primitives";
 
 const PIN_KEY = "kharcha.lock.pin";
+const PIN_THROTTLE_KEY = "kharcha.lock.pin-throttle";
 export const TIMEOUT_CHOICES = [
   { label: "Immediately", ms: 0 },
   { label: "After 1 minute", ms: 60_000 },
@@ -78,6 +87,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
   const enable = useCallback(
     async (pin: string, biometric: boolean) => {
       const record = createPinRecord(pin, await Crypto.getRandomBytesAsync(16));
+      await SecureStore.deleteItemAsync(PIN_THROTTLE_KEY);
       await SecureStore.setItemAsync(PIN_KEY, JSON.stringify(record), {
         keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
       });
@@ -91,6 +101,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
 
   const disable = useCallback(async () => {
     await SecureStore.deleteItemAsync(PIN_KEY);
+    await SecureStore.deleteItemAsync(PIN_THROTTLE_KEY);
     mutate((db) => {
       setSetting(db, "lock.enabled", "0");
       setSetting(db, "lock.biometric", "0");
@@ -110,10 +121,11 @@ export function LockProvider({ children }: { children: ReactNode }) {
 
   return (
     <LockContext.Provider value={value}>
-      {/* While locked or covered, screen readers must not reach the amounts underneath. */}
+      {/* While locked or covered, screen readers must not reach the amounts underneath. display:none hides react-native-screens fragments on Android without unmounting React state. */}
       <View
         className="flex-1"
         collapsable={false}
+        style={hidden ? { display: "none" } : undefined}
         importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
         accessibilityElementsHidden={hidden}
       >
@@ -134,6 +146,22 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string>();
   const [showHelp, setShowHelp] = useState(false);
+  const [remainingMs, setRemainingMs] = useState(0);
+
+  useEffect(() => {
+    const update = async () => {
+      const now = monotonicNowMs();
+      const parsed = parseThrottleState(await SecureStore.getItemAsync(PIN_THROTTLE_KEY));
+      const { state, changed } = reconcileThrottleState(parsed, now);
+      if (changed) {
+        await SecureStore.setItemAsync(PIN_THROTTLE_KEY, JSON.stringify(state));
+      }
+      setRemainingMs(remainingDelayMs(state, now));
+    };
+    void update();
+    const timer = setInterval(() => void update(), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const tryBiometric = useCallback(async () => {
     try {
@@ -168,6 +196,7 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
   async function press(key: (typeof KEYS)[number]) {
     if (checking.current) return;
     if (key === "bio") return tryBiometric();
+    if (remainingMs > 0) return;
     if (key === "del") return show(entered.current.slice(0, -1));
     const next = (entered.current + key).slice(0, 6);
     show(next);
@@ -183,11 +212,29 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
       }
       if (!readyToCheck(next, record)) return;
       await new Promise((r) => setTimeout(r, 16)); // let the last dot paint before the check
-      if (verifyPin(next, record)) return onUnlock();
+      const now = monotonicNowMs();
+      const parsed = parseThrottleState(await SecureStore.getItemAsync(PIN_THROTTLE_KEY));
+      const { state: throttle, changed } = reconcileThrottleState(parsed, now);
+      if (changed) {
+        await SecureStore.setItemAsync(PIN_THROTTLE_KEY, JSON.stringify(throttle));
+      }
+      if (remainingDelayMs(throttle, now) > 0) {
+        show("");
+        return;
+      }
+      if (verifyPin(next, record)) {
+        await SecureStore.setItemAsync(PIN_THROTTLE_KEY, JSON.stringify(EMPTY_PIN_THROTTLE));
+        setRemainingMs(0);
+        return onUnlock();
+      }
       // A wrong PIN of the stored length, or 6 digits for older records, starts over.
       if (record.length || next.length === 6) {
         show("");
-        setError("Wrong PIN. Try again.");
+        const updated = nextThrottleState(throttle, monotonicNowMs());
+        await SecureStore.setItemAsync(PIN_THROTTLE_KEY, JSON.stringify(updated));
+        const delay = remainingDelayMs(updated, monotonicNowMs());
+        setRemainingMs(delay);
+        setError(delay > 0 ? `Too many tries. Try again in ${Math.ceil(delay / 60_000)} minute(s).` : "Wrong PIN. Try again.");
       }
     } catch {
       show("");
@@ -210,7 +257,7 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
           ))}
         </View>
         {/* Space is kept for the message so the keypad doesn't jump. */}
-        <Text className="min-h-6 text-sindoor">{error ?? ""}</Text>
+        <Text className="min-h-6 text-sindoor">{remainingMs > 0 ? `PIN locked. Try again in ${Math.ceil(remainingMs / 60_000)} minute(s).` : error ?? ""}</Text>
       </View>
       <View className="w-72 flex-row flex-wrap justify-between gap-y-4">
         {KEYS.map((k) => (

@@ -11,7 +11,7 @@ import { itemEmoji } from "@/lib/starter";
 import { useNow } from "@/hooks/use-now";
 import { GoalCard } from "@/components/kharcha/goal-card";
 import { Money } from "@/components/ui/money";
-import { FieldMessage, Button, Empty, Section, Text, inputClass } from "@/components/ui/primitives";
+import { Button, Empty, Section, Text, inputClass } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { useThemeColors } from "@/components/ui/theme";
 
@@ -211,7 +211,7 @@ export default function ItemDetail() {
                   onChangeText={setLimitText}
                   className={inputClass}
                 />
-                {error && <FieldMessage error>{error}</FieldMessage>}
+                {error && <Text className="text-label text-sindoor">{error}</Text>}
                 <Button size="md" onPress={saveGoal}>
                   Save goal
                 </Button>

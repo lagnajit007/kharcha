@@ -1,4 +1,6 @@
-import { MOTION, useMotionEnabled } from "./motion";
+import {Switch as RNSwitch,type SwitchProps} from "react-native";
+import Svg,{Line} from "react-native-svg";
+import { useMotionEnabled } from "./motion";
 import { KharchaAnimatedIcon } from "@/components/ui/animated-icon";
 /**
  * Shared primitives following DESIGN.md (§3 type, §4 shape, §6 components). Copy-paste components
@@ -21,7 +23,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import * as Haptics from "expo-haptics";
 import { cn } from "@/lib/utils";
 import { useThemeColors } from "./theme";
-import { X } from "./icons";
+import { Calendar, ChevronDown, ChevronRight, X } from "./icons";
 import { IllustrationView, type IllustrationId } from "@/components/kharcha/illustrations";
 
 export { cn };
@@ -139,8 +141,6 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       style={{
-        transitionProperty: "transform",
-        transitionDuration: motion ? MOTION.buttonPressMs : 0,
         transform: [{ scale: pressed && motion ? 0.98 : 1 }],
       }}
       hitSlop={size === "md" ? { top: 4, bottom: 4 } : undefined}
@@ -289,10 +289,8 @@ export function Chip({
   className?: string;
   accessibilityHint?: string;
 }) {
-  const motion = useMotionEnabled();
   return (
     <Pressable
-      style={{ transitionProperty: "backgroundColor", transitionDuration: motion ? MOTION.chipSelectMs : 0 }}
       accessibilityRole={onPress ? "button" : "text"}
       hitSlop={{ top: 4, bottom: 4 }}
       accessibilityState={{ selected: !!selected }}
@@ -391,3 +389,270 @@ export function Empty({
     </View>
   );
 }
+
+export function AppSwitch(props: SwitchProps) {
+  const colors = useThemeColors();
+  return (
+    <RNSwitch
+      {...props}
+      trackColor={{ false: colors.border, true: colors.neem }}
+      thumbColor={props.value ? colors.lime : colors.surface}
+      ios_backgroundColor={colors.border}
+    />
+  );
+}
+
+/** 20 dp circular spinner (§3): used only inside buttons, pull-to-refresh, and determinate imports. */
+export function Spinner({ size = 20, color }: { size?: number; color?: string }) {
+  const colors = useThemeColors();
+  return (
+    <ActivityIndicator
+      size="small"
+      color={color ?? colors.textMuted}
+      accessibilityLabel="Loading"
+      style={{ width: size, height: size }}
+    />
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Buttons (§6, §1.4–1.5): pill 52 dp primary; disabled = surface-muted + text-faint; no opacity wash.
+// ---------------------------------------------------------------------------------------------
+
+
+export function TextButton({
+  children,
+  chevron = false,
+  icon,
+  disabled,
+  className,
+  onPress,
+  accessibilityLabel,
+}: {
+  children: string;
+  chevron?: boolean;
+  icon?: ReactNode;
+  disabled?: boolean;
+  className?: string;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? children}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      hitSlop={6}
+      onPress={() => {
+        Haptics.selectionAsync().catch(() => {});
+        onPress?.();
+      }}
+      className={cn("min-h-12 flex-row items-center justify-center gap-1 px-1 active:opacity-70", className)}
+    >
+      {icon}
+      <RNText className={cn("font-sans-semibold text-label", disabled ? "text-text-faint" : "text-neem")}>
+        {children}
+      </RNText>
+      {chevron ? <ChevronRight size={16} className={disabled ? "text-text-faint" : "text-neem"} /> : null}
+    </Pressable>
+  );
+}
+
+/** Shared 48 dp circular icon button for dismiss, reset, and row remove actions. */
+export function IconButton({
+  icon,
+  label,
+  variant = "ghost",
+  disabled,
+  className,
+  onPress,
+}: {
+  icon: ReactNode;
+  label: string;
+  variant?: "ghost" | "muted" | "lime-soft";
+  disabled?: boolean;
+  className?: string;
+  onPress?: () => void;
+}) {
+  const surfaceClass =
+    variant === "lime-soft"
+      ? "bg-lime-soft active:opacity-80"
+      : variant === "muted"
+        ? "bg-surface-muted active:opacity-80"
+        : "active:bg-surface-muted";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={(e) => {
+        e.stopPropagation?.();
+        Haptics.selectionAsync().catch(() => {});
+        onPress?.();
+      }}
+      className={cn(
+        "h-12 w-12 shrink-0 items-center justify-center rounded-full",
+        disabled && "opacity-45",
+        surfaceClass,
+        className,
+      )}
+    >
+      {icon}
+    </Pressable>
+  );
+}
+
+/** Shared 44 dp month selector pill used consistently across Home, Payments, and Items. */
+export function MonthPill({
+  label,
+  tone = "default",
+  active = false,
+  accessibilityLabel,
+  className,
+  onPress,
+}: {
+  label: string;
+  tone?: "default" | "on-hero";
+  active?: boolean;
+  accessibilityLabel?: string;
+  className?: string;
+  onPress?: () => void;
+}) {
+  const pillClass =
+    tone === "on-hero"
+      ? "bg-white/15"
+      : active
+        ? "bg-lime-soft"
+        : "bg-surface-muted";
+  const textClass =
+    tone === "on-hero"
+      ? "text-on-hero"
+      : active
+        ? "text-neem"
+        : "text-text";
+  const iconClass =
+    tone === "on-hero"
+      ? "text-on-hero"
+      : active
+        ? "text-neem"
+        : "text-text-muted";
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? `Choose month, ${label}`}
+      hitSlop={4}
+      onPress={(e) => {
+        e.stopPropagation?.();
+        Haptics.selectionAsync().catch(() => {});
+        onPress?.();
+      }}
+      className={cn(
+        "min-h-11 flex-row items-center gap-1.5 rounded-full px-3.5 active:opacity-80",
+        pillClass,
+        className,
+      )}
+    >
+      <Calendar size={15} className={iconClass} />
+      <RNText
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.2}
+        className={cn("font-sans-semibold text-label", textClass)}
+      >
+        {label}
+      </RNText>
+      <ChevronDown size={14} className={iconClass} />
+    </Pressable>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Inputs (§6): surface-muted fill, radius 14, no border until focused (then 1.5 px neem).
+// ---------------------------------------------------------------------------------------------
+
+
+export function DashedDivider({ className }: { className?: string }) {
+  const [width, setWidth] = useState(0);
+  const colors = useThemeColors();
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      className={cn("h-px w-full overflow-hidden", className)}
+    >
+      {width > 0 ? (
+        <Svg width={width} height={1}>
+          <Line
+            x1="0"
+            y1="0.5"
+            x2={width}
+            y2="0.5"
+            stroke={colors.border}
+            strokeWidth={1}
+            strokeDasharray="4,4"
+          />
+        </Svg>
+      ) : null}
+    </View>
+  );
+}
+
+/** Pill segmented control (§1.7): replaces stacked chip rows with a single track. */
+export function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+  className,
+}: {
+  options: readonly { value: T; label: string; badgeCount?: number }[];
+  value: T;
+  onChange: (value: T) => void;
+  className?: string;
+}) {
+  return (
+    <View className={cn("flex-row items-center rounded-full bg-surface-muted p-1", className)}>
+      {options.map((opt) => {
+        const active = opt.value === value;
+        return (
+          <Pressable
+            key={opt.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={
+              opt.badgeCount && opt.badgeCount > 0 ? `${opt.label}, ${opt.badgeCount}` : opt.label
+            }
+            onPress={() => {
+              if (active) return;
+              Haptics.selectionAsync().catch(() => {});
+              onChange(opt.value);
+            }}
+            className={cn(
+              "min-h-[44px] flex-1 flex-row items-center justify-center gap-1 rounded-full px-1.5",
+              active ? "border border-border bg-surface-raised" : "border border-transparent",
+            )}
+          >
+            <RNText
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+              className={cn("text-label", active ? "font-sans-bold text-text" : "font-sans-semibold text-text-muted")}
+            >
+              {opt.label}
+            </RNText>
+            {opt.badgeCount && opt.badgeCount > 0 ? (
+              <View className="min-w-[20px] items-center justify-center rounded-full bg-haldi px-1.5 py-0.5">
+                <RNText className="font-sans-bold text-[11px] leading-[14px] text-on-light">
+                  {opt.badgeCount}
+                </RNText>
+              </View>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+

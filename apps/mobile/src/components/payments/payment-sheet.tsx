@@ -1,22 +1,34 @@
-import { SplitProgress } from "./split-progress";
-import { AmountInput } from "./amount-input";
-import { paymentHint } from "./payment-hint";
-import { QuantityStepper } from "@/components/ui/controls";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { Keyboard, ScrollView, View, type TextInput } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { causalSpring, causalTiming, MOTION, STAGE_MOTION, useMotionEnabled } from "@/components/ui/motion";
+import { Keyboard, Pressable, View, type TextInput } from "react-native";
 import * as Crypto from "expo-crypto";
-import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
+import { BottomSheetScrollView, BottomSheetTextInput, BottomSheetView } from "@gorhom/bottom-sheet";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDb, useQuery } from "@/db/provider";
-import { InputError, listItems, listShops, savePayment, suggestItems, updatePayment, type PaymentRow } from "@/db/repo";
+import {
+  deletePayment,
+  getSetting,
+  InputError,
+  listItems,
+  listShops,
+  savePayment,
+  setSetting,
+  suggestItems,
+  updatePayment,
+  type PaymentRow,
+} from "@/db/repo";
 import { formatINR, parseRupees } from "@/lib/money";
+import { fillLastWithRemainder } from "@/lib/split";
+import { ItemSplitTree } from "@/components/kharcha/ItemSplitTree";
 import { BETA_FEATURES } from "@/lib/features";
-import { UPI_APPS } from "@/lib/starter";
+import { UPI_APPS, appLabel, itemEmoji } from "@/data/seed";
+import { rankItemSuggestions } from "@/logic/suggestions";
 import { dispatchPendingAlerts } from "@/capture/alerts";
-import { Button, Chip, FieldMessage, Text, cn, fieldBorder, inputClass } from "@/components/ui/primitives";
+import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
+import { Button, Chip, Divider, ListGroup, Text, TextButton, cn, inputClass } from "@/components/ui/primitives";
+import { X } from "@/components/ui/icons";
+import { PickerSheet, type PickerOption } from "@/components/ui/PickerSheet";
+import { RowLink } from "@/components/ui/RowLink";
 import { useThemeColors } from "@/components/ui/theme";
 import {
   buildInput,
@@ -29,7 +41,12 @@ import {
   updateSplitForSelection,
 } from "./payment-form";
 
-const MAX_SHOP_CHIPS = 6;
+const MAX_SHOP_CHIPS = 3;
+const QUICK_AMOUNTS_PAISE = [1000, 2000, 5000, 10000] as const;
+const LAST_UPI_APP_KEY = "payments.lastUpiApp";
+const DAY_CHOICES = ["Today", "Yesterday", "2 days ago"] as const;
+const DATE_OPTIONS: PickerOption[] = DAY_CHOICES.map((label, idx) => ({ value: String(idx), label }));
+const UPI_APP_OPTIONS: PickerOption[] = UPI_APPS.map((a) => ({ value: a.value, label: a.label }));
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
 const fieldClass = inputClass;
@@ -43,13 +60,15 @@ export function PaymentForm({
   duplicate,
   prefillAmountPaise,
   onDone,
+  onCancel,
   onPasteReceipt,
 }: {
   editing?: PaymentRow | null;
   duplicate?: PaymentRow | null;
   /** Starting amount, e.g. from an unrecognised bank SMS. */
   prefillAmountPaise?: number | null;
-  onDone: (message: string) => void;
+  onDone: (message: string, undo?: () => void) => void;
+  onCancel?: () => void;
   onPasteReceipt?: () => void;
 }) {
   const { db, mutate } = useDb();
@@ -59,14 +78,18 @@ export function PaymentForm({
   const items = useQuery((db) => listItems(db, { includeArchived: false }));
   const seed = editing ?? duplicate ?? null;
 
-  const initialLines = useMemo(() => (seed ? hydrateEditingLines(seed.lines, seed.discountPaise ?? 0) : null), [seed]);
+  const initialLines = useMemo(
+    () => (seed ? hydrateEditingLines(seed.lines, seed.discountPaise ?? 0) : null),
+    [seed],
+  );
 
+  const lastUpiApp = useQuery((d) => getSetting(d, LAST_UPI_APP_KEY, "gpay"));
   const [amountText, setAmountText] = useState(
     seed ? String(seed.amountPaise / 100) : prefillAmountPaise ? String(prefillAmountPaise / 100) : "",
   );
   const [discountPaise, setDiscountPaise] = useState(seed?.discountPaise ?? 0);
   const [shopName, setShopName] = useState(seed?.shopName ?? "");
-  const [upiApp, setUpiApp] = useState(seed?.upiApp ?? "gpay");
+  const [upiApp, setUpiApp] = useState(seed?.upiApp ?? lastUpiApp);
   const [selected, setSelected] = useState<string[]>(initialLines?.selected ?? []);
   const [splitText, setSplitText] = useState<Record<string, string>>(initialLines?.splitText ?? {});
   const [qtyByKey, setQtyByKey] = useState<Record<string, number>>(initialLines?.qtyByKey ?? {});
@@ -75,21 +98,27 @@ export function PaymentForm({
   const [itemDraft, setItemDraft] = useState("");
   const [note, setNote] = useState(seed?.note ?? "");
   const [dayOffset, setDayOffset] = useState(0);
+  const [appPickerOpen, setAppPickerOpen] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [itemPickerOpen, setItemPickerOpen] = useState(false);
+  const [noteSheetOpen, setNoteSheetOpen] = useState(false);
+  const [noteDraft, setNoteDraft] = useState(seed?.note ?? "");
+  const [showCustomItem, setShowCustomItem] = useState(false);
+  const [swapItemKey, setSwapItemKey] = useState<string | null>(null);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const [showSlowSpinner, setShowSlowSpinner] = useState(false);
+  const [footerHeight, setFooterHeight] = useState(96);
   const [submissionKey] = useState(() => Crypto.randomUUID());
   const submissionTimestampRef = useRef<number | null>(null);
   const savingRef = useRef(false);
-  const shopRef = useRef<ComponentRef<typeof TextInput>>(null);
-  const [focus, setFocus] = useState<string | null>(null);
-  const motion = useMotionEnabled();
-  const scale = useSharedValue(1);
-  const saveStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  const noteSheetRef = useRef<React.ComponentRef<typeof AppBottomSheetModal>>(null);
   const amountRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const scrollRef = useRef<ComponentRef<typeof BottomSheetScrollView>>(null);
 
   useEffect(() => {
     if (seed) return;
-    const t = setTimeout(() => amountRef.current?.focus(), 350);
+    const t = setTimeout(() => amountRef.current?.focus(), 220);
     return () => clearTimeout(t);
   }, [seed]);
 
@@ -102,28 +131,46 @@ export function PaymentForm({
     [matched?.id, amountPaise],
   );
 
-  // Items: this shop's usual items first (shop memory), then everything else A–Z.
-  const itemChips = useMemo(() => {
-    const first = suggestions.map((s) => ({ key: keyForItem(s.itemId), label: s.name }));
-    const seen = new Set(first.map((c) => c.key));
-    const rest = items
-      .filter((i) => !seen.has(keyForItem(i.id)))
-      .map((i) => ({ key: keyForItem(i.id), label: i.name }));
-    return [
-      ...first,
-      ...rest,
-      ...newItems.map((n) => ({ key: keyForNew(n), label: n })),
-      ...unlinkedKeys.map((key) => ({ key, label: "Unlinked receipt line" })),
+  // Spec 03: rank via pure weighted suggestions helper and expose max 3 item suggestions + "More".
+  const { topItemChips, allPickerOptions, itemChips } = useMemo(() => {
+    const statById = new Map(suggestions.map((s) => [s.itemId, s]));
+    const ranked = rankItemSuggestions({
+      candidates: items.map((it, idx) => {
+        const st = statById.get(it.id);
+        return {
+          itemId: it.id,
+          name: it.name,
+          categoryName: it.categoryName,
+          shopCount: st?.timesChosen ?? 0,
+          shopAmountCount: st && amountPaise ? st.timesChosen : 0,
+          timeOfDayCount: 0,
+          lastUsedAt: st ? 10_000 - idx : 1_000 - idx,
+        };
+      }),
+      amountPaise,
+    });
+    const rankedList = [...ranked.top3, ...ranked.rest].map((r) => ({
+      key: keyForItem(r.itemId),
+      label: r.name,
+      categoryName: r.categoryName ?? undefined,
+    }));
+    const customList = [
+      ...newItems.map((n) => ({ key: keyForNew(n), label: n, categoryName: undefined })),
+      ...unlinkedKeys.map((key) => ({ key, label: "Unlinked receipt line", categoryName: undefined })),
     ];
-  }, [suggestions, items, newItems, unlinkedKeys]);
-
-  const visibleItemChips = useMemo(() => {
-    const q = norm(itemDraft);
-    if (q) return itemChips.filter((c) => norm(c.label).includes(q)).slice(0, 24);
-    const chosen = itemChips.filter((c) => selected.includes(c.key));
-    const rest = itemChips.filter((c) => !selected.includes(c.key)).slice(0, Math.max(0, 24 - chosen.length));
-    return [...chosen, ...rest];
-  }, [itemChips, itemDraft, selected]);
+    const allChips = [...rankedList, ...customList];
+    const top3Keys = new Set(ranked.top3.map((r) => keyForItem(r.itemId)));
+    const visibleChips = [
+      ...allChips.filter((c) => top3Keys.has(c.key) || selected.includes(c.key)),
+    ];
+    const pickerOpts: PickerOption[] = allChips.map((c) => ({
+      value: c.key,
+      label: c.label,
+      subtitle: c.categoryName,
+      emoji: itemEmoji(c.label, c.categoryName),
+    }));
+    return { topItemChips: visibleChips, allPickerOptions: pickerOpts, itemChips: allChips };
+  }, [suggestions, items, amountPaise, newItems, unlinkedKeys, selected]);
 
   const shopChips = useMemo(() => {
     const q = norm(shopName);
@@ -169,7 +216,18 @@ export function PaymentForm({
   }
 
   const status = formStatus(amountText, selected, splitText, discountPaise);
-  const hint = paymentHint(amountText, amountPaise, shopName, status);
+
+  useEffect(() => {
+    if (noteSheetOpen) noteSheetRef.current?.present();
+    else noteSheetRef.current?.dismiss();
+  }, [noteSheetOpen]);
+
+  function addQuickAmount(deltaPaise: number) {
+    const nextPaise = Math.min(100_000_000, (amountPaise ?? 0) + deltaPaise);
+    const formatted = (nextPaise / 100).toFixed(2).replace(/\.00$/, "");
+    setAmountText(formatted);
+    setSplitText(evenSplit(nextPaise, selected, discountPaise));
+  }
 
   function save() {
     if (savingRef.current) return;
@@ -189,13 +247,16 @@ export function PaymentForm({
     if (!built.ok) return setError(built.error);
     savingRef.current = true;
     setSaving(true);
+    const slowTimer = setTimeout(() => setShowSlowSpinner(true), 300);
     try {
       const submissionTime = editing ? undefined : (submissionTimestampRef.current ??= Date.now());
+      let insertedId: number | null = null;
       mutate((db) => {
+        setSetting(db, LAST_UPI_APP_KEY, upiApp);
         if (editing) {
           updatePayment(db, editing.id, built.input);
         } else {
-          savePayment(db, {
+          insertedId = savePayment(db, {
             ...built.input,
             occurredAt: daysAgo(submissionTime!, dayOffset),
             idempotencyKey: submissionKey,
@@ -209,9 +270,25 @@ export function PaymentForm({
       } catch {
         // This optional platform step must not change the committed payment's save feedback.
       }
+      clearTimeout(slowTimer);
+      setShowSlowSpinner(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      onDone(`${editing ? "Updated" : "Saved"} ${formatINR(built.input.amountPaise)} at ${shopName.trim()}`);
+      const undo =
+        insertedId !== null
+          ? () => {
+              const createdId = insertedId!;
+              mutate((db) => deletePayment(db, createdId));
+            }
+          : undefined;
+      onDone(
+        editing
+          ? `Updated ${formatINR(built.input.amountPaise)}`
+          : `${formatINR(built.input.amountPaise)} saved`,
+        undo,
+      );
     } catch (e) {
+      clearTimeout(slowTimer);
+      setShowSlowSpinner(false);
       savingRef.current = false;
       setSaving(false);
       setError(e instanceof InputError ? e.message : "Couldn't save. Please try again.");
@@ -220,47 +297,112 @@ export function PaymentForm({
 
   const labelFor = (key: string) => itemChips.find((c) => c.key === key)?.label ?? key.slice(4);
 
+  const scrollFieldIntoView = () => {
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 160);
+  };
+
   return (
     <View className="flex-1">
-      <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pb-6">
-        <View className="flex-row flex-wrap items-center justify-between gap-2">
-          <Text accessibilityRole="header" variant="title">
-            {editing ? "Edit payment" : duplicate ? "Duplicate payment" : "Add payment"}
-          </Text>
-          {BETA_FEATURES.receiptShareOcr && !seed && onPasteReceipt && (
-            <Button variant="tertiary" size="md" onPress={onPasteReceipt}>
-              Paste receipt
-            </Button>
-          )}
+      <BottomSheetScrollView
+        ref={scrollRef}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: footerHeight + 36 }}
+        contentContainerClassName="gap-5 px-5 pt-1"
+      >
+        <View className="flex-row items-center justify-between gap-2">
+          <Text variant="heading">{editing ? "Edit payment" : duplicate ? "Duplicate payment" : "Add payment"}</Text>
+          <View className="flex-row items-center gap-1">
+            {BETA_FEATURES.receiptShareOcr && !seed && onPasteReceipt && (
+              <TextButton onPress={onPasteReceipt}>Paste receipt</TextButton>
+            )}
+            {onCancel ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                hitSlop={6}
+                onPress={onCancel}
+                className="-mr-2 h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
+              >
+                <X size={22} className="text-text" />
+              </Pressable>
+            ) : null}
+          </View>
         </View>
 
-        <AmountInput
-          inSheet
-          ref={amountRef}
-          value={amountText}
-          onNext={() => shopRef.current?.focus()}
-          onChangeText={(t) => {
-            setAmountText(t);
-            setSplitText(evenSplit(parseRupees(t), selected, discountPaise));
-          }}
-        />
+        <View className="items-center gap-3 py-1">
+          <View className="min-h-[60px] flex-row items-center justify-center px-2">
+            <Text
+              maxFontSizeMultiplier={1.4}
+              style={{ fontSize: 26, lineHeight: 34, includeFontPadding: false }}
+              className="mr-1 font-sans-bold text-text-muted"
+            >
+              ₹
+            </Text>
+            <BottomSheetTextInput
+              ref={amountRef as never}
+              accessibilityLabel="Amount"
+              keyboardType="decimal-pad"
+              inputMode="decimal"
+              selectionColor={colors.neem}
+              value={amountText}
+              onChangeText={(t) => {
+                setAmountText(t);
+                setSplitText(evenSplit(parseRupees(t), selected, discountPaise));
+              }}
+              placeholder="0"
+              placeholderTextColor={colors.textFaint}
+              maxFontSizeMultiplier={1.4}
+              style={{
+                fontSize: 44,
+                lineHeight: 54,
+                includeFontPadding: false,
+                textAlignVertical: "center",
+                fontVariant: ["tabular-nums"],
+                minWidth: 48,
+              }}
+              className="text-center font-sans-heavy text-text"
+            />
+          </View>
+          <View className="flex-row flex-wrap items-center justify-center gap-2">
+            {QUICK_AMOUNTS_PAISE.map((p) => (
+              <Chip
+                key={p}
+                label={`+₹${p / 100}`}
+                accessibilityHint={`Adds ${p / 100} rupees to the amount`}
+                onPress={() => addQuickAmount(p)}
+              />
+            ))}
+          </View>
+        </View>
 
         <View className="gap-2">
           <Text variant="label">Paid to</Text>
           <BottomSheetTextInput
-            ref={shopRef as never}
             accessibilityLabel="Paid to"
-            returnKeyType="done"
-            onFocus={() => setFocus("shop")}
-            onBlur={() => setFocus(null)}
             placeholder="Shop or person"
             placeholderTextColor={colors.textFaint}
             value={shopName}
             onChangeText={setShopName}
-            className={cn(fieldClass, fieldBorder(focus === "shop"))}
+            className={fieldClass}
             maxLength={120}
           />
-          {shopChips.length > 0 && (
+          {shopName.trim().length > 0 && !matched && shopChips.length > 0 ? (
+            <ListGroup>
+              {shopChips.map((s, idx) => (
+                <View key={s.id}>
+                  {idx > 0 ? <Divider className="mx-4" /> : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Select ${s.displayName}`}
+                    onPress={() => pickShop(s.displayName)}
+                    className="min-h-12 justify-center px-4 py-2.5 active:bg-surface-muted"
+                  >
+                    <Text variant="body-strong">{s.displayName}</Text>
+                  </Pressable>
+                </View>
+              ))}
+            </ListGroup>
+          ) : shopChips.length > 0 ? (
             <View className="flex-row flex-wrap gap-2">
               {shopChips.map((s) => (
                 <Chip
@@ -271,66 +413,70 @@ export function PaymentForm({
                 />
               ))}
             </View>
+          ) : null}
+        </View>
+
+        <View className="gap-2">
+          <Text variant="label">What did you buy?</Text>
+          <View className="flex-row flex-wrap gap-2">
+            {topItemChips.map((c) => (
+              <Chip key={c.key} label={c.label} selected={selected.includes(c.key)} onPress={() => toggle(c.key)} />
+            ))}
+            <Chip label="More" onPress={() => setItemPickerOpen(true)} />
+          </View>
+          {showCustomItem && (
+            <View className="flex-row items-center gap-2 pt-1">
+              <BottomSheetTextInput
+                accessibilityLabel="Something else?"
+                placeholder="Something else?"
+                placeholderTextColor={colors.textFaint}
+                value={itemDraft}
+                onChangeText={setItemDraft}
+                onFocus={scrollFieldIntoView}
+                onSubmitEditing={addItem}
+                className={cn(fieldClass, "flex-1")}
+                maxLength={60}
+              />
+              <Button variant="secondary" onPress={addItem} disabled={!itemDraft.trim()}>
+                Add
+              </Button>
+            </View>
           )}
         </View>
 
-        <View className="gap-2">
-          <Text variant="label">Paid with</Text>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerClassName="gap-2"
-          >
-            {UPI_APPS.map((a) => (
-              <Chip key={a.value} label={a.label} selected={upiApp === a.value} onPress={() => setUpiApp(a.value)} />
-            ))}
-          </ScrollView>
-        </View>
-
-        <View className="gap-2">
-          <View className="flex-row flex-wrap items-center justify-between gap-1">
-            <Text variant="label">What did you buy?</Text>
-            {selected.length > 0 && (
-              <Text variant="caption" accessibilityLiveRegion="polite">
-                {selected.length} selected
-              </Text>
-            )}
-          </View>
-          <View className="flex-row flex-wrap gap-2">
-            {visibleItemChips.map((c) => (
-              <Chip
-                key={c.key}
-                label={c.label}
-                suggested={suggestions.some((s) => keyForItem(s.itemId) === c.key)}
-                selected={selected.includes(c.key)}
-                onPress={() => toggle(c.key)}
+        <ListGroup>
+          <RowLink
+            label="Paid with"
+            value={appLabel(upiApp)}
+            className="min-h-[56px] py-2.5"
+            onPress={() => setAppPickerOpen(true)}
+          />
+          {!editing && (
+            <>
+              <Divider className="mx-4" />
+              <RowLink
+                label="Date"
+                value={DAY_CHOICES[dayOffset] ?? "Today"}
+                className="min-h-[56px] py-2.5"
+                onPress={() => setDatePickerOpen(true)}
               />
-            ))}
-          </View>
-          <View className="flex-row gap-2">
-            <BottomSheetTextInput
-              accessibilityLabel="Something else?"
-              placeholder="Something else?"
-              value={itemDraft}
-              onChangeText={setItemDraft}
-              onSubmitEditing={addItem}
-              onFocus={() => setFocus("item")}
-              onBlur={() => setFocus(null)}
-              className={cn(fieldClass, fieldBorder(focus === "item"), "flex-1")}
-              maxLength={60}
-            />
-            <Button variant="secondary" onPress={addItem} disabled={!itemDraft.trim()}>
-              Add
-            </Button>
-          </View>
-        </View>
+            </>
+          )}
+          <Divider className="mx-4" />
+          <RowLink
+            label="Note"
+            value={note.trim() ? note.trim() : "Add"}
+            className="min-h-[56px] py-2.5"
+            onPress={() => {
+              setNoteDraft(note);
+              setNoteSheetOpen(true);
+            }}
+          />
+        </ListGroup>
 
         {discountPaise > 0 && (
           <View className="flex-row items-center justify-between rounded-input bg-surface-muted px-3 py-2">
-            <Text className="flex-1" variant="caption">
-              Receipt discount: -{formatINR(discountPaise)}
-            </Text>
+            <Text variant="caption">Receipt discount: -{formatINR(discountPaise)}</Text>
             <Button
               variant="tertiary"
               size="md"
@@ -349,99 +495,190 @@ export function PaymentForm({
             <Text className="flex-1" numberOfLines={1}>
               Quantity · {labelFor(selected[0])}
             </Text>
-            <QuantityStepper
-              label={labelFor(selected[0])}
-              value={qtyByKey[selected[0]] ?? 1}
-              max={99}
-              onChange={(delta) =>
-                setQtyByKey((prev) => ({
-                  ...prev,
-                  [selected[0]]: Math.max(1, Math.min(99, (prev[selected[0]] ?? 1) + delta)),
-                }))
-              }
-            />
+            <View className="flex-row items-center gap-2">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Decrease quantity for ${labelFor(selected[0])}`}
+                hitSlop={6}
+                onPress={() => setQtyByKey((q) => ({ ...q, [selected[0]]: Math.max(1, (q[selected[0]] ?? 1) - 1) }))}
+                className="h-10 w-10 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
+              >
+                <Text variant="heading">−</Text>
+              </Pressable>
+              <Text variant="body-strong" className="w-7 text-center" style={{ fontVariant: ["tabular-nums"] }}>
+                {qtyByKey[selected[0]] ?? 1}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Increase quantity for ${labelFor(selected[0])}`}
+                hitSlop={6}
+                onPress={() => setQtyByKey((q) => ({ ...q, [selected[0]]: Math.min(99, (q[selected[0]] ?? 1) + 1) }))}
+                className="h-10 w-10 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
+              >
+                <Text variant="heading">+</Text>
+              </Pressable>
+            </View>
           </View>
         )}
+
+        {amountPaise && selected.length < 2 ? (
+          <TextButton
+            accessibilityLabel="Split into multiple items"
+            className="self-start"
+            onPress={() => setItemPickerOpen(true)}
+          >
+            Split into multiple items
+          </TextButton>
+        ) : null}
 
         {(selected.length >= 2 || (selected.length === 1 && discountPaise > 0)) && (
-          <View className="gap-2">
-            <Text variant="label">Split the amount</Text>
-            {selected.map((key) => {
-              const q = qtyByKey[key] ?? 1;
-              return (
-                <View key={key} className="gap-1">
-                  <Text variant="label">{labelFor(key)}</Text>
-                  <View className="flex-row items-center justify-between gap-2">
-                    <QuantityStepper
-                      label={labelFor(key)}
-                      value={q}
-                      max={99}
-                      onChange={(delta) =>
-                        setQtyByKey((prev) => ({ ...prev, [key]: Math.max(1, Math.min(99, (prev[key] ?? 1) + delta)) }))
-                      }
-                    />
-                    <BottomSheetTextInput
-                      accessibilityLabel={`Amount for ${labelFor(key)}`}
-                      keyboardType="decimal-pad"
-                      value={splitText[key] ?? ""}
-                      onChangeText={(t) => setSplitText({ ...splitText, [key]: t })}
-                      onFocus={() => setFocus(`split:${key}`)}
-                      onBlur={() => setFocus(null)}
-                      className={cn(fieldClass, fieldBorder(focus === `split:${key}`), "flex-1 text-right")}
-                    />
-                  </View>
-                </View>
+          <ItemSplitTree
+            editable
+            useBottomSheetInputs
+            shopLabel={shopName.trim() || "Payment"}
+            totalPaise={(amountPaise ?? 0) + discountPaise}
+            status={status}
+            rows={selected.map((key) => ({
+              key,
+              label: labelFor(key),
+              qty: qtyByKey[key] ?? 1,
+              amountText: splitText[key] ?? "",
+            }))}
+            onChangeAmount={(key, next) => setSplitText((prev) => ({ ...prev, [key]: next }))}
+            onSwapItem={(key) => {
+              setSwapItemKey(key);
+              setItemPickerOpen(true);
+            }}
+            onChangeQty={(key, delta) =>
+              setQtyByKey((prev) => ({ ...prev, [key]: Math.min(99, Math.max(1, (prev[key] ?? 1) + delta)) }))
+            }
+            onSplitEqually={() => setSplitText(evenSplit(amountPaise, selected, discountPaise))}
+            onFillRemainder={() => {
+              const target = (amountPaise ?? 0) + discountPaise;
+              const filled = fillLastWithRemainder(
+                target,
+                selected.map((k) => parseRupees(splitText[k] ?? "")),
               );
-            })}
-            {status && amountPaise && <SplitProgress target={amountPaise + discountPaise} status={status} />}
-          </View>
+              const nextMap: Record<string, string> = {};
+              selected.forEach((k, idx) => {
+                const paise = filled[idx] ?? 0;
+                nextMap[k] = (paise / 100).toFixed(2).replace(/\.00$/, "");
+              });
+              setSplitText(nextMap);
+            }}
+            onAddItem={() => {
+              setSwapItemKey(null);
+              setItemPickerOpen(true);
+            }}
+          />
         )}
 
-        {!editing && (
-          <View className="flex-row flex-wrap gap-2">
-            {["Today", "Yesterday", "2 days ago"].map((label, i) => (
-              <Chip key={label} label={label} selected={dayOffset === i} onPress={() => setDayOffset(i)} />
-            ))}
-          </View>
-        )}
+      </BottomSheetScrollView>
 
-        <View className="gap-2">
-          <Text variant="label">Note (optional)</Text>
+      <AppBottomSheetModal
+        ref={noteSheetRef}
+        enableDynamicSizing
+        maxDynamicContentSize={360}
+        onDismiss={() => setNoteSheetOpen(false)}
+        keyboardBehavior="interactive"
+        android_keyboardInputMode="adjustResize"
+      >
+        <BottomSheetView className="gap-4 px-5 pb-6 pt-1" style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
+          <Text variant="heading">Note</Text>
           <BottomSheetTextInput
             accessibilityLabel="Note"
-            value={note}
-            onChangeText={setNote}
-            onFocus={() => setFocus("note")}
-            onBlur={() => setFocus(null)}
-            className={cn(fieldClass, fieldBorder(focus === "note"))}
+            placeholder="Add an optional note"
+            placeholderTextColor={colors.textFaint}
+            value={noteDraft}
+            onChangeText={setNoteDraft}
+            multiline
+            className={cn(fieldClass, "min-h-[88px] py-3")}
             maxLength={500}
           />
-        </View>
-      </BottomSheetScrollView>
+          <Button
+            size="lg"
+            onPress={() => {
+              setNote(noteDraft.trim());
+              setNoteSheetOpen(false);
+            }}
+          >
+            Save note
+          </Button>
+        </BottomSheetView>
+      </AppBottomSheetModal>
+
+      <PickerSheet
+        open={itemPickerOpen}
+        title={swapItemKey ? "Replace item" : "What did you buy?"}
+        value={swapItemKey ?? selected[0] ?? null}
+        options={allPickerOptions}
+        onSelect={(key) => {
+          if (swapItemKey) {
+            if (!selected.includes(key)) {
+              const replaced = selected.map((k) => (k === swapItemKey ? key : k));
+              const nextSplit = { ...splitText };
+              nextSplit[key] = nextSplit[swapItemKey] ?? "";
+              delete nextSplit[swapItemKey];
+              setSelected(replaced);
+              setSplitText(nextSplit);
+            }
+            setSwapItemKey(null);
+            return;
+          }
+          toggle(key);
+        }}
+        onClose={() => {
+          setSwapItemKey(null);
+          setItemPickerOpen(false);
+        }}
+        footerAction={{
+          label: "+ New item",
+          onPress: () => {
+            setSwapItemKey(null);
+            setShowCustomItem(true);
+            scrollFieldIntoView();
+          },
+        }}
+      />
+      <PickerSheet
+        open={appPickerOpen}
+        title="Paid with"
+        value={upiApp}
+        options={UPI_APP_OPTIONS}
+        onSelect={setUpiApp}
+        onClose={() => setAppPickerOpen(false)}
+      />
+      <PickerSheet
+        open={datePickerOpen}
+        title="Date"
+        value={String(dayOffset)}
+        options={DATE_OPTIONS}
+        onSelect={(v) => setDayOffset(Number(v) || 0)}
+        onClose={() => setDatePickerOpen(false)}
+      />
 
       {/* Save stays in view so a known shop is amount → shop → Save, without scrolling. */}
       <View
-        className="gap-2 border-t border-border bg-surface px-5 pt-3"
+        onLayout={(e) => {
+          const h = Math.round(e.nativeEvent.layout.height);
+          if (h > 0 && Math.abs(h - footerHeight) > 2) setFooterHeight(h);
+        }}
+        className="gap-2 border-t border-border bg-surface-raised px-5 pt-3"
         style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
       >
-        {!saving && (hint || error) && <FieldMessage error={!hint}>{hint ?? error}</FieldMessage>}
-        <Animated.View style={saveStyle}>
-          <Button
-            size="lg"
-            haptic={false}
-            loading={saving}
-            disabled={saving || !amountPaise || !shopName.trim() || (status !== null && status.state !== "ok")}
-            onPressIn={() => {
-              scale.set(causalTiming(STAGE_MOTION.pressScale, motion, MOTION.buttonPressMs));
-            }}
-            onPressOut={() => {
-              scale.set(causalSpring(1, motion));
-            }}
-            onPress={save}
-          >
-            {saving ? "Saving…" : editing ? "Save changes" : "Save"}
-          </Button>
-        </Animated.View>
+        {error && (
+          <Text className="text-sindoor" accessibilityRole="alert">
+            {error}
+          </Text>
+        )}
+        <Button
+          size="lg"
+          loading={showSlowSpinner}
+          disabled={saving || !amountPaise || !shopName.trim() || (status !== null && status.state !== "ok")}
+          onPress={save}
+        >
+          {amountPaise ? `Save ${formatINR(amountPaise)}` : "Save"}
+        </Button>
       </View>
     </View>
   );

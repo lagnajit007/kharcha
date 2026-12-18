@@ -15,6 +15,8 @@ import {
   deleteAutoRule,
   deleteGoal,
   deletePayment,
+  earliestPaymentAt,
+  paymentMonthOffsets,
   deleteUnusedItem,
   findMatchingPaymentsForReceipt,
   findPaymentByUpiRef,
@@ -50,6 +52,7 @@ import {
   tagPayment,
   tagSuggestions,
   toggleAutoRule,
+  undoPaidForOtherSplit,
   unsettleOwedPayment,
   unskipPayment,
   untagPayment,
@@ -662,6 +665,16 @@ describe("search (A5)", () => {
 });
 
 describe("monthSummary (A6)", () => {
+  it("finds the earliest recorded payment for period-picker bounds", async () => {
+    const { db } = await fresh();
+    expect(earliestPaymentAt(db)).toBeNull();
+    const earliest = at("2025-12-31T23:59:00+05:30");
+    savePayment(db, { amountPaise: 1000, shopName: "Old", upiApp: "gpay", occurredAt: earliest, lines: [] }, NOW);
+    savePayment(db, { amountPaise: 1000, shopName: "New", upiApp: "gpay", occurredAt: NOW, lines: [] }, NOW);
+    expect(earliestPaymentAt(db)).toBe(earliest);
+    expect(paymentMonthOffsets(db, NOW)).toEqual([-11, 0]);
+  });
+
   it("compares this month with last, counting only own spend", async () => {
     const { db } = await fresh();
     const add = (amountPaise: number, iso: string, item: string, extra: object = {}) =>
@@ -680,7 +693,7 @@ describe("monthSummary (A6)", () => {
     add(3000, "2026-11-01T00:30:00+05:30", "Milk"); // 1 Nov just after IST midnight: this month
     add(4000, "2026-11-20T10:00:00+05:30", "Cigarettes");
     add(4000, "2026-11-21T10:00:00+05:30", "Cigarettes");
-    add(10000, "2026-10-31T23:30:00+05:30", "Groceries"); // last month
+    add(10000, "2026-10-28T09:00:00+05:30", "Groceries"); // last month, through the comparable day/time
     const transfer = add(50000, "2026-11-22T10:00:00+05:30", "Chai");
     db.run(
       // Phase C sets kinds through the UI; a non-spend kind must never count.
@@ -697,6 +710,22 @@ describe("monthSummary (A6)", () => {
     ]);
     expect(s.topCategories[0]).toMatchObject({ name: "Habits", totalPaise: 8000 });
     expect(s.recent[0].id).toBe(transfer);
+  });
+
+  it("compares a current month only through the same IST time on the prior month day", async () => {
+    const { db } = await fresh();
+    savePayment(
+      db,
+      { amountPaise: 10_000, shopName: "Before cutoff", upiApp: "gpay", occurredAt: at("2026-10-28T09:59:00+05:30"), lines: [] },
+      NOW,
+    );
+    savePayment(
+      db,
+      { amountPaise: 20_000, shopName: "After cutoff", upiApp: "gpay", occurredAt: at("2026-10-28T10:01:00+05:30"), lines: [] },
+      NOW,
+    );
+
+    expect(monthSummary(db, NOW).lastMonthPaise).toBe(10_000);
   });
 
   it("allocates receipt discounts so item, category, goal, and trend totals match net spend", async () => {
@@ -789,11 +818,47 @@ describe("monthSummary (A6)", () => {
     expect(nov.thisMonthPaise).toBe(38_000);
     expect(nov.lastMonthPaise).toBe(30_000);
     expect(nov.receivedPaise).toBe(32_000);
+    expect(nov.refundPaise).toBe(12_000);
 
     const oct = monthSummary(db, NOW, -1);
     expect(oct.thisMonthPaise).toBe(30_000);
     expect(oct.lastMonthPaise).toBe(0);
     expect(oct.recent).toHaveLength(1);
+  });
+
+  it("allocates a linked split refund to own spend in proportion to the original split", async () => {
+    const { db } = await fresh();
+    const purchaseId = savePayment(
+      db,
+      { amountPaise: 10_000, shopName: "Market", upiApp: "gpay", occurredAt: NOW, lines: [] },
+      NOW,
+    );
+    markPaidForOther(db, purchaseId, { kind: "paid_for_other", personName: "Asha", mySharePaise: 4_000 }, NOW);
+    const refundId = savePayment(
+      db,
+      { amountPaise: 2_501, shopName: "Market", upiApp: "gpay", occurredAt: NOW, lines: [] },
+      NOW,
+    );
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { sql: rawSql } = require("drizzle-orm");
+    db.run(rawSql`update payment set direction = 'credit', kind = 'refund', linked_payment_id = ${purchaseId} where id = ${refundId}`);
+
+    const summary = monthSummary(db, NOW);
+    // floor(2,501 × 4,000 ÷ 10,000) = 1,000 paise allocated to own share.
+    expect(summary.thisMonthPaise).toBe(3_000);
+    expect(summary.refundPaise).toBe(1_000);
+    expect(summary.receivedPaise).toBe(2_501);
+  });
+
+  it("flags when monthly refunds exceed own spending while keeping the displayed total at zero", async () => {
+    const { db } = await fresh();
+    savePayment(db, { amountPaise: 10_000, shopName: "Market", upiApp: "gpay", occurredAt: NOW, lines: [] }, NOW);
+    const refundId = savePayment(db, { amountPaise: 12_000, shopName: "Market", upiApp: "gpay", occurredAt: NOW, lines: [] }, NOW);
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { sql: rawSql } = require("drizzle-orm");
+    db.run(rawSql`update payment set direction = 'credit', kind = 'refund' where id = ${refundId}`);
+
+    expect(monthSummary(db, NOW)).toMatchObject({ thisMonthPaise: 0, refundsExceedSpend: true });
   });
 });
 
@@ -1015,6 +1080,7 @@ describe("Phase C (skip, auto-tag rules, paid for someone else & owed-to-me)", (
     expect(monthSummary(db, NOW).thisMonthPaise).toBe(40000);
     const owed = listOwedToMe(db);
     expect(owed.totalPaise).toBe(60000);
+    expect(getPayment(db, dinnerId)!.amountPaise + owed.rows[0].amountPaise).toBe(100000);
     expect(owed.rows[0]).toMatchObject({ kind: "paid_for_other", paidForName: "Rahul", amountPaise: 60000 });
 
     settleOwedPayment(db, owed.rows[0].id, NOW);
@@ -1610,15 +1676,14 @@ describe("Step 3 Phase B (payment lifecycle & DB cascade integrity)", () => {
     );
     expect(getPayment(db, id)?.discountPaise).toBe(1500);
 
-    // Splitting a multi-line payment resets own payment status to "untagged" cleanly
-    markPaidForOther(db, id, { kind: "paid_for_other", personName: "Amit", mySharePaise: 5000 }, NOW - 3000);
+    // Itemised payments are rejected without changing their amount, discount or lines.
+    const itemLinesBeforeSplit = getPayment(db, id)!.lines;
+    expect(() => markPaidForOther(db, id, { kind: "paid_for_other", personName: "Amit", mySharePaise: 5000 }, NOW - 3000))
+      .toThrow("Items stay as bought. Split a payment before tagging items.");
     const ownAfterSplit = getPayment(db, id)!;
-    const owedRow = listOwedToMe(db).rows[0];
-    expect(ownAfterSplit.amountPaise).toBe(5000);
-    expect(ownAfterSplit.discountPaise).toBe(0);
-    expect(ownAfterSplit.status).toBe("untagged");
-    expect(ownAfterSplit.lines).toHaveLength(0);
-    expect(owedRow.linkedPaymentId).toBe(id);
+    expect(ownAfterSplit.amountPaise).toBe(10900);
+    expect(ownAfterSplit.discountPaise).toBe(1500);
+    expect(ownAfterSplit.lines).toEqual(itemLinesBeforeSplit);
 
     // Re-tagging clears discountPaise & autoRuleId
     tagPayment(db, id, [itemId(db, "Milk")], NOW - 2000);
@@ -1642,7 +1707,6 @@ describe("Step 3 Phase B (payment lifecycle & DB cascade integrity)", () => {
 
     deletePayment(db, id);
     expect(getPayment(db, id)).toBeUndefined();
-    expect(getPayment(db, owedRow.id)?.linkedPaymentId).toBeNull();
     expect(getPayment(db, peerId)?.transferPeerId).toBeNull();
     expect(db.select().from(sourceEvent).where(eq(sourceEvent.dedupeHash, "hash-del-test")).get()).toMatchObject({
       paymentId: null,
@@ -1812,8 +1876,10 @@ describe("Step 3 Phase B (payment lifecycle & DB cascade integrity)", () => {
       NOW - 1700,
     );
     skipPayment(db, ignoredMulti, NOW - 1600);
-    markPaidForOther(db, ignoredMulti, { kind: "reimbursable", personName: "Office", mySharePaise: 1500 }, NOW - 1500);
-    expect(getPayment(db, ignoredMulti)).toMatchObject({ status: "ignored", amountPaise: 1500, lines: [] });
+    expect(() => markPaidForOther(db, ignoredMulti, { kind: "reimbursable", personName: "Office", mySharePaise: 1500 }, NOW - 1500))
+      .toThrow("Items stay as bought. Split a payment before tagging items.");
+    expect(getPayment(db, ignoredMulti)).toMatchObject({ status: "ignored", amountPaise: 4000 });
+    expect(getPayment(db, ignoredMulti)?.lines.map((line) => [line.itemId, line.amountPaise])).toEqual([[chai, 2000], [milk, 2000]]);
 
     // 5. deletePayment updates shop_item_stat for user-picked items while preserving auto-tagged counts
     const tapriId = resolveShop(db, "Tapri Mem");
@@ -2014,5 +2080,76 @@ describe("Step 3 Phase B (payment lifecycle & DB cascade integrity)", () => {
     deletePayment(db, mergePayId);
     expect(db.select().from(shopItemStat).where(eq(shopItemStat.shopId, mergeNewShop)).all()).toEqual([]);
     expect(db.select().from(shopItemStatCredit).where(eq(shopItemStatCredit.paymentId, mergePayId)).all()).toEqual([]);
+  });
+
+  it("supports multi-person splits with remainder, undoes splits cleanly, and preserves items/notes/category on edit", async () => {
+    const { db } = await fresh();
+    const chai = itemId(db, "Chai");
+    const payId = savePayment(
+      db,
+      {
+        amountPaise: 10000,
+        shopName: "Cafe Tree",
+        upiApp: "gpay",
+        note: "Evening team chai",
+        lines: [],
+      },
+      NOW,
+    );
+
+    const res = markPaidForOther(
+      db,
+      payId,
+      {
+        kind: "paid_for_other",
+        personName: "Asha",
+        mySharePaise: 3334,
+        shares: [
+          { personName: "Asha", amountPaise: 3333 },
+          { personName: "Rohan", amountPaise: 3333 },
+        ],
+      },
+      NOW,
+    );
+    expect(res.createdIds).toHaveLength(2);
+    expect(getPayment(db, payId)?.amountPaise).toBe(3334);
+    expect(listOwedToMe(db).totalPaise).toBe(6666);
+
+    undoPaidForOtherSplit(db, payId, res.previousState, res.createdIds, NOW + 1000);
+    expect(getPayment(db, payId)?.amountPaise).toBe(10000);
+    expect(getPayment(db, payId)?.status).toBe("untagged");
+    expect(listOwedToMe(db).totalPaise).toBe(0);
+
+    // Itemized payment marked full owed keeps items, note, and category across edits
+    const itemPay = savePayment(
+      db,
+      {
+        amountPaise: 5000,
+        shopName: "Tea House",
+        upiApp: "gpay",
+        note: "Group treat",
+        lines: [{ itemId: chai, amountPaise: 5000, qty: 2 }],
+      },
+      NOW + 2000,
+    );
+    markPaidForOther(db, itemPay, { kind: "paid_for_other", personName: "Asha" }, NOW + 2100);
+    updatePayment(
+      db,
+      itemPay,
+      {
+        amountPaise: 5000,
+        shopName: "Tea House",
+        upiApp: "phonepe",
+        note: "Group treat edited",
+        lines: [{ itemId: chai, amountPaise: 5000, qty: 2 }],
+      },
+      NOW + 2200,
+    );
+    const afterEdit = getPayment(db, itemPay)!;
+    expect(afterEdit.kind).toBe("paid_for_other");
+    expect(afterEdit.paidForName).toBe("Asha");
+    expect(afterEdit.note).toBe("Group treat edited");
+    expect(afterEdit.lines[0]?.itemName).toBe("Chai");
+    expect(afterEdit.lines[0]?.categoryName).toBeTruthy();
   });
 });

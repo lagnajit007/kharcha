@@ -1,4 +1,3 @@
-import { QuantityStepper } from "@/components/ui/controls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import * as Crypto from "expo-crypto";
@@ -24,7 +23,7 @@ import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { useNow } from "@/hooks/use-now";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { ReceiptEdge } from "@/components/kharcha/receipt-edge";
-import { FieldMessage, Button, Card, Input, Section, Text, cn, inputClass } from "@/components/ui/primitives";
+import { Button, Card, Input, Section, Text, cn, inputClass } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
 import { Screen } from "@/components/ui/screen";
 import { Check, Plus, X } from "@/components/ui/icons";
@@ -463,7 +462,7 @@ function ShareReceiptDevelopmentScreen() {
                 {aiBusy ? "Reading with Gemini…" : "Improve with Gemini"}
               </Button>
               <Text variant="caption">Uses your saved key. Only this receipt is sent to Google.</Text>
-              {aiError && <FieldMessage error>{aiError}</FieldMessage>}
+              {aiError && <Text className="text-label text-sindoor">{aiError}</Text>}
             </View>
           )}
         </Section>
@@ -547,7 +546,7 @@ function ShareReceiptDevelopmentScreen() {
                       placeholderTextColor={colors.textFaint}
                       value={l.name}
                       onChangeText={(t) => updateLineName(l.key, t)}
-                      className={cn(inputClass, "min-h-12 flex-1 px-3")}
+                      className={cn(inputClass, "min-h-11 flex-1 px-3")}
                       maxLength={60}
                     />
                     <TextInput
@@ -557,25 +556,43 @@ function ShareReceiptDevelopmentScreen() {
                       keyboardType="decimal-pad"
                       value={l.amountText}
                       onChangeText={(t) => updateLineAmount(l.key, t)}
-                      className={cn(inputClass, "min-h-12 w-24 px-3 text-right")}
+                      className={cn(inputClass, "min-h-11 w-24 px-3 text-right")}
                     />
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${l.name || "item"}`}
                       hitSlop={8}
                       onPress={() => removeLine(l.key)}
-                      className="h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
+                      className="h-11 w-11 items-center justify-center rounded-full active:bg-surface-muted"
                     >
                       <X size={16} className="text-text-muted" />
                     </Pressable>
                   </View>
                   <View className="flex-row items-center justify-between">
                     <Text variant="caption">{l.isFee ? "Fee / charge" : "Item"}</Text>
-                    <QuantityStepper
-                      label={l.name || "item"}
-                      value={l.qty}
-                      onChange={(delta) => updateLineQty(l.key, delta)}
-                    />
+                    <View className="flex-row items-center gap-2">
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Decrease quantity for ${l.name || "item"}`}
+                        hitSlop={6}
+                        onPress={() => updateLineQty(l.key, -1)}
+                        className="h-8 w-8 items-center justify-center rounded-full border border-border active:bg-surface-muted"
+                      >
+                        <Text variant="body-strong">-</Text>
+                      </Pressable>
+                      <Text variant="label" style={{ fontVariant: ["tabular-nums"] }}>
+                        Qty {l.qty}
+                      </Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Increase quantity for ${l.name || "item"}`}
+                        hitSlop={6}
+                        onPress={() => updateLineQty(l.key, 1)}
+                        className="h-8 w-8 items-center justify-center rounded-full border border-border active:bg-surface-muted"
+                      >
+                        <Text variant="body-strong">+</Text>
+                      </Pressable>
+                    </View>
                   </View>
                 </View>
               ))}
@@ -653,7 +670,7 @@ function ShareReceiptDevelopmentScreen() {
 
       <View className="gap-2 border-t border-border bg-canvas px-5 pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
         {error && (
-          <Text className="text-label text-sindoor" accessibilityLiveRegion="polite" accessibilityRole="alert">
+          <Text className="text-label text-sindoor" accessibilityRole="alert">
             {error}
           </Text>
         )}
