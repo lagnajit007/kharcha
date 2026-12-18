@@ -1,6 +1,7 @@
 import { Text as RNText, View } from "react-native";
-import { render } from "@testing-library/react-native";
-import { Button } from "./primitives";
+import * as Haptics from "expo-haptics";
+import { fireEvent, render } from "@testing-library/react-native";
+import { Button, FieldMessage } from "./primitives";
 
 jest.mock("expo-haptics", () => ({
   selectionAsync: jest.fn(() => Promise.resolve()),
@@ -59,4 +60,46 @@ describe("Button children rendering", () => {
     expect(screen.getByTestId("custom-label")).toBeTruthy();
     expect(countTextNodes(screen.toJSON())).toBe(1);
   });
+});
+
+describe("Button feedback", () => {
+  it("lets a save action own its success feedback", async () => {
+    const save = jest.fn();
+    const enter = jest.fn();
+    const exit = jest.fn();
+    jest.clearAllMocks();
+    const screen = await render(
+      <Button haptic={false} onPressIn={enter} onPressOut={exit} onPress={save}>
+        Save
+      </Button>,
+    );
+    const button = screen.getByRole("button");
+    await fireEvent(button, "pressIn");
+    await fireEvent(button, "pressOut");
+    expect(save).not.toHaveBeenCalled();
+    expect(enter).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledTimes(1);
+    await fireEvent.press(button);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(Haptics.selectionAsync).not.toHaveBeenCalled();
+  });
+
+  it("blocks repeat submissions while saving", async () => {
+    const save = jest.fn();
+    const screen = await render(
+      <Button loading onPress={save}>
+        Saving
+      </Button>,
+    );
+    await fireEvent.press(screen.getByRole("button"));
+    expect(save).not.toHaveBeenCalled();
+  });
+});
+
+it("announces guidance politely and reserves alerts for errors", async () => {
+  const ui = await render(<FieldMessage>Choose a shop</FieldMessage>);
+  expect(ui.getByText("Choose a shop").props.accessibilityLiveRegion).toBe("polite");
+  expect(ui.queryByRole("alert")).toBeNull();
+  await ui.rerender(<FieldMessage error>Try again</FieldMessage>);
+  expect(ui.getByRole("alert")).toHaveTextContent("Try again");
 });

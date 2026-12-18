@@ -1,27 +1,26 @@
+import Animated, { FadeIn } from "react-native-reanimated";
+import { MOTION, useMotionEnabled } from "@/components/ui/motion";
 import { useState } from "react";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useDb } from "@/db/provider";
 import { setSetting } from "@/db/repo";
 import { Button, Text, cn } from "@/components/ui/primitives";
-import { Lock, ShieldCheck, Wallet } from "@/components/ui/icons";
+import { OnboardingIllustration } from "@/components/kharcha/onboarding-illustration";
 
 const STEPS = [
   {
-    Icon: Wallet,
-    title: "See what you actually bought",
-    body: "Kharcha turns “₹20 to Umbika Shahu” into “Chai × 1”, so you can see your habits by item, not just by shop.",
+    title: "Track what your UPI payments bought",
+    body: "Pay with any UPI app, and tag each bank SMS with a single tap.",
   },
   {
-    Icon: ShieldCheck,
     title: "Your data stays on this phone",
-    body: "No account, no sign-in, no cloud. Everything is encrypted on this phone. Save an encrypted backup anytime, or restore an earlier one.",
+    body: "No sign-ups, no cloud sync, and zero tracking of your spends.",
   },
   {
-    Icon: Lock,
-    title: "Lock Kharcha?",
-    body: "Ask for your PIN or fingerprint when you open Kharcha, and hide amounts from the recent-apps screen. You can change this any time in Settings.",
+    title: "Lock Kharcha with PIN or fingerprint",
+    body: "Optional protection you can turn on or off anytime in Settings.",
   },
 ];
 
@@ -29,7 +28,8 @@ const STEPS = [
 export default function Welcome() {
   const { mutate } = useDb();
   const [step, setStep] = useState(0);
-  const s = STEPS[step];
+  const motion = useMotionEnabled();
+  const s = STEPS[step]!;
   const last = step === STEPS.length - 1;
 
   const finish = (dest?: "lock" | "restore") => {
@@ -41,23 +41,45 @@ export default function Welcome() {
 
   return (
     <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-canvas px-5">
-      <View className="flex-row gap-2 pt-4" accessibilityLabel={`Step ${step + 1} of ${STEPS.length}`}>
+      <View
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityValue={{ min: 1, max: STEPS.length, now: step + 1 }}
+        className="flex-row gap-2 pt-4"
+        accessibilityLabel={`Step ${step + 1} of ${STEPS.length}`}
+      >
         {STEPS.map((_, i) => (
-          <View key={i} className={cn("h-1 flex-1 rounded-full", i <= step ? "bg-lime" : "bg-surface-muted")} />
+          <View
+            key={i}
+            className={cn(
+              "h-1.5 flex-1 rounded-full",
+              i === step ? "bg-lime" : i < step ? "bg-lime-soft" : "bg-surface-muted",
+            )}
+          />
         ))}
       </View>
-      <View className="flex-1 justify-center gap-5">
-        <View className="h-14 w-14 items-center justify-center rounded-card bg-lime-soft">
-          <s.Icon size={28} className="text-neem" />
-        </View>
-        <Text variant="title">{s.title}</Text>
-        <Text className="text-text-muted">{s.body}</Text>
-      </View>
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingVertical: 20 }}
+        showsVerticalScrollIndicator={false}
+      >
+        <Animated.View
+          key={step}
+          entering={motion ? FadeIn.duration(MOTION.stepMs) : undefined}
+          className="items-center gap-4 px-1"
+        >
+          <OnboardingIllustration step={step} />
+          <Text accessibilityRole="header" accessibilityLiveRegion="polite" variant="title" className="text-center">
+            {s.title}
+          </Text>
+          <Text className="text-center text-text-muted">{s.body}</Text>
+        </Animated.View>
+      </ScrollView>
       <View className="gap-3 pb-6">
         {last ? (
           <>
             <Button size="lg" onPress={() => finish("lock")}>
-              Set up app lock
+              Set PIN
             </Button>
             <Button size="lg" variant="secondary" onPress={() => finish()}>
               Skip for now

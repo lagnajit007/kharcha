@@ -1,7 +1,9 @@
 import { View } from "react-native";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
+import * as Haptics from "expo-haptics";
 import type { PaymentRow } from "@/db/repo";
 import { itemEmoji } from "@/lib/starter";
+import { CircleCheck } from "@/components/ui/icons";
 import { Button, Text } from "@/components/ui/primitives";
 import { TransactionRow } from "./transaction-row";
 
@@ -10,6 +12,7 @@ export type QuickTag = { itemId: number; name: string; category: string | null }
 /**
  * Home's To-tag card (DESIGN.md §6, UX-PRINCIPLES §7): haldi-soft, "4 payments to tag", the next 3.
  * Swipe right to accept its top suggestion, swipe left to skip, or tap for "What was it?".
+ * Collapses to a single calm "Nothing to tag" row when caught up.
  */
 export function InboxCard({
   total,
@@ -19,6 +22,7 @@ export function InboxCard({
   onAccept,
   onSkip,
   onReviewAll,
+  showWhenEmpty = false,
 }: {
   total: number;
   rows: PaymentRow[];
@@ -27,8 +31,26 @@ export function InboxCard({
   onAccept: (p: PaymentRow, tag: NonNullable<QuickTag>) => void;
   onSkip?: (p: PaymentRow) => void;
   onReviewAll?: () => void;
+  showWhenEmpty?: boolean;
 }) {
-  if (!total) return null;
+  if (!total) {
+    if (!showWhenEmpty) return null;
+    return (
+      <View
+        accessible
+        accessibilityLabel="Nothing to tag. All caught up."
+        className="flex-row items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3.5"
+      >
+        <View className="flex-row items-center gap-2.5">
+          <View className="h-8 w-8 items-center justify-center rounded-full bg-lime-soft">
+            <CircleCheck size={18} className="text-neem" />
+          </View>
+          <Text variant="body-strong">Nothing to tag</Text>
+        </View>
+        <Text variant="caption">All caught up</Text>
+      </View>
+    );
+  }
   return (
     <View className="gap-2.5 rounded-card bg-haldi-soft p-4">
       <View className="flex-row items-center justify-between gap-2">
@@ -58,6 +80,7 @@ export function InboxCard({
             overshootLeft={false}
             overshootRight={false}
             onSwipeableOpen={(direction) => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
               if (direction === "right" && top) onAccept(p, top);
               else if (direction === "left" && onSkip) onSkip(p);
             }}

@@ -1,4 +1,6 @@
 ---
+
+For mobile visuals, follow [UI_LANGUAGE.md](UI_LANGUAGE.md) first, including its motion, contrast and touch target rules.
 name: Kharcha UX/UI principles
 version: 1.0
 applies_with: DESIGN.md (visual system) and docs/PRD.md (scope)

@@ -1,3 +1,5 @@
+import { MOTION, useMotionEnabled } from "./motion";
+import { KharchaAnimatedIcon } from "@/components/ui/animated-icon";
 /**
  * Shared primitives following DESIGN.md (§3 type, §4 shape, §6 components). Copy-paste components
  * on NativeWind with class-variance-authority. Colours and sizes come only from theme tokens.
@@ -9,6 +11,7 @@ import {
   Text as RNText,
   TextInput,
   View,
+  useWindowDimensions,
   type PressableProps,
   type TextInputProps,
   type TextProps,
@@ -18,7 +21,8 @@ import { cva, type VariantProps } from "class-variance-authority";
 import * as Haptics from "expo-haptics";
 import { cn } from "@/lib/utils";
 import { useThemeColors } from "./theme";
-import { Search, X } from "./icons";
+import { X } from "./icons";
+import { IllustrationView, type IllustrationId } from "@/components/kharcha/illustrations";
 
 export { cn };
 
@@ -46,28 +50,28 @@ const textVariants = cva("font-sans text-body text-text", {
 export type TextVariant = NonNullable<VariantProps<typeof textVariants>["variant"]>;
 
 export function Text({ className, variant, ...props }: TextProps & VariantProps<typeof textVariants>) {
-  return <RNText className={cn(textVariants({ variant }), className)} {...props} />;
+  return <RNText className={cn(textVariants({ variant }), "tabular-nums", className)} {...props} />;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Buttons (§6): pill, 52 dp primary. One primary per screen.
 // ---------------------------------------------------------------------------------------------
 
-const buttonVariants = cva("flex-row items-center justify-center gap-2 rounded-control px-5", {
+const buttonVariants = cva("flex-row items-center justify-center gap-2 rounded-full px-5", {
   variants: {
     variant: {
-      primary: "bg-lime active:scale-[0.98] active:bg-lime-strong",
+      primary: "bg-lime active:bg-lime-strong",
       secondary: "border-[1.5px] border-neem active:bg-surface-muted",
       tertiary: "px-2 active:opacity-70",
       destructive: "px-2 active:opacity-70",
-      "destructive-filled": "bg-sindoor active:opacity-90",
+      "destructive-filled": "bg-sindoor-filled active:opacity-90",
     },
-    size: { md: "min-h-12", lg: "min-h-[52px]" },
+    size: { md: "my-1 min-h-compact min-w-12", lg: "min-h-button" },
   },
   defaultVariants: { variant: "primary", size: "lg" },
 });
 
-const buttonText = cva("font-sans-semibold text-body", {
+const buttonText = cva("shrink text-center font-sans-semibold text-body", {
   variants: {
     variant: {
       primary: "text-on-lime",
@@ -79,6 +83,18 @@ const buttonText = cva("font-sans-semibold text-body", {
   },
   defaultVariants: { variant: "primary" },
 });
+
+export function FieldMessage({ children, error = false }: { children: ReactNode; error?: boolean }) {
+  return (
+    <Text
+      accessibilityRole={error ? "alert" : undefined}
+      accessibilityLiveRegion="polite"
+      className={error ? "text-label text-sindoor" : "text-label text-text-muted"}
+    >
+      {children}
+    </Text>
+  );
+}
 
 function isTextualChildren(children: ReactNode): boolean {
   if (typeof children === "string" || typeof children === "number") return true;
@@ -95,14 +111,19 @@ export function Button({
   className,
   onPress,
   icon,
+  haptic = true,
+  onPressIn,
+  onPressOut,
   ...props
 }: PressableProps &
   VariantProps<typeof buttonVariants> & {
     children?: ReactNode;
     loading?: boolean;
     icon?: ReactNode;
+    haptic?: boolean;
     className?: string;
   }) {
+  const motion = useMotionEnabled();
   const off = disabled || loading;
   const [pressed, setPressed] = useState(false);
   const colors = useThemeColors();
@@ -117,12 +138,24 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      style={{
+        transitionProperty: "transform",
+        transitionDuration: motion ? MOTION.buttonPressMs : 0,
+        transform: [{ scale: pressed && motion ? 0.98 : 1 }],
+      }}
+      hitSlop={size === "md" ? { top: 4, bottom: 4 } : undefined}
       accessibilityState={{ disabled: !!off, busy: !!loading }}
       disabled={off}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
+      onPressIn={(event) => {
+        setPressed(true);
+        onPressIn?.(event);
+      }}
+      onPressOut={(event) => {
+        setPressed(false);
+        onPressOut?.(event);
+      }}
       onPress={(e) => {
-        Haptics.selectionAsync().catch(() => {});
+        if (haptic && onPress) Haptics.selectionAsync().catch(() => {});
         onPress?.(e);
       }}
       className={cn(buttonVariants({ variant, size }), off && "opacity-50", className)}
@@ -141,8 +174,12 @@ export function Button({
 }
 
 // ---------------------------------------------------------------------------------------------
-// Inputs (§6): surface-muted fill, radius 14, no border until focused (then 1.5 px neem).
+// Inputs (§6): surface-muted fill, radius 16, no border until focused (then 1.5 px neem).
 // ---------------------------------------------------------------------------------------------
+
+export function fieldBorder(focused: boolean, error = false) {
+  return cn("border-[1.5px]", error ? "border-sindoor" : focused ? "border-neem" : "border-transparent");
+}
 
 export const inputClass = "min-h-12 rounded-input bg-surface-muted px-4 font-sans text-body text-text";
 
@@ -172,16 +209,10 @@ export function Input({
           setFocused(false);
           onBlur?.(e);
         }}
-        className={cn(
-          inputClass,
-          "border-[1.5px] border-transparent",
-          focused && "border-neem",
-          error && "border-sindoor",
-          className,
-        )}
+        className={cn(inputClass, fieldBorder(focused, !!error), className)}
         {...props}
       />
-      {error && <Text className="text-label text-sindoor">{error}</Text>}
+      {error && <FieldMessage error>{error}</FieldMessage>}
     </View>
   );
 }
@@ -204,12 +235,12 @@ export function SearchField({
   return (
     <View
       className={cn(
-        "min-h-12 flex-row items-center gap-2 rounded-input border-[1.5px] bg-surface-muted px-3",
-        focused ? "border-neem" : "border-transparent",
+        "min-h-12 flex-row items-center gap-2 rounded-input bg-surface-muted px-3",
+        fieldBorder(focused),
         className,
       )}
     >
-      <Search size={18} className="text-text-muted" />
+      <KharchaAnimatedIcon name="Search" size={20} active={focused} color={colors.textMuted} />
       <TextInput
         accessibilityLabel={accessibilityLabel}
         placeholder={placeholder}
@@ -258,25 +289,33 @@ export function Chip({
   className?: string;
   accessibilityHint?: string;
 }) {
+  const motion = useMotionEnabled();
   return (
     <Pressable
-      accessibilityRole="button"
+      style={{ transitionProperty: "backgroundColor", transitionDuration: motion ? MOTION.chipSelectMs : 0 }}
+      accessibilityRole={onPress ? "button" : "text"}
+      hitSlop={{ top: 4, bottom: 4 }}
       accessibilityState={{ selected: !!selected }}
       accessibilityLabel={`${label}${suggested && !selected ? ", suggested" : ""}`}
       accessibilityHint={accessibilityHint}
-      hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+      disabled={!onPress}
       onPress={() => {
         Haptics.selectionAsync().catch(() => {});
         onPress?.();
       }}
       className={cn(
-        "min-h-10 flex-row items-center justify-center gap-2 rounded-full px-4 active:opacity-85",
-        selected ? "bg-lime" : suggested ? "bg-lime-soft" : "bg-surface-muted",
+        "my-1 min-h-compact min-w-12 flex-row items-center justify-center gap-2 rounded-full border border-transparent px-3",
+        !!onPress && "active:opacity-80",
+        selected ? "bg-lime" : suggested ? "bg-lime-soft" : "border-border bg-surface",
         className,
       )}
     >
       {emoji ? <RNText className={cn("text-label", selected ? "text-on-lime" : "text-text")}>{emoji}</RNText> : null}
-      <RNText className={cn("font-sans-semibold text-label", selected ? "text-on-lime" : "text-text")}>{label}</RNText>
+      <RNText
+        className={cn("shrink text-center font-sans-semibold text-label", selected ? "text-on-lime" : "text-text")}
+      >
+        {label}
+      </RNText>
     </Pressable>
   );
 }
@@ -315,18 +354,35 @@ export function Section({ title, action, children }: { title: string; action?: R
 /** Empty state (§6): one heading line, one body line in text-muted, one action. */
 export function Empty({
   icon,
+  illustration,
   title,
   body,
   action,
+  layout = "compact",
 }: {
   icon?: ReactNode;
+  illustration?: IllustrationId;
   title: string;
   body: string;
   action?: ReactNode;
+  layout?: "compact" | "centered";
 }) {
+  const { height: windowHeight } = useWindowDimensions();
+  const compact = layout === "centered" && windowHeight < 650;
   return (
-    <View className="items-center gap-3 px-8 py-12">
-      {icon && <View className="h-12 w-12 items-center justify-center rounded-tile bg-surface-muted">{icon}</View>}
+    <View
+      className={cn(
+        "items-center",
+        compact ? "gap-2 px-5 py-2" : "gap-3 px-8",
+        layout === "centered" && "flex-1 justify-center",
+        !compact && (layout === "centered" ? "py-8" : "py-12"),
+      )}
+    >
+      {illustration ? (
+        <IllustrationView id={illustration} />
+      ) : (
+        icon && <View className="h-12 w-12 items-center justify-center rounded-tile bg-surface-muted">{icon}</View>
+      )}
       <Text variant="heading" className="text-center">
         {title}
       </Text>

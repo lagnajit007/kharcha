@@ -24,6 +24,7 @@ import {
   setNotificationsEnabled,
 } from "@/capture/notifications";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
+import { BETA_FEATURES } from "@/lib/features";
 import { useNow } from "@/hooks/use-now";
 import { Button, Card, Chip, Divider, Section, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
@@ -146,7 +147,7 @@ export default function Capture() {
               <Text variant="body-strong">Bank SMS</Text>
               <StatusPill label={smsStatus.label} tone={smsStatus.tone} />
             </View>
-            {notificationCaptureAvailable() && (
+            {BETA_FEATURES.notificationCapture && notificationCaptureAvailable() && (
               <>
                 <Divider />
                 <View className="flex-row items-center justify-between gap-3">
@@ -164,7 +165,7 @@ export default function Capture() {
               </Text>
             ) : null}
             {capture.lastError && !capture.running && (
-              <Text className="text-sindoor" accessibilityRole="alert">
+              <Text className="text-sindoor" accessibilityLiveRegion="polite" accessibilityRole="alert">
                 {capture.lastError}
               </Text>
             )}
@@ -215,7 +216,7 @@ export default function Capture() {
             </View>
 
             {denied && (
-              <Text className="text-sindoor" accessibilityRole="alert">
+              <Text className="text-sindoor" accessibilityLiveRegion="polite" accessibilityRole="alert">
                 Kharcha can&apos;t read SMS without permission. You can still add payments by hand, or allow SMS in
                 Android settings later.
               </Text>
@@ -271,7 +272,7 @@ export default function Capture() {
           </>
         )}
 
-        {notificationCaptureAvailable() && (
+        {BETA_FEATURES.notificationCapture && notificationCaptureAvailable() && (
           <Section
             title="UPI app alerts"
             action={
@@ -312,7 +313,7 @@ export default function Capture() {
                   accessibilityRole="button"
                   accessibilityState={{ expanded: showTroubleshooting }}
                   onPress={() => setShowTroubleshooting((v) => !v)}
-                  className="min-h-11 flex-row items-center justify-between rounded-tile bg-surface-muted px-3 py-2 active:opacity-80"
+                  className="min-h-12 flex-row items-center justify-between rounded-tile bg-surface-muted px-3 py-2 active:opacity-80"
                 >
                   <Text variant="label" className="text-text-muted">
                     Troubleshooting

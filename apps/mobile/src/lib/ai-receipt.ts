@@ -14,10 +14,12 @@ const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const GEMINI_MODEL = "gemini-2.5-flash";
 
 export async function readGeminiApiKey(): Promise<string | null> {
+  if (!__DEV__) return null;
   return SecureStore.getItemAsync(GEMINI_KEY_STORE_NAME);
 }
 
 export async function saveGeminiApiKey(rawKey: string): Promise<void> {
+  if (!__DEV__) throw new Error("AI receipt fallback isn't included in this Kharcha release");
   const key = rawKey.trim();
   if (!key) throw new Error("Enter your Gemini API key");
   await SecureStore.setItemAsync(GEMINI_KEY_STORE_NAME, key, {
@@ -32,6 +34,7 @@ export async function deleteGeminiApiKey(): Promise<void> {
 export async function testGeminiApiKey(
   rawKey: string,
 ): Promise<{ ok: true } | { ok: false; offline?: boolean; error: string }> {
+  if (!__DEV__) return { ok: false, error: "AI receipt fallback isn't included in this Kharcha release" };
   const key = rawKey.trim();
   if (!key) return { ok: false, error: "Enter a key first" };
   const ac = new AbortController();
@@ -115,6 +118,7 @@ export async function extractReceiptWithGemini(opts: {
   imageBase64?: string | null;
   imageMimeType?: string | null;
 }): Promise<ParsedReceipt> {
+  if (!__DEV__) throw new Error("AI receipt fallback isn't included in this Kharcha release");
   const key = opts.apiKey.trim();
   if (!key) throw new Error("Add your Gemini API key in Settings first");
 

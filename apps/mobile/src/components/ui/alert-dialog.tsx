@@ -125,7 +125,7 @@ export function AlertDialogAction({
       }}
       className={cn(
         "min-h-[48px] items-center justify-center rounded-control px-5",
-        destructive ? "bg-sindoor active:opacity-90" : "bg-lime active:bg-lime-strong",
+        destructive ? "bg-sindoor-filled active:opacity-90" : "bg-lime active:bg-lime-strong",
         className,
       )}
       {...props}

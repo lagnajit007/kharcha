@@ -152,7 +152,7 @@ export default function ManageItems() {
           Add
         </Button>
       </View>
-      {error && <Text className="px-5 text-sindoor">{error}</Text>}
+      {error && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="px-5 text-sindoor">{error}</Text>}
 
       {selected ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-4 px-5 pb-12">

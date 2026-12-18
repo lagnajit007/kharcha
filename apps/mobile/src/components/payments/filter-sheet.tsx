@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
-import { View } from "react-native";
+import { STAGE_MOTION } from "@/components/ui/motion";
+import { useEffect, useMemo, useState } from "react";
+import { BackHandler, View } from "react-native";
 import {
   BottomSheetBackdrop,
   BottomSheetModal,
@@ -14,7 +15,7 @@ import { DATE_PRESETS, datePresetRange, type DatePreset } from "@/lib/days";
 import { parseRupees } from "@/lib/money";
 import { UPI_APPS } from "@/lib/starter";
 import { useNow } from "@/hooks/use-now";
-import { Button, Chip, SearchField, Text } from "@/components/ui/primitives";
+import { Button, Chip, SearchField, Text, cn, fieldBorder, inputClass } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
 
 export type StagedFilters = {
@@ -68,6 +69,17 @@ export function activeAdvancedCount(s: StagedFilters): number {
   return n;
 }
 
+function amountFilterError(s: StagedFilters): string | null {
+  const minText = s.minRupees.trim();
+  const maxText = s.maxRupees.trim();
+  const min = minText ? parseRupees(minText) : null;
+  const max = maxText ? parseRupees(maxText) : null;
+  if (minText && min === null) return "Enter a valid minimum amount greater than zero, with up to two decimal places.";
+  if (maxText && max === null) return "Enter a valid maximum amount greater than zero, with up to two decimal places.";
+  if (min !== null && max !== null && min > max) return "Minimum amount must be less than or equal to maximum amount.";
+  return null;
+}
+
 const backdrop = (props: React.ComponentProps<typeof BottomSheetBackdrop>) => (
   <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} />
 );
@@ -85,11 +97,13 @@ const handle = () => (
  * category & merchant pickers, live SQLite match count, Reset, and explicit Apply.
  */
 export function FilterSheet({
+  onClose,
   sheetRef,
   applied,
   query,
   onApply,
 }: {
+  onClose: () => void;
   sheetRef: React.RefObject<BottomSheetModal | null>;
   applied: StagedFilters;
   query: string;
@@ -101,9 +115,20 @@ export function FilterSheet({
   const categories = useQuery(listCategories);
   const shops = useQuery(listShops);
 
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!visible) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      sheetRef.current?.dismiss();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, sheetRef]);
+  const [focus, setFocus] = useState<"min" | "max" | null>(null);
   const [draft, setDraft] = useState<StagedFilters>(applied);
   const [catSearch, setCatSearch] = useState("");
   const [shopSearch, setShopSearch] = useState("");
+  const amountError = amountFilterError(draft);
 
   const draftSql = useMemo(() => toPaymentFilters(draft, query, now), [draft, query, now]);
   const matchCount = useQuery((db) => countPayments(db, draftSql), [draftSql]);
@@ -128,16 +153,25 @@ export function FilterSheet({
 
   return (
     <BottomSheetModal
+      animationConfigs={STAGE_MOTION.sheetSpring}
       ref={sheetRef}
       snapPoints={["88%"]}
       enableDynamicSizing={false}
       backdropComponent={backdrop}
       backgroundComponent={surfaceBg}
       handleComponent={handle}
+      enableBlurKeyboardOnGesture
+      keyboardBlurBehavior="restore"
       keyboardBehavior="interactive"
       android_keyboardInputMode="adjustResize"
+      onDismiss={() => {
+        onClose();
+        setVisible(false);
+        setFocus(null);
+      }}
       onChange={(idx) => {
-        if (idx >= 0) {
+        if (idx >= 0 && !visible) {
+          setVisible(true);
           setDraft(applied);
           setCatSearch("");
           setShopSearch("");
@@ -263,7 +297,9 @@ export function FilterSheet({
                 keyboardType="numeric"
                 value={draft.minRupees}
                 onChangeText={(v) => setDraft((d) => ({ ...d, minRupees: v }))}
-                className="min-h-12 flex-1 rounded-input bg-surface-muted px-4 font-sans text-body text-text"
+                onFocus={() => setFocus("min")}
+                onBlur={() => setFocus(null)}
+                className={cn(inputClass, "flex-1", fieldBorder(focus === "min", !!amountError))}
               />
               <BottomSheetTextInput
                 accessibilityLabel="Maximum amount"
@@ -272,9 +308,16 @@ export function FilterSheet({
                 keyboardType="numeric"
                 value={draft.maxRupees}
                 onChangeText={(v) => setDraft((d) => ({ ...d, maxRupees: v }))}
-                className="min-h-12 flex-1 rounded-input bg-surface-muted px-4 font-sans text-body text-text"
+                onFocus={() => setFocus("max")}
+                onBlur={() => setFocus(null)}
+                className={cn(inputClass, "flex-1", fieldBorder(focus === "max", !!amountError))}
               />
             </View>
+            {amountError && (
+              <Text className="text-label text-sindoor" accessibilityRole="alert" accessibilityLiveRegion="polite">
+                {amountError}
+              </Text>
+            )}
           </View>
 
           <View className="gap-2">
@@ -297,12 +340,13 @@ export function FilterSheet({
           style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
         >
           <Button
+            disabled={amountError !== null}
             onPress={() => {
               onApply(draft);
               sheetRef.current?.dismiss();
             }}
           >
-            {`Show ${matchCount} ${matchCount === 1 ? "payment" : "payments"}`}
+            {amountError ? "Fix amount filters" : `Show ${matchCount} ${matchCount === 1 ? "payment" : "payments"}`}
           </Button>
         </View>
       </View>

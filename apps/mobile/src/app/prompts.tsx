@@ -140,7 +140,7 @@ export default function PromptsAndRules() {
                       },
                     ])
                   }
-                  className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
+                  className="h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
                 >
                   <Delete size={18} className="text-sindoor" />
                 </Pressable>

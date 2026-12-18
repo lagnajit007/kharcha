@@ -42,10 +42,10 @@ const native = Platform.OS === "android" ? requireOptionalNativeModule<NativeNot
 export const NOTIFICATIONS_ENABLED_KEY = "notifications.enabled";
 
 export const notificationCaptureAvailable = () =>
-  typeof native?.hasNotificationAccess === "function" && typeof native?.drainNotifications === "function";
+  __DEV__ && typeof native?.hasNotificationAccess === "function" && typeof native?.drainNotifications === "function";
 
 export const hasNotificationAccess = () =>
-  typeof native?.hasNotificationAccess === "function" ? native.hasNotificationAccess() : false;
+  __DEV__ && typeof native?.hasNotificationAccess === "function" ? native.hasNotificationAccess() : false;
 
 export const getNotificationHealth = (): NotificationHealth | null =>
   typeof native?.getNotificationHealth === "function" ? native.getNotificationHealth() : null;
@@ -55,11 +55,12 @@ export const openNotificationSettings = () => native?.openNotificationSettings?.
 export const openAppInfoSettings = () => native?.openAppInfoSettings?.();
 export const clearNotificationQueue = () => native?.clearNotificationQueue?.();
 
-export const isNotificationsEnabled = (db: Db) => getSetting(db, NOTIFICATIONS_ENABLED_KEY, "0") === "1";
+export const isNotificationsEnabled = (db: Db) => __DEV__ && getSetting(db, NOTIFICATIONS_ENABLED_KEY, "0") === "1";
 
 export function setNotificationsEnabled(db: Db, on: boolean) {
-  setSetting(db, NOTIFICATIONS_ENABLED_KEY, on ? "1" : "0");
-  native?.setNotificationCaptureEnabled?.(on);
+  const enabled = __DEV__ && on;
+  setSetting(db, NOTIFICATIONS_ENABLED_KEY, enabled ? "1" : "0");
+  native?.setNotificationCaptureEnabled?.(enabled);
 }
 
 export const onNewNotification = (listener: () => void) =>

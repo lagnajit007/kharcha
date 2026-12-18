@@ -2,21 +2,18 @@ export type BundledBrand = {
   key: string;
   displayName: string;
   domain: string;
-  /** Brand tint used as the deterministic crisp badge background when no downloaded raster/SVG logo is cached. */
+  /** Brand tint used for the generic monogram badge. This is not a logo asset. */
   accentHex: string;
   /** Short 1-2 character monogram for the verified bundled badge. */
   monogram: string;
   category: string;
   aliases: string[];
   handles: string[];
-  /** Optional Simple Icons slug when different from `key`. */
-  simpleIconSlug?: string;
 };
 
 /**
- * Verified local brand registry (tier 2 in MerchantAvatar, tier 3 in identity resolution).
- * Works 100% offline. Unseen merchants still resolve dynamically via extraction, normalization,
- * and asynchronous pluggable external discovery.
+ * Local identity metadata and conservative matching aliases. Names and colors do not establish
+ * rights to redistribute a brand's trademark artwork. Identity matching works fully offline.
  */
 export const BUNDLED_BRANDS: BundledBrand[] = [
   {
@@ -353,18 +350,16 @@ export function matchBundledBrand(canonicalKey: string, vpaBrandSlug: string | n
   }
   const lower = canonicalKey.toLowerCase();
   const exact = BY_ALIAS.get(lower);
-  if (exact) return exact;
-  // Whole-word token match (e.g. "swiggy bangalore" -> Swiggy)
-  const words = lower.split(/\s+/).filter(Boolean);
-  for (const w of words) {
-    const hit = BY_ALIAS.get(w);
-    if (hit) return hit;
-  }
-  // Bank-truncated prefix match (e.g. "snapmint financi" -> Snapmint) for prefixes >= 7 chars
+  if (exact && !(AMBIGUOUS_SINGLE_WORDS.has(lower) && !vpaBrandSlug)) return exact;
+  // Bank-truncated merchant names are accepted only as a prefix of a configured multi-word alias.
+  // Never search arbitrary words inside a person or merchant name for a brand token.
   if (lower.length >= 7) {
     for (const [alias, brand] of BY_ALIAS) {
-      if (alias.startsWith(lower)) return brand;
+      if (alias.length > lower.length && alias.startsWith(lower) && alias.includes(" ")) return brand;
     }
   }
   return null;
 }
+
+// Names that are also common personal names or generic organizations need a corroborating brand VPA.
+const AMBIGUOUS_SINGLE_WORDS = new Set(["ola", "apple", "google", "apollo"]);

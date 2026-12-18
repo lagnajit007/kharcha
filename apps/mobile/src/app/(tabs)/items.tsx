@@ -1,9 +1,12 @@
+import { useDockPadding } from "@/components/navigation/dock";
+import { Segments } from "@/components/ui/controls";
 import { useState } from "react";
 import { Alert, Pressable, ScrollView, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
 import {
   countTaggedPayments,
+  countPayments,
   deleteGoal,
   itemBreakdowns,
   listCategories,
@@ -12,23 +15,29 @@ import {
   upsertGoal,
 } from "@/db/repo";
 import { formatINRCompact, parseRupees } from "@/lib/money";
+import { BETA_FEATURES } from "@/lib/features";
 import { monthName } from "@/lib/days";
 import { appLabel, categoryColour, itemEmoji } from "@/lib/starter";
 import { useNow } from "@/hooks/use-now";
 import { ChartColumn, ChevronRight } from "@/components/ui/icons";
-import { Button, Chip, Divider, Section, Text, cn, inputClass } from "@/components/ui/primitives";
+import { FieldMessage, Button, Chip, Divider, Empty, Section, Text, cn, inputClass } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
 import { Screen } from "@/components/ui/screen";
 import { GoalCard } from "@/components/kharcha/goal-card";
+import { IllustrationView } from "@/components/kharcha/illustrations";
 
 const TAGGED_NEEDED = 5;
 
 type Tab = "item" | "category" | "shop" | "app";
-const TABS: { id: Tab; label: string; hint: string }[] = [
+const TABS: { id: Tab; label: string; hint: string; weight?: number }[] = [
   { id: "item", label: "Items", hint: "Specific goods & services you bought" },
-  { id: "category", label: "Categories", hint: "Broader groups across items" },
-  { id: "shop", label: "Shops", hint: "Payees and merchants you paid" },
-  { id: "app", label: "Apps", hint: "UPI apps and payment rails" },
+  { id: "category", weight: 1.35, label: "Categories", hint: "Broader groups across items" },
+  ...(BETA_FEATURES.itemExtraTabs
+    ? ([
+        { id: "shop", label: "Shops", hint: "Payees and merchants you paid" },
+        { id: "app", label: "Apps", hint: "UPI apps and payment rails" },
+      ] as const)
+    : []),
 ];
 
 type BarRow = {
@@ -40,8 +49,9 @@ type BarRow = {
   onPress: () => void;
 };
 
-/** Items & habits (PRD E1, E3, E4). Shows breakdowns after 5 tagged payments plus monthly goals. */
+/** Item, category and merchant insights for recorded payments. */
 export default function Items() {
+  const paddingBottom = useDockPadding();
   const { mutate } = useDb();
   const now = useNow();
   const colors = useThemeColors();
@@ -54,6 +64,8 @@ export default function Items() {
   const [goalError, setGoalError] = useState<string>();
 
   const tagged = useQuery(countTaggedPayments);
+  const paymentCount = useQuery(countPayments);
+  const untaggedCount = useQuery((db) => countPayments(db, { status: "untagged" }));
   const data = useQuery((db) => itemBreakdowns(db, monthOffset, now), [monthOffset, now]);
   const goals = useQuery((db) => listGoalsWithProgress(db, now), [now]);
   const allItems = useQuery((db) => listItems(db, { includeArchived: false }));
@@ -119,20 +131,42 @@ export default function Items() {
 
   const activeTab = TABS.find((t) => t.id === tab) ?? TABS[0]!;
 
+  if (paymentCount === 0) {
+    return (
+      <Screen title="Items" bottomInset={false}>
+        <ScrollView contentContainerStyle={{ paddingBottom, flexGrow: 1 }}>
+          <Empty
+            layout="centered"
+            illustration="emptyItemsStack"
+            title="Your top items will show here"
+            body="Tag 5 payments to see where your money buys most."
+            action={
+              <View className="w-full items-center gap-3">
+                <Text variant="caption">0 of {TAGGED_NEEDED} tagged</Text>
+              </View>
+            }
+          />
+        </ScrollView>
+      </Screen>
+    );
+  }
+
   return (
     <Screen title="Items" bottomInset={false}>
-      <ScrollView contentContainerClassName="gap-3 px-5 pb-28">
+      <ScrollView contentContainerStyle={{ paddingBottom }} contentContainerClassName="gap-3 px-5">
         <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row gap-2">
             <Chip label={monthName(now, 0)} selected={monthOffset === 0} onPress={() => setMonthOffset(0)} />
             <Chip label={monthName(now, -1)} selected={monthOffset === -1} onPress={() => setMonthOffset(-1)} />
           </View>
-          <Button variant="secondary" size="md" onPress={() => router.push("/recap")}>
-            Recap
-          </Button>
+          {BETA_FEATURES.monthlyRecap && (
+            <Button variant="secondary" size="md" onPress={() => router.push("/recap")}>
+              Recap
+            </Button>
+          )}
         </View>
 
-        {left > 0 && (
+        {left > 0 ? (
           <View className="gap-2 rounded-card border border-border bg-surface p-4">
             <View className="flex-row items-center gap-2.5">
               <View className="h-9 w-9 items-center justify-center rounded-tile bg-lime-soft">
@@ -143,44 +177,25 @@ export default function Items() {
                   {tagged} of {TAGGED_NEEDED} payments tagged
                 </Text>
                 <Text variant="caption">
-                  Tag {left} more to build clearer item price & habit trends.
+                  {untaggedCount > 0
+                    ? "Review untagged payments to build clearer item price insights."
+                    : "Add and tag another payment to build clearer item price insights."}
                 </Text>
               </View>
             </View>
-            <Button variant="secondary" size="md" onPress={() => router.navigate({ pathname: "/payments", params: { status: "untagged" } })}>
-              Tag payments
-            </Button>
+            {untaggedCount > 0 && (
+              <Button
+                variant="secondary"
+                onPress={() => router.navigate({ pathname: "/payments", params: { status: "untagged" } })}
+              >
+                Review untagged payments
+              </Button>
+            )}
           </View>
-        )}
+        ) : null}
 
         <View className="gap-1.5">
-          <View className="flex-row rounded-full bg-surface-muted p-1">
-            {TABS.map((t) => {
-              const active = tab === t.id;
-              return (
-                <Pressable
-                  key={t.id}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => setTab(t.id)}
-                  className={cn(
-                    "min-h-10 items-center justify-center rounded-full px-2",
-                    t.id === "category" ? "flex-[1.35]" : "flex-1",
-                    active && "border border-border/60 bg-surface",
-                  )}
-                >
-                  <Text
-                    variant="label"
-                    maxFontSizeMultiplier={1.15}
-                    className={active ? "text-neem" : "text-text-muted"}
-                    numberOfLines={1}
-                  >
-                    {t.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Segments options={TABS} value={tab} onChange={setTab} />
           <Text variant="caption" className="px-1">
             {activeTab.hint}
           </Text>
@@ -195,7 +210,15 @@ export default function Items() {
           }
         >
           {rows.length === 0 ? (
-            <Text variant="caption">Nothing tagged for this month yet.</Text>
+            <View className="items-center gap-2 px-4 py-4">
+              <IllustrationView id="emptyItemsStack" maxWidth={126} maxHeight={122} />
+              <Text variant="body-strong" className="text-center">
+                Nothing tagged for this month yet
+              </Text>
+              <Text variant="caption" className="text-center">
+                Tag a payment to see item insights here.
+              </Text>
+            </View>
           ) : (
             rows.map((r, i) => (
               <View key={r.key}>
@@ -229,102 +252,104 @@ export default function Items() {
           )}
         </Section>
 
-        <Section
-          title="Habit goals"
-          action={
-            <Button
-              variant="tertiary"
-              size="md"
-              onPress={() => {
-                setAddingGoal((v) => !v);
-                setGoalError(undefined);
-              }}
-            >
-              {addingGoal ? "Cancel" : "+ Set goal"}
-            </Button>
-          }
-        >
-          {addingGoal && (
-            <View className="gap-3 rounded-input bg-surface-muted p-3">
-              <View className="flex-row gap-2">
-                <Chip
-                  label="Item"
-                  selected={goalType === "item"}
-                  onPress={() => {
-                    setGoalType("item");
-                    setPickedId(null);
-                  }}
-                />
-                <Chip
-                  label="Category"
-                  selected={goalType === "category"}
-                  onPress={() => {
-                    setGoalType("category");
-                    setPickedId(null);
-                  }}
-                />
-              </View>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
-                {(goalType === "item" ? allItems : allCategories).map((entry) => (
-                  <Chip
-                    key={entry.id}
-                    label={entry.name}
-                    emoji={goalType === "item" ? itemEmoji(entry.name) : undefined}
-                    selected={pickedId === entry.id}
-                    onPress={() => setPickedId(entry.id)}
-                  />
-                ))}
-              </ScrollView>
-              <TextInput
-                accessibilityLabel="Monthly limit in rupees"
-                placeholder="Monthly limit (₹), e.g. 1500"
-                placeholderTextColor={colors.textFaint}
-                keyboardType="decimal-pad"
-                value={limitRupees}
-                onChangeText={setLimitRupees}
-                className={inputClass}
-              />
-              {goalError && <Text className="text-label text-sindoor">{goalError}</Text>}
-              <Button size="md" onPress={saveGoal}>
-                Save goal
+        {BETA_FEATURES.goals && (
+          <Section
+            title="Habit goals"
+            action={
+              <Button
+                variant="tertiary"
+                size="md"
+                onPress={() => {
+                  setAddingGoal((v) => !v);
+                  setGoalError(undefined);
+                }}
+              >
+                {addingGoal ? "Cancel" : "+ Set goal"}
               </Button>
-            </View>
-          )}
-
-          {goals.length === 0 && !addingGoal ? (
-            <Text variant="caption">
-              Set a monthly limit on an item or category to watch habits calmly without surprise alerts.
-            </Text>
-          ) : (
-            <View className="gap-3">
-              {goals.map((g) => (
-                <Pressable
-                  key={g.id}
-                  onPress={() => {
-                    if (g.itemId) router.push({ pathname: "/item/[id]", params: { id: String(g.itemId) } });
-                  }}
-                  onLongPress={() =>
-                    Alert.alert("Remove goal?", `Stop tracking the monthly limit for ${g.name}?`, [
-                      { text: "Keep", style: "cancel" },
-                      { text: "Remove", style: "destructive", onPress: () => mutate((db) => deleteGoal(db, g.id)) },
-                    ])
-                  }
-                >
-                  <GoalCard
-                    name={g.name}
-                    emoji={g.itemId ? itemEmoji(g.name, g.categoryName) : "🎯"}
-                    spentPaise={g.spentPaise}
-                    limitPaise={g.limitPaise ?? 0}
-                    spentCount={g.count}
-                    limitCount={g.limitCount ?? undefined}
-                    countLabel={g.count ? `${g.count}×` : undefined}
+            }
+          >
+            {addingGoal && (
+              <View className="gap-3 rounded-input bg-surface-muted p-3">
+                <View className="flex-row gap-2">
+                  <Chip
+                    label="Item"
+                    selected={goalType === "item"}
+                    onPress={() => {
+                      setGoalType("item");
+                      setPickedId(null);
+                    }}
                   />
-                </Pressable>
-              ))}
-              {goals.length > 0 && <Text variant="caption">Hold a goal card to remove it.</Text>}
-            </View>
-          )}
-        </Section>
+                  <Chip
+                    label="Category"
+                    selected={goalType === "category"}
+                    onPress={() => {
+                      setGoalType("category");
+                      setPickedId(null);
+                    }}
+                  />
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+                  {(goalType === "item" ? allItems : allCategories).map((entry) => (
+                    <Chip
+                      key={entry.id}
+                      label={entry.name}
+                      emoji={goalType === "item" ? itemEmoji(entry.name) : undefined}
+                      selected={pickedId === entry.id}
+                      onPress={() => setPickedId(entry.id)}
+                    />
+                  ))}
+                </ScrollView>
+                <TextInput
+                  accessibilityLabel="Monthly limit in rupees"
+                  placeholder="Monthly limit (₹), e.g. 1500"
+                  placeholderTextColor={colors.textFaint}
+                  keyboardType="decimal-pad"
+                  value={limitRupees}
+                  onChangeText={setLimitRupees}
+                  className={inputClass}
+                />
+                {goalError && <FieldMessage error>{goalError}</FieldMessage>}
+                <Button size="md" onPress={saveGoal}>
+                  Save goal
+                </Button>
+              </View>
+            )}
+
+            {goals.length === 0 && !addingGoal ? (
+              <Text variant="caption">
+                Set a monthly limit on an item or category to watch habits calmly without surprise alerts.
+              </Text>
+            ) : (
+              <View className="gap-3">
+                {goals.map((g) => (
+                  <Pressable
+                    key={g.id}
+                    onPress={() => {
+                      if (g.itemId) router.push({ pathname: "/item/[id]", params: { id: String(g.itemId) } });
+                    }}
+                    onLongPress={() =>
+                      Alert.alert("Remove goal?", `Stop tracking the monthly limit for ${g.name}?`, [
+                        { text: "Keep", style: "cancel" },
+                        { text: "Remove", style: "destructive", onPress: () => mutate((db) => deleteGoal(db, g.id)) },
+                      ])
+                    }
+                  >
+                    <GoalCard
+                      name={g.name}
+                      emoji={g.itemId ? itemEmoji(g.name, g.categoryName) : "🎯"}
+                      spentPaise={g.spentPaise}
+                      limitPaise={g.limitPaise ?? 0}
+                      spentCount={g.count}
+                      limitCount={g.limitCount ?? undefined}
+                      countLabel={g.count ? `${g.count}×` : undefined}
+                    />
+                  </Pressable>
+                ))}
+                {goals.length > 0 && <Text variant="caption">Hold a goal card to remove it.</Text>}
+              </View>
+            )}
+          </Section>
+        )}
 
         <View className="items-start pt-1">
           <Button variant="tertiary" size="md" onPress={() => router.push("/manage-items")}>

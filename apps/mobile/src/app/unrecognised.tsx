@@ -7,7 +7,6 @@ import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { useNow } from "@/hooks/use-now";
 import { Button, Card, Empty, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
-import { ShieldCheck } from "@/components/ui/icons";
 
 /**
  * Unrecognised messages (PRD B9): bank SMS that look like a payment but couldn't be read. Nothing is
@@ -24,7 +23,7 @@ export default function Unrecognised() {
       <FlatList
         data={rows}
         keyExtractor={(r) => String(r.id)}
-        contentContainerClassName="gap-3 px-5 pb-28"
+        contentContainerClassName="flex-grow gap-3 px-5 pb-28"
         ListHeaderComponent={
           rows.length ? (
             <Text variant="caption" className="pb-1">
@@ -35,9 +34,10 @@ export default function Unrecognised() {
         }
         ListEmptyComponent={
           <Empty
-            icon={<ShieldCheck size={24} className="text-text-muted" />}
-            title="Nothing to check"
-            body="Every bank SMS so far was read, or wasn't a payment."
+            layout="centered"
+            illustration="unrecognisedInbox"
+            title="No unrecognised messages"
+            body="There are no unreadable bank messages to review right now."
           />
         }
         renderItem={({ item: r }) => (

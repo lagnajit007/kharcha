@@ -14,6 +14,44 @@ import { Button, Input, Section, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 
 export default function AiSettingsScreen() {
+  return __DEV__ ? <AiSettingsDevelopmentScreen /> : <AiSettingsUnavailableScreen />;
+}
+
+function AiSettingsUnavailableScreen() {
+  function confirmRemove() {
+    Alert.alert("Remove saved Gemini key?", "Kharcha won't use this key in the V1 release.", [
+      { text: "Keep", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await deleteGeminiApiKey();
+            Alert.alert("Key removed", "The saved Gemini key was removed from this phone.");
+          } catch {
+            Alert.alert("Could not remove key", "The saved Gemini key is still on this phone.");
+          }
+        },
+      },
+    ]);
+  }
+
+  return (
+    <Screen title="AI receipt fallback" showSettings={false}>
+      <View className="gap-3 px-5">
+        <Text>
+          AI receipt reading isn&apos;t included in this Kharcha release. Receipt content won&apos;t be sent to Google.
+          Any key saved earlier stays on this phone and is not used.
+        </Text>
+        <Button variant="destructive" onPress={confirmRemove}>
+          Remove saved Gemini key
+        </Button>
+      </View>
+    </Screen>
+  );
+}
+
+function AiSettingsDevelopmentScreen() {
   const { mutate } = useDb();
   const { notify } = usePaymentsUi();
   const enabled = useQuery((db) => getSetting(db, AI_RECEIPT_ENABLED_KEY, "0") === "1");
@@ -145,7 +183,7 @@ export default function AiSettingsScreen() {
             )}
           </View>
 
-          {statusNote && <Text className="text-label text-credit">{statusNote}</Text>}
+          {statusNote && <Text accessibilityLiveRegion="polite" className="text-label text-credit">{statusNote}</Text>}
 
           <Button variant="secondary" size="md" loading={busy} onPress={saveAndTest}>
             {busy ? "Checking key…" : "Save & test key"}

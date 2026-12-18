@@ -52,6 +52,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
   const [locked, setLocked] = useState(settings.enabled);
   const [covered, setCovered] = useState(false);
   const backgroundedAt = useRef<number | null>(null);
+  const unlock = useCallback(() => setLocked(false), []);
 
   useEffect(() => {
     if (settings.enabled) ScreenCapture.preventScreenCaptureAsync("lock").catch(() => {});
@@ -118,7 +119,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
       >
         {children}
       </View>
-      {settings.enabled && locked && <LockScreen biometric={settings.biometric} onUnlock={() => setLocked(false)} />}
+      {settings.enabled && locked && <LockScreen biometric={settings.biometric} onUnlock={unlock} />}
       {settings.enabled && covered && !locked && <View className="absolute inset-0 bg-canvas" style={ON_TOP} />}
     </LockContext.Provider>
   );
@@ -135,18 +136,24 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
   const [showHelp, setShowHelp] = useState(false);
 
   const tryBiometric = useCallback(async () => {
-    const ok = (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
-    if (!ok) return;
-    const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: "Unlock Kharcha",
-      cancelLabel: "Use PIN",
-      disableDeviceFallback: true,
-    });
-    if (result.success) onUnlock();
+    try {
+      const ok = (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
+      if (!ok) return setError("Fingerprint or face unlock isn't available. Enter your PIN instead.");
+      const result = await LocalAuthentication.authenticateAsync({
+        promptMessage: "Unlock Kharcha",
+        cancelLabel: "Use PIN",
+        disableDeviceFallback: true,
+      });
+      if (result.success) onUnlock();
+    } catch {
+      setError("Fingerprint or face unlock couldn't start. Enter your PIN instead.");
+    }
   }, [onUnlock]);
 
   useEffect(() => {
-    if (biometric) tryBiometric();
+    if (!biometric) return;
+    const timer = setTimeout(() => void tryBiometric(), 0);
+    return () => clearTimeout(timer);
   }, [biometric, tryBiometric]);
 
   // The digits live in a ref so fast taps never build on a stale render, and taps made while a
@@ -169,7 +176,12 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
     checking.current = true;
     try {
       const record = await readPin();
-      if (!record || !readyToCheck(next, record)) return;
+      if (!record) {
+        setError("Kharcha couldn't read the saved PIN. Reopen the app and try again.");
+        show("");
+        return;
+      }
+      if (!readyToCheck(next, record)) return;
       await new Promise((r) => setTimeout(r, 16)); // let the last dot paint before the check
       if (verifyPin(next, record)) return onUnlock();
       // A wrong PIN of the stored length, or 6 digits for older records, starts over.
@@ -177,6 +189,9 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
         show("");
         setError("Wrong PIN. Try again.");
       }
+    } catch {
+      show("");
+      setError("Kharcha couldn't check that PIN. Reopen the app and try again.");
     } finally {
       checking.current = false;
     }
@@ -234,10 +249,9 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
       </Button>
       {showHelp && (
         <Text variant="caption" className="text-center">
-          {biometric ? "Use your fingerprint to unlock. " : ""}Your data is encrypted with no way around the lock.
-          Without the PIN
-          {biometric ? " or fingerprint" : ""}, the only option is restoring a backup (coming in a later update) after
-          reinstalling.
+          {biometric ? "Try your fingerprint first. " : ""}Kharcha cannot reset this PIN while locked. Without the PIN
+          {biometric ? " or fingerprint" : ""}, your only recovery is to reinstall Kharcha and restore an encrypted
+          backup. Any changes made since that backup will be lost.
         </Text>
       )}
     </View>

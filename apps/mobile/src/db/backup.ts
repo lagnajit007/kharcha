@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, notLike, sql } from "drizzle-orm";
 import { formatTime, istDayKey } from "../lib/days";
 import { appLabel } from "../lib/starter";
 import { invalidateMerchantCache } from "../merchants/resolver";
@@ -41,7 +41,7 @@ export type BackupSnapshot = {
   };
 };
 
-function wipeAllTables(tx: Db) {
+function wipeAllTables(tx: Db, preserveDeviceLock = false) {
   tx.run(sql`delete from payment_fts`);
   tx.delete(goal).run();
   tx.delete(autoRule).run();
@@ -56,7 +56,8 @@ function wipeAllTables(tx: Db) {
   tx.delete(item).run();
   tx.delete(category).run();
   tx.delete(account).run();
-  tx.delete(setting).run();
+  if (preserveDeviceLock) tx.delete(setting).where(notLike(setting.key, "lock.%")).run();
+  else tx.delete(setting).run();
 }
 
 export function exportBackupSnapshot(db: Db, now = Date.now()): BackupSnapshot {
@@ -228,7 +229,8 @@ export function restoreBackupSnapshot(
     const t = snap.tables;
 
     if (mode === "replace") {
-      wipeAllTables(tx);
+      // Lock preferences and their PIN live on this device, not in the portable backup.
+      wipeAllTables(tx, true);
 
       const categoryIds = new Set(t.categories.map((row) => row.id));
       const itemIds = new Set(t.items.map((row) => row.id));
@@ -806,13 +808,24 @@ export function restoreBackupSnapshot(
 }
 
 function csvCell(value: string | number | null | undefined): string {
-  const s = value === null || value === undefined ? "" : String(value);
+  let s = value === null || value === undefined ? "" : String(value);
+  // Spreadsheet apps may execute cells beginning with formula markers. Treat leading
+  // whitespace/control characters as part of the prefix so those values stay inert too.
+  if (/^[\u0000-\u0020]*[=+\-@]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 /** RFC-4180 CSV export of every payment (PRD F3). */
 export function exportPaymentsCsv(db: Db): string {
-  const rows = listPayments(db, {}, 100_000);
+  const rows = [] as ReturnType<typeof listPayments>;
+  const pageSize = 500;
+  let offset = 0;
+  while (true) {
+    const page = listPayments(db, {}, pageSize, offset);
+    rows.push(...page);
+    if (page.length < pageSize) break;
+    offset += page.length;
+  }
   const header = [
     "Date",
     "Time",

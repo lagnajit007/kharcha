@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { formatINR } from "@/lib/money";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import type { PaymentRow } from "@/db/repo";
 import { formatTime } from "@/lib/days";
-import { appLabel, itemEmoji } from "@/lib/starter";
+import { appLabel } from "@/lib/starter";
 import { MerchantAvatar } from "./merchant-avatar";
 import { Money } from "@/components/ui/money";
 import { Divider, Text, cn } from "@/components/ui/primitives";
@@ -15,9 +16,7 @@ function detail(p: PaymentRow) {
     const base = p.kind === "reimbursable" ? `Reimbursable${who}` : `Owed${who}`;
     return p.settledAt ? `${base} (settled)` : base;
   }
-  const names = p.lines
-    .filter((l) => l.itemName)
-    .map((l) => `${itemEmoji(l.itemName!)} ${l.itemName}${l.qty > 1 ? ` ×${l.qty}` : ""}`);
+  const names = p.lines.filter((l) => l.itemName).map((l) => `${l.itemName}${l.qty > 1 ? ` ×${l.qty}` : ""}`);
   if (names.length)
     return names.length <= 2 ? names.join(", ") : `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
   if (p.status === "ignored") return "Skipped";
@@ -41,34 +40,50 @@ export function TransactionRow({
   showDivider?: boolean;
   className?: string;
 }) {
+  const { width, fontScale } = useWindowDimensions();
   const credit = p.direction === "credit";
   const untagged = p.status === "untagged" && !credit && p.kind === "spend";
   const where = p.upiApp ? appLabel(p.upiApp) : p.accountLabel;
+  const amount = formatINR(p.amountPaise);
+  const stacked = (width - (actions ? 48 : 0) - 112) / fontScale < 108 + (amount.length + Number(credit)) * 10;
+  const summary = detail(p);
   return (
     <View>
       <View className={cn("flex-row items-center gap-1", className)}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${p.shopName ?? "Payment"}, ${credit ? "received " : ""}${p.amountPaise / 100} rupees${untagged ? ", not tagged yet" : ""}`}
+          accessibilityLabel={`${p.shopName ?? "Payment"}, ${credit ? "received" : "paid"} ${amount}, ${summary}, ${formatTime(p.occurredAt)}`}
           accessibilityHint={untagged ? "Opens What was it" : "Opens payment details"}
           onPress={() => onPress(p)}
-          className="min-h-16 flex-1 flex-row items-center gap-3 rounded-tile px-2 py-2 active:bg-surface-muted"
+          className="min-h-[72px] flex-1 flex-row items-center gap-3 rounded-tile px-1 py-3 active:bg-surface-muted"
         >
           <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} untagged={untagged} />
-          <View className="flex-1 gap-0.5">
-            <Text variant="body-strong" numberOfLines={1}>
-              {p.shopName ?? "Unknown payee"}
-            </Text>
-            <Text variant="caption" numberOfLines={1}>
-              {detail(p)} · {formatTime(p.occurredAt)}
-              {where ? ` · ${where}` : ""}
-            </Text>
+          <View className="flex-1 gap-1">
+            <View className="flex-row items-baseline justify-between gap-2">
+              <Text variant="body-strong" className="flex-1" numberOfLines={stacked ? 2 : 1}>
+                {p.shopName ?? "Unknown payee"}
+              </Text>
+              {!stacked && <Money paise={p.amountPaise} credit={credit} className="font-sans-bold" />}
+            </View>
+            {stacked && <Money paise={p.amountPaise} credit={credit} className="font-sans-bold" />}
+            <View className="flex-row items-baseline gap-2">
+              <Text
+                variant="caption"
+                className={cn("flex-1", untagged && "font-sans-semibold text-neem")}
+                numberOfLines={stacked ? 2 : 1}
+              >
+                {summary}
+                {where ? ` \u00b7 ${where}` : ""}
+              </Text>
+              <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
+                {formatTime(p.occurredAt)}
+              </Text>
+            </View>
           </View>
-          <Money paise={p.amountPaise} credit={credit} />
         </Pressable>
         {actions}
       </View>
-      {showDivider && <Divider className="mx-2" />}
+      {showDivider && <Divider className="ml-14 mr-1" />}
     </View>
   );
 }

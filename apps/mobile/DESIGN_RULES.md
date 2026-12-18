@@ -1,5 +1,7 @@
 # Kharcha — UI/UX & Product Design Rules
 
+For mobile visuals, follow [UI_LANGUAGE.md](UI_LANGUAGE.md) first, including its motion, contrast and touch target rules.
+
 **Purpose:** Persistent design and implementation rules for designing, refining, or implementing any Kharcha interface.
 
 **How to use:** Keep this file at `apps/mobile/DESIGN_RULES.md`. Read it before making UI changes. Treat it as the default product-design contract across screens and features. If an existing implementation or product requirement conflicts with a rule, inspect the code and explain the conflict before changing established behaviour.
@@ -108,28 +110,11 @@ Kharcha's primary navigation has three destinations:
 - **Payments:** Transaction management.
 - **Items:** Item or purchase management, following the existing product definition.
 
-Quick Add is an action, not a navigation destination.
+Add payment is an action, not a navigation destination.
 
-### Bottom navigation rules
+### Bottom navigation and Add payment
 
-- Keep Home, Payments, and Items as the three primary navigation destinations unless product requirements explicitly change.
-- Give the three destinations equal navigation importance.
-- Do not place Quick Add as a fourth tab competing with the destinations.
-- Use a separate floating action button (FAB) for Quick Add, positioned above the bottom navigation surface.
-- Respect Android navigation/system-bar insets and ensure the FAB does not cover content.
-- Keep the bottom navigation visually quiet and consistent across primary screens.
-- Clearly distinguish the selected destination using more than color alone where appropriate.
-- Do not add more bottom tabs just because new features are introduced. Prefer contextual navigation within the relevant destination.
-
-### Quick Add
-
-- Make Quick Add accessible from the primary app destinations.
-- Open a compact bottom sheet or the established quick-action surface.
-- Include only actions that the app genuinely supports, such as adding an expense, income, or item.
-- Keep action labels explicit; do not rely on icons alone.
-- Make dismissal, back handling, and outside-tap behaviour consistent with other sheets.
-- If the action requires a multi-step workflow, transition into the existing form rather than overloading the sheet.
-- Avoid a FAB that obscures list rows, keyboard controls, or primary page actions.
+Follow UI_LANGUAGE.md section 5.1. The floating capsule contains three tabs and the separate right-hand lime plus opens Add payment on every tab. Keep existing sheet dismissal and navigation history. Never obscure the last row, system gestures or keyboard controls.
 
 ---
 
@@ -295,6 +280,8 @@ Use one shared merchant-identity system throughout the app.
 
 Build reusable components for patterns used in multiple places.
 
+For payment screens, check the [payment component guide](docs/PAYMENT-COMPONENTS.md) and the development Payment studio first. Reuse existing controls or add a tested variant before introducing a new component. Keep synthetic preview data out of production flows.
+
 Examples:
 
 - Primary, secondary, text, and destructive buttons.
@@ -323,7 +310,7 @@ For each reusable component:
 
 ### Touch and accessibility
 
-- Use comfortable touch targets; aim for approximately 48 dp for primary interactive targets where practical.
+- Give every control a minimum 48 dp touch target, including compact 40 dp visuals.
 - Provide accessible labels for icon-only buttons.
 - Ensure visible focus/pressed/selected/disabled states.
 - Support Android back navigation and keyboard dismissal.
@@ -442,7 +429,7 @@ Never:
 
 - Redesign unrelated screens while implementing a focused request.
 - Change transaction, categorization, tagging, or financial calculations as a side effect of visual work.
-- Add a fourth bottom-navigation destination for Quick Add.
+- Add a fourth bottom-navigation destination for Add payment.
 - Add filters simply because they are technically possible.
 - Put every filter permanently on a data-heavy screen.
 - Use fake transaction data in production UI.

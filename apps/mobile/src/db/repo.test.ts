@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { applyMigration, createTestDb, migrationFiles } from "./test-db";
 import type { Db } from "./types";
 import { autoRule, goal, itemLine, merchantLogo, payment, shop, shopItemStat, shopItemStatCredit, sourceEvent } from "./schema";
+import { istDayKey } from "../lib/days";
 import {
   InputError,
   addItem,
@@ -24,6 +25,7 @@ import {
   listAutoRules,
   listGoalsWithProgress,
   listItems,
+  listDailySpendTotals,
   listOwedToMe,
   listPayments,
   listShopDetails,
@@ -695,6 +697,131 @@ describe("monthSummary (A6)", () => {
     ]);
     expect(s.topCategories[0]).toMatchObject({ name: "Habits", totalPaise: 8000 });
     expect(s.recent[0].id).toBe(transfer);
+  });
+
+  it("allocates receipt discounts so item, category, goal, and trend totals match net spend", async () => {
+    const { db } = await fresh();
+    savePayment(
+      db,
+      {
+        amountPaise: 10_000,
+        discountPaise: 1_000,
+        shopName: "Discount shop",
+        upiApp: "gpay",
+        occurredAt: NOW,
+        lines: [
+          { itemName: "Milk", amountPaise: 6_000 },
+          { itemName: "Cigarettes", amountPaise: 5_000 },
+        ],
+      },
+      NOW,
+    );
+
+    const summary = monthSummary(db, NOW);
+    expect(summary.thisMonthPaise).toBe(10_000);
+    expect(summary.receivedPaise).toBe(0);
+    expect(summary.topItems.map(({ name, totalPaise }) => [name, totalPaise])).toEqual([
+      ["Milk", 5_455],
+      ["Cigarettes", 4_545],
+    ]);
+    expect(summary.topCategories.reduce((sum, row) => sum + row.totalPaise, 0)).toBe(10_000);
+
+    const milk = listItems(db).find((entry) => entry.name === "Milk")!;
+    upsertGoal(db, { itemId: milk.id, limitPaise: 20_000 }, NOW);
+    expect(listGoalsWithProgress(db, NOW)[0]?.spentPaise).toBe(5_455);
+    expect(itemDetail(db, milk.id, NOW)?.thisMonth.totalPaise).toBe(5_455);
+    expect(itemBreakdowns(db, 0, NOW).byItem.reduce((sum, row) => sum + row.totalPaise, 0)).toBe(10_000);
+  });
+
+  it("subtracts refund credits from monthly spend, reports received total, and supports monthOffset", async () => {
+    const { db } = await fresh();
+    savePayment(
+      db,
+      {
+        amountPaise: 50_000,
+        shopName: "Mart",
+        upiApp: "gpay",
+        occurredAt: at("2026-11-10T10:00:00+05:30"),
+        lines: [{ itemName: "Groceries", amountPaise: 50_000 }],
+      },
+      NOW,
+    );
+    const refundId = savePayment(
+      db,
+      {
+        amountPaise: 12_000,
+        shopName: "Mart",
+        upiApp: "gpay",
+        occurredAt: at("2026-11-12T10:00:00+05:30"),
+        lines: [],
+      },
+      NOW,
+    );
+    const friendId = savePayment(
+      db,
+      {
+        amountPaise: 20_000,
+        shopName: "Friend",
+        upiApp: "gpay",
+        occurredAt: at("2026-11-15T10:00:00+05:30"),
+        lines: [],
+      },
+      NOW,
+    );
+    // Mark incoming credits directly as bank SMS capture does.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { sql: rawSql } = require("drizzle-orm");
+    db.run(rawSql`update payment set direction = 'credit', kind = 'refund' where id = ${refundId}`);
+    db.run(rawSql`update payment set direction = 'credit', kind = 'reimbursable' where id = ${friendId}`);
+    savePayment(
+      db,
+      {
+        amountPaise: 30_000,
+        shopName: "Old Shop",
+        upiApp: "gpay",
+        occurredAt: at("2026-10-05T10:00:00+05:30"),
+        lines: [],
+      },
+      NOW,
+    );
+
+    const nov = monthSummary(db, NOW, 0);
+    expect(nov.thisMonthPaise).toBe(38_000);
+    expect(nov.lastMonthPaise).toBe(30_000);
+    expect(nov.receivedPaise).toBe(32_000);
+
+    const oct = monthSummary(db, NOW, -1);
+    expect(oct.thisMonthPaise).toBe(30_000);
+    expect(oct.lastMonthPaise).toBe(0);
+    expect(oct.recent).toHaveLength(1);
+  });
+});
+
+describe("payment history day totals", () => {
+  it("shows the full filtered day total even when the visible history is paged", async () => {
+    const { db } = await fresh();
+    const rows = Array.from({ length: 151 }, (_, index) => ({
+      amountPaise: 1000,
+      occurredAt: NOW - index,
+      createdAt: NOW,
+      updatedAt: NOW,
+    }));
+    for (let offset = 0; offset < rows.length; offset += 100) {
+      db.insert(payment).values(rows.slice(offset, offset + 100)).run();
+    }
+    db.insert(payment)
+      .values({
+        amountPaise: 50_000,
+        direction: "debit",
+        kind: "self_transfer",
+        occurredAt: NOW,
+        createdAt: NOW,
+        updatedAt: NOW,
+      })
+      .run();
+
+    expect(listPayments(db, {}, 150)).toHaveLength(150);
+    expect(listDailySpendTotals(db)[istDayKey(NOW)]).toBe(151_000);
   });
 });
 

@@ -1,0 +1,22 @@
+{
+  "card": 24,
+  "sheet": 32,
+  "input": 16,
+  "tile": 14,
+  "screen": 20,
+  "cardGap": 12,
+  "section": 24,
+  "button": 52,
+  "compact": 40,
+  "nav": 68,
+  "navRadius": 34,
+  "navInset": 7,
+  "navLabelGap": 2,
+  "navLabelLine": 16,
+  "navIcon": 20,
+  "plus": 64,
+  "plusRing": 3,
+  "gap": 8,
+  "clearance": 12,
+  "target": 48
+}

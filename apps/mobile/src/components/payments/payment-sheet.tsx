@@ -1,5 +1,11 @@
+import { SplitProgress } from "./split-progress";
+import { AmountInput } from "./amount-input";
+import { paymentHint } from "./payment-hint";
+import { QuantityStepper } from "@/components/ui/controls";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { Keyboard, Pressable, ScrollView, View, type TextInput } from "react-native";
+import { Keyboard, ScrollView, View, type TextInput } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { causalSpring, causalTiming, MOTION, STAGE_MOTION, useMotionEnabled } from "@/components/ui/motion";
 import * as Crypto from "expo-crypto";
 import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import * as Haptics from "expo-haptics";
@@ -7,9 +13,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDb, useQuery } from "@/db/provider";
 import { InputError, listItems, listShops, savePayment, suggestItems, updatePayment, type PaymentRow } from "@/db/repo";
 import { formatINR, parseRupees } from "@/lib/money";
+import { BETA_FEATURES } from "@/lib/features";
 import { UPI_APPS } from "@/lib/starter";
 import { dispatchPendingAlerts } from "@/capture/alerts";
-import { Button, Chip, Text, cn, inputClass } from "@/components/ui/primitives";
+import { Button, Chip, FieldMessage, Text, cn, fieldBorder, inputClass } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
 import {
   buildInput,
@@ -28,7 +35,7 @@ const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 const fieldClass = inputClass;
 
 /**
- * Quick add (A4) and edit (A5) in one form. For a known shop: amount → tap the shop chip → Save,
+ * Add payment (A4) and edit (A5) in one form. For a known shop: amount → tap the shop chip → Save,
  * with items and UPI app pre-filled from shop memory.
  */
 export function PaymentForm({
@@ -52,10 +59,7 @@ export function PaymentForm({
   const items = useQuery((db) => listItems(db, { includeArchived: false }));
   const seed = editing ?? duplicate ?? null;
 
-  const initialLines = useMemo(
-    () => (seed ? hydrateEditingLines(seed.lines, seed.discountPaise ?? 0) : null),
-    [seed],
-  );
+  const initialLines = useMemo(() => (seed ? hydrateEditingLines(seed.lines, seed.discountPaise ?? 0) : null), [seed]);
 
   const [amountText, setAmountText] = useState(
     seed ? String(seed.amountPaise / 100) : prefillAmountPaise ? String(prefillAmountPaise / 100) : "",
@@ -76,6 +80,11 @@ export function PaymentForm({
   const [submissionKey] = useState(() => Crypto.randomUUID());
   const submissionTimestampRef = useRef<number | null>(null);
   const savingRef = useRef(false);
+  const shopRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const [focus, setFocus] = useState<string | null>(null);
+  const motion = useMotionEnabled();
+  const scale = useSharedValue(1);
+  const saveStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   const amountRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
@@ -160,6 +169,7 @@ export function PaymentForm({
   }
 
   const status = formStatus(amountText, selected, splitText, discountPaise);
+  const hint = paymentHint(amountText, amountPaise, shopName, status);
 
   function save() {
     if (savingRef.current) return;
@@ -191,8 +201,14 @@ export function PaymentForm({
             idempotencyKey: submissionKey,
           });
         }
-        dispatchPendingAlerts(db);
       });
+      // The payment is already committed here. A local notification is optional platform work;
+      // if it fails, do not report the saved payment as a failed save or leave its list stale.
+      try {
+        mutate((currentDb) => dispatchPendingAlerts(currentDb));
+      } catch {
+        // This optional platform step must not change the committed payment's save feedback.
+      }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       onDone(`${editing ? "Updated" : "Saved"} ${formatINR(built.input.amountPaise)} at ${shopName.trim()}`);
     } catch (e) {
@@ -207,45 +223,41 @@ export function PaymentForm({
   return (
     <View className="flex-1">
       <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pb-6">
-        <View className="flex-row items-center justify-between gap-2">
-          <Text variant="title">{editing ? "Edit payment" : duplicate ? "Duplicate payment" : "Quick add"}</Text>
-          {!seed && onPasteReceipt && (
+        <View className="flex-row flex-wrap items-center justify-between gap-2">
+          <Text accessibilityRole="header" variant="title">
+            {editing ? "Edit payment" : duplicate ? "Duplicate payment" : "Add payment"}
+          </Text>
+          {BETA_FEATURES.receiptShareOcr && !seed && onPasteReceipt && (
             <Button variant="tertiary" size="md" onPress={onPasteReceipt}>
               Paste receipt
             </Button>
           )}
         </View>
 
-        <View className="gap-2">
-          <Text variant="label">Amount</Text>
-          <View className="flex-row items-center rounded-input border border-border bg-surface px-3">
-            <Text className="font-sans-semibold text-heading text-text-muted">₹</Text>
-            <BottomSheetTextInput
-              ref={amountRef as never}
-              accessibilityLabel="Amount"
-              keyboardType="decimal-pad"
-              inputMode="decimal"
-              value={amountText}
-              onChangeText={(t) => {
-                setAmountText(t);
-                setSplitText(evenSplit(parseRupees(t), selected, discountPaise));
-              }}
-              placeholder="0"
-              placeholderTextColor={colors.textFaint}
-              className="h-16 flex-1 px-2 font-sans-semibold text-hero text-text"
-            />
-          </View>
-        </View>
+        <AmountInput
+          inSheet
+          ref={amountRef}
+          value={amountText}
+          onNext={() => shopRef.current?.focus()}
+          onChangeText={(t) => {
+            setAmountText(t);
+            setSplitText(evenSplit(parseRupees(t), selected, discountPaise));
+          }}
+        />
 
         <View className="gap-2">
           <Text variant="label">Paid to</Text>
           <BottomSheetTextInput
+            ref={shopRef as never}
             accessibilityLabel="Paid to"
+            returnKeyType="done"
+            onFocus={() => setFocus("shop")}
+            onBlur={() => setFocus(null)}
             placeholder="Shop or person"
             placeholderTextColor={colors.textFaint}
             value={shopName}
             onChangeText={setShopName}
-            className={fieldClass}
+            className={cn(fieldClass, fieldBorder(focus === "shop"))}
             maxLength={120}
           />
           {shopChips.length > 0 && (
@@ -264,7 +276,12 @@ export function PaymentForm({
 
         <View className="gap-2">
           <Text variant="label">Paid with</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerClassName="gap-2"
+          >
             {UPI_APPS.map((a) => (
               <Chip key={a.value} label={a.label} selected={upiApp === a.value} onPress={() => setUpiApp(a.value)} />
             ))}
@@ -272,10 +289,23 @@ export function PaymentForm({
         </View>
 
         <View className="gap-2">
-          <Text variant="label">What did you buy?</Text>
+          <View className="flex-row flex-wrap items-center justify-between gap-1">
+            <Text variant="label">What did you buy?</Text>
+            {selected.length > 0 && (
+              <Text variant="caption" accessibilityLiveRegion="polite">
+                {selected.length} selected
+              </Text>
+            )}
+          </View>
           <View className="flex-row flex-wrap gap-2">
             {visibleItemChips.map((c) => (
-              <Chip key={c.key} label={c.label} selected={selected.includes(c.key)} onPress={() => toggle(c.key)} />
+              <Chip
+                key={c.key}
+                label={c.label}
+                suggested={suggestions.some((s) => keyForItem(s.itemId) === c.key)}
+                selected={selected.includes(c.key)}
+                onPress={() => toggle(c.key)}
+              />
             ))}
           </View>
           <View className="flex-row gap-2">
@@ -285,7 +315,9 @@ export function PaymentForm({
               value={itemDraft}
               onChangeText={setItemDraft}
               onSubmitEditing={addItem}
-              className={cn(fieldClass, "flex-1")}
+              onFocus={() => setFocus("item")}
+              onBlur={() => setFocus(null)}
+              className={cn(fieldClass, fieldBorder(focus === "item"), "flex-1")}
               maxLength={60}
             />
             <Button variant="secondary" onPress={addItem} disabled={!itemDraft.trim()}>
@@ -296,7 +328,9 @@ export function PaymentForm({
 
         {discountPaise > 0 && (
           <View className="flex-row items-center justify-between rounded-input bg-surface-muted px-3 py-2">
-            <Text variant="caption">Receipt discount: -{formatINR(discountPaise)}</Text>
+            <Text className="flex-1" variant="caption">
+              Receipt discount: -{formatINR(discountPaise)}
+            </Text>
             <Button
               variant="tertiary"
               size="md"
@@ -315,29 +349,17 @@ export function PaymentForm({
             <Text className="flex-1" numberOfLines={1}>
               Quantity · {labelFor(selected[0])}
             </Text>
-            <View className="flex-row items-center gap-2">
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Decrease quantity for ${labelFor(selected[0])}`}
-                hitSlop={6}
-                onPress={() => setQtyByKey((q) => ({ ...q, [selected[0]]: Math.max(1, (q[selected[0]] ?? 1) - 1) }))}
-                className="h-10 w-10 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
-              >
-                <Text variant="heading">−</Text>
-              </Pressable>
-              <Text variant="body-strong" className="w-7 text-center" style={{ fontVariant: ["tabular-nums"] }}>
-                {qtyByKey[selected[0]] ?? 1}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Increase quantity for ${labelFor(selected[0])}`}
-                hitSlop={6}
-                onPress={() => setQtyByKey((q) => ({ ...q, [selected[0]]: Math.min(99, (q[selected[0]] ?? 1) + 1) }))}
-                className="h-10 w-10 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
-              >
-                <Text variant="heading">+</Text>
-              </Pressable>
-            </View>
+            <QuantityStepper
+              label={labelFor(selected[0])}
+              value={qtyByKey[selected[0]] ?? 1}
+              max={99}
+              onChange={(delta) =>
+                setQtyByKey((prev) => ({
+                  ...prev,
+                  [selected[0]]: Math.max(1, Math.min(99, (prev[selected[0]] ?? 1) + delta)),
+                }))
+              }
+            />
           </View>
         )}
 
@@ -347,60 +369,36 @@ export function PaymentForm({
             {selected.map((key) => {
               const q = qtyByKey[key] ?? 1;
               return (
-                <View key={key} className="flex-row items-center gap-2">
-                  <Text className="flex-1" numberOfLines={1}>
-                    {labelFor(key)}
-                  </Text>
-                  <View className="flex-row items-center gap-1 rounded-full bg-surface-muted px-1.5 py-1">
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Decrease quantity for ${labelFor(key)}`}
-                      hitSlop={6}
-                      onPress={() => setQtyByKey((prev) => ({ ...prev, [key]: Math.max(1, q - 1) }))}
-                      className="h-9 w-9 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
-                    >
-                      <Text variant="label">−</Text>
-                    </Pressable>
-                    <Text variant="label" className="w-5 text-center" style={{ fontVariant: ["tabular-nums"] }}>
-                      {q}
-                    </Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Increase quantity for ${labelFor(key)}`}
-                      hitSlop={6}
-                      onPress={() => setQtyByKey((prev) => ({ ...prev, [key]: Math.min(99, q + 1) }))}
-                      className="h-9 w-9 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
-                    >
-                      <Text variant="label">+</Text>
-                    </Pressable>
+                <View key={key} className="gap-1">
+                  <Text variant="label">{labelFor(key)}</Text>
+                  <View className="flex-row items-center justify-between gap-2">
+                    <QuantityStepper
+                      label={labelFor(key)}
+                      value={q}
+                      max={99}
+                      onChange={(delta) =>
+                        setQtyByKey((prev) => ({ ...prev, [key]: Math.max(1, Math.min(99, (prev[key] ?? 1) + delta)) }))
+                      }
+                    />
+                    <BottomSheetTextInput
+                      accessibilityLabel={`Amount for ${labelFor(key)}`}
+                      keyboardType="decimal-pad"
+                      value={splitText[key] ?? ""}
+                      onChangeText={(t) => setSplitText({ ...splitText, [key]: t })}
+                      onFocus={() => setFocus(`split:${key}`)}
+                      onBlur={() => setFocus(null)}
+                      className={cn(fieldClass, fieldBorder(focus === `split:${key}`), "flex-1 text-right")}
+                    />
                   </View>
-                  <BottomSheetTextInput
-                    accessibilityLabel={`Amount for ${labelFor(key)}`}
-                    keyboardType="decimal-pad"
-                    value={splitText[key] ?? ""}
-                    onChangeText={(t) => setSplitText({ ...splitText, [key]: t })}
-                    className={cn(fieldClass, "w-28 text-right")}
-                  />
                 </View>
               );
             })}
-            <Text
-              className={status?.state === "ok" ? "text-label text-credit" : "text-label text-sindoor"}
-              accessibilityLiveRegion="polite"
-            >
-              {!status
-                ? "Enter the amount first"
-                : status.state === "ok"
-                  ? "Adds up to the total"
-                  : status.state === "left"
-                    ? `${formatINR(status.diff)} left to assign`
-                    : `${formatINR(status.diff)} over the total`}
-            </Text>
+            {status && amountPaise && <SplitProgress target={amountPaise + discountPaise} status={status} />}
           </View>
         )}
 
         {!editing && (
-          <View className="flex-row gap-2">
+          <View className="flex-row flex-wrap gap-2">
             {["Today", "Yesterday", "2 days ago"].map((label, i) => (
               <Chip key={label} label={label} selected={dayOffset === i} onPress={() => setDayOffset(i)} />
             ))}
@@ -413,7 +411,9 @@ export function PaymentForm({
             accessibilityLabel="Note"
             value={note}
             onChangeText={setNote}
-            className={fieldClass}
+            onFocus={() => setFocus("note")}
+            onBlur={() => setFocus(null)}
+            className={cn(fieldClass, fieldBorder(focus === "note"))}
             maxLength={500}
           />
         </View>
@@ -424,19 +424,24 @@ export function PaymentForm({
         className="gap-2 border-t border-border bg-surface px-5 pt-3"
         style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
       >
-        {error && (
-          <Text className="text-sindoor" accessibilityRole="alert">
-            {error}
-          </Text>
-        )}
-        <Button
-          size="lg"
-          loading={saving}
-          disabled={saving || !amountPaise || !shopName.trim() || (status !== null && status.state !== "ok")}
-          onPress={save}
-        >
-          Save
-        </Button>
+        {!saving && (hint || error) && <FieldMessage error={!hint}>{hint ?? error}</FieldMessage>}
+        <Animated.View style={saveStyle}>
+          <Button
+            size="lg"
+            haptic={false}
+            loading={saving}
+            disabled={saving || !amountPaise || !shopName.trim() || (status !== null && status.state !== "ok")}
+            onPressIn={() => {
+              scale.set(causalTiming(STAGE_MOTION.pressScale, motion, MOTION.buttonPressMs));
+            }}
+            onPressOut={() => {
+              scale.set(causalSpring(1, motion));
+            }}
+            onPress={save}
+          >
+            {saving ? "Saving…" : editing ? "Save changes" : "Save"}
+          </Button>
+        </Animated.View>
       </View>
     </View>
   );

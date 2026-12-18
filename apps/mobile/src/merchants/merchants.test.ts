@@ -1,9 +1,11 @@
 import { eq } from "drizzle-orm";
 import { createTestDb } from "@/db/test-db";
-import { renameShop, seedStarter } from "@/db/repo";
+import { renameShop, seedStarter, setShopMerchantIdentity } from "@/db/repo";
+import { exportBackupSnapshot, restoreBackupSnapshot } from "@/db/backup";
 import { merchantLogo, shop } from "@/db/schema";
 import { extractMerchantFields } from "./extract";
 import { LruCache } from "./lru";
+import { matchBundledBrand } from "./bundled";
 import { canonicalizeName, extractVpaBrandSlug, isHighConfidenceFuzzyMatch, normalizeMerchant } from "./normalize";
 import {
   clearMerchantCacheForTests,
@@ -58,6 +60,18 @@ describe("merchant extraction & normalization (§2–§3)", () => {
     const typo2 = normalizeMerchant(extractMerchantFields({ payee: "Blutokai Coffee" }));
     expect(isHighConfidenceFuzzyMatch(typo1, typo2)).toBe(true);
   });
+
+  it("requires corroboration for ambiguous brand names", () => {
+    expect(matchBundledBrand("ola", null)).toBeNull();
+    expect(matchBundledBrand("ola", "olamoney")?.key).toBe("ola");
+    expect(matchBundledBrand("ola cabs", null)?.key).toBe("ola");
+    expect(matchBundledBrand("apple", null)).toBeNull();
+  });
+
+  it("does not classify synthetic QA labels as individual people", () => {
+    const synthetic = normalizeMerchant(extractMerchantFields({ payee: "Kharcha QA Merchant" }));
+    expect(synthetic.merchantKind).toBe("unknown");
+  });
 });
 
 describe("merchant identity resolver & performance (§3, §5, §6, §10)", () => {
@@ -92,6 +106,32 @@ describe("merchant identity resolver & performance (§3, §5, §6, §10)", () =>
     const logoPerson = db.select().from(merchantLogo).where(eq(merchantLogo.shopId, person.shopId)).get()!;
     expect(logoBiz.status).toBe("pending");
     expect(logoPerson.status).toBe("unavailable");
+  });
+
+  it("keeps user-corrected identity through future resolution and backup restore", async () => {
+    const { db } = await createTestDb();
+    seedStarter(db);
+
+    const person = resolveMerchantIdentity(db, { payee: "Ola" }, T0)!;
+    setShopMerchantIdentity(db, person.shopId, "individual", null, T0 + 1);
+    const correctedPerson = resolveMerchantIdentity(db, { payee: "Ola" }, T0 + 2)!;
+    expect(correctedPerson.shopId).toBe(person.shopId);
+    expect(correctedPerson.merchantKind).toBe("individual");
+    expect(getMerchantPresentations(db, [person.shopId]).get(person.shopId)?.bundledKey).toBeNull();
+
+    const business = resolveMerchantIdentity(db, { payee: "Local Corner Store" }, T0 + 3)!;
+    setShopMerchantIdentity(db, business.shopId, "business", "swiggy", T0 + 4);
+    const snapshot = exportBackupSnapshot(db, T0 + 5);
+    const restored = await createTestDb();
+    restoreBackupSnapshot(restored.db, snapshot, "replace");
+
+    const restoredShop = restored.db.select().from(shop).where(eq(shop.id, business.shopId)).get()!;
+    expect(restoredShop.canonicalKey).toBe("swiggy");
+    expect(restoredShop.userConfirmed).toBe(true);
+    expect(getMerchantPresentations(restored.db, [business.shopId]).get(business.shopId)?.bundledKey).toBe("swiggy");
+    const future = resolveMerchantIdentity(restored.db, { payee: "Local Corner Store" }, T0 + 6)!;
+    expect(future.shopId).toBe(business.shopId);
+    expect(future.merchantKind).toBe("business");
   });
 
   it("measures LRU lookup latency and cache hits over 1,000 repeated merchants", async () => {

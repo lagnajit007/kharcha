@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Switch, View } from "react-native";
+import { ScrollView, Switch, View } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import { router } from "expo-router";
 import { isValidPin } from "@/lib/pin";
 import { useLock } from "@/lock/lock";
-import { Button, Input, Text } from "@/components/ui/primitives";
+import { FieldMessage, Button, Input, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 
 /** Choose a PIN (and optionally fingerprint/face) to turn on the app lock (A3). */
@@ -41,7 +41,7 @@ export default function LockSetup() {
 
   return (
     <Screen title="App lock" showSettings={false}>
-      <View className="gap-4 px-5">
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-4 px-5 pb-10">
         <Text variant="caption">
           Kharcha will ask for this PIN when you open it. There’s no way to reset it without losing the data, so pick
           one you won’t forget.
@@ -64,18 +64,18 @@ export default function LockSetup() {
         />
         {canBio && (
           <View className="flex-row items-center justify-between">
-            <Text>Unlock with fingerprint or face</Text>
+            <Text className="flex-1 pr-3">Unlock with fingerprint or face</Text>
             <Switch accessibilityLabel="Unlock with fingerprint or face" value={bio} onValueChange={setBio} />
           </View>
         )}
-        {error && <Text className="text-sindoor">{error}</Text>}
+        {error && <FieldMessage error>{error}</FieldMessage>}
         <Button size="lg" onPress={save} loading={saving}>
           Turn on app lock
         </Button>
         <Button variant="tertiary" onPress={() => router.back()}>
           Not now
         </Button>
-      </View>
+      </ScrollView>
     </Screen>
   );
 }

@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -29,6 +30,15 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+private class BoundedUtf8Buffer(private val maxBytes: Int) : ByteArrayOutputStream(8 * 1024) {
+  fun append(bytes: ByteArray, length: Int) {
+    if (count + length > maxBytes) throw IllegalArgumentException("Backup file is too large")
+    write(bytes, 0, length)
+  }
+
+  fun decode(): String = String(buf, 0, count, Charsets.UTF_8)
+}
 
 /**
  * Bank SMS capture for Kharcha (PRD v2 B1, B2). Reads only sender, body and time, never logs
@@ -119,6 +129,7 @@ class KharchaSmsModule : Module() {
   }
 
   private fun captureShareIntent(intent: Intent?) {
+    if (!isDebuggable()) return
     if (intent?.action != Intent.ACTION_SEND) return
     val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
     if (!text.isNullOrEmpty()) {
@@ -133,6 +144,8 @@ class KharchaSmsModule : Module() {
       }
     }
   }
+
+  private fun isDebuggable(): Boolean = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
   override fun definition() = ModuleDefinition {
     Name("KharchaSms")
@@ -152,12 +165,14 @@ class KharchaSmsModule : Module() {
     OnDestroy { if (current?.get() === this@KharchaSmsModule) current = null }
 
     Function("consumePendingShareText") {
+      if (!isDebuggable()) return@Function null
       val text = pendingShareText
       pendingShareText = null
       text
     }
 
     AsyncFunction("consumePendingShare") {
+      if (!isDebuggable()) return@AsyncFunction null
       val text = pendingShareText
       val imgFile = pendingShareImageFile
       pendingShareText = null
@@ -180,12 +195,14 @@ class KharchaSmsModule : Module() {
     }
 
     AsyncFunction("readCachedImageBase64") { path: String ->
+      if (!isDebuggable()) return@AsyncFunction null
       val f = File(path)
       if (!f.exists() || !f.canonicalPath.startsWith(context.cacheDir.canonicalPath)) return@AsyncFunction null
       encodeCachedImageForAi(f)?.get("base64")
     }
 
     AsyncFunction("readCachedImageForAi") { path: String ->
+      if (!isDebuggable()) return@AsyncFunction null
       val f = File(path)
       if (!f.exists() || !f.canonicalPath.startsWith(context.cacheDir.canonicalPath)) return@AsyncFunction null
       encodeCachedImageForAi(f)
@@ -384,6 +401,10 @@ class KharchaSmsModule : Module() {
     }
 
     AsyncFunction("pickImageAndOcr") { promise: Promise ->
+      if (!isDebuggable()) {
+        promise.resolve(null)
+        return@AsyncFunction
+      }
       pendingPickImage?.resolve(null)
       pendingPickImage = promise
       val intent =
@@ -454,8 +475,18 @@ class KharchaSmsModule : Module() {
             return@OnActivityResult
           }
           runCatching {
-            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-              ?: error("Cannot open input stream")
+            val documentSize = DocumentFile.fromSingleUri(context, uri)?.length() ?: 0L
+            if (documentSize > MAX_BACKUP_FILE_BYTES) throw IllegalArgumentException("Backup file is too large")
+            val output = BoundedUtf8Buffer(MAX_BACKUP_FILE_BYTES)
+            val buffer = ByteArray(8 * 1024)
+            context.contentResolver.openInputStream(uri)?.use { input ->
+              while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                if (read > 0) output.append(buffer, read)
+              }
+            } ?: error("Cannot open input stream")
+            output.decode()
           }
             .onSuccess { text -> promise.resolve(text) }
             .onFailure { err -> promise.reject("E_FILE_READ", err.message, err) }
@@ -547,6 +578,7 @@ class KharchaSmsModule : Module() {
     private const val REQ_PICK_FILE = 4042
     private const val REQ_PICK_IMAGE = 4043
     private const val REQ_PICK_FOLDER = 4044
+    private const val MAX_BACKUP_FILE_BYTES = 64 * 1024 * 1024
     private val shareCounter = AtomicInteger(0)
 
     /** The live module while the app is running; null when it isn't (back-fill covers that). */
