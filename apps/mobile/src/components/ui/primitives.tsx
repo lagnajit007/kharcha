@@ -612,13 +612,15 @@ export function SegmentedControl<T extends string>({
   onChange: (value: T) => void;
   className?: string;
 }) {
+  const {width,fontScale}=useWindowDimensions();
+  const wrap=options.length>2 && width-40<options.length*80*fontScale;
   return (
-    <View className={cn("flex-row items-center rounded-full bg-surface-muted p-1", className)}>
+    <View accessibilityRole="tablist" className={cn("flex-row items-center bg-surface-muted p-1",wrap?"flex-wrap rounded-card":"rounded-full", className)}>
       {options.map((opt) => {
         const active = opt.value === value;
         return (
           <Pressable
-            key={opt.value}
+            key={opt.value} hitSlop={{top:2,bottom:2}}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             accessibilityLabel={
@@ -630,21 +632,21 @@ export function SegmentedControl<T extends string>({
               onChange(opt.value);
             }}
             className={cn(
-              "min-h-[44px] flex-1 flex-row items-center justify-center gap-1 rounded-full px-1.5",
+              "my-0.5 min-h-11 flex-row items-center justify-center gap-1 rounded-full px-1",wrap?"w-1/2":"flex-1",
               active ? "border border-border bg-surface-raised" : "border border-transparent",
             )}
           >
             <RNText
               numberOfLines={1}
               adjustsFontSizeToFit
-              minimumFontScale={0.85}
+              minimumFontScale={Math.min(1,12/(14*fontScale))}
               className={cn("text-label", active ? "font-sans-bold text-text" : "font-sans-semibold text-text-muted")}
             >
               {opt.label}
             </RNText>
             {opt.badgeCount && opt.badgeCount > 0 ? (
               <View className="min-w-[20px] items-center justify-center rounded-full bg-haldi px-1.5 py-0.5">
-                <RNText className="font-sans-bold text-[11px] leading-[14px] text-on-light">
+                <RNText className="font-sans-bold text-caption text-on-lime">
                   {opt.badgeCount}
                 </RNText>
               </View>

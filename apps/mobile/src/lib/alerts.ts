@@ -123,7 +123,7 @@ export function collectMonthlyRecapAlert(db: Db, now = Date.now()): LocalAlert |
       lockEnabled && !showDetails
         ? "Open Kharcha to see your top items and changes"
         : `${formatINR(prev.totalPaise)} spent across ${prev.paymentCount} payments`,
-    deepLink: "kharcha://recap",
+    deepLink: "kharcha://recap?period=previous",
   };
 }
 

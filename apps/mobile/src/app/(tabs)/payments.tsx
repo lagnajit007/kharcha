@@ -1,5 +1,5 @@
 import {useMonthPeriod} from "@/components/period/month-period";
-import {MonthPill} from "@/components/ui/primitives";
+
 import { KharchaAnimatedIcon } from "@/components/ui/animated-icon";
 import { useContext } from "react";
 import { FilterVisibility, useDockPadding } from "@/components/navigation/dock";
@@ -26,7 +26,7 @@ import {
 } from "@/db/repo";
 import { formatINR } from "@/lib/money";
 import { DATE_PRESETS, monthName, groupByDay } from "@/lib/days";
-import { BETA_FEATURES } from "@/lib/features";
+
 import { UPI_APPS } from "@/lib/starter";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import {
@@ -47,7 +47,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Button, Chip, Empty, SearchField, Text, cn } from "@/components/ui/primitives";
+import { MonthPill, Button, Chip, Empty, SearchField, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { Copy, EllipsisVertical, Pencil, Search, Trash2 } from "@/components/ui/icons";
 
@@ -57,7 +57,7 @@ type ListEntry =
 const STATUS_TABS = [
   { id: undefined, label: "All" },
   { id: "untagged", label: "To tag" },
-  ...(BETA_FEATURES.paymentsExtendedTabs ? ([{ id: "tagged", label: "Tagged" }] as const) : []),
+  { id: "tagged", label: "Tagged" },
 ] as const;
 
 /**

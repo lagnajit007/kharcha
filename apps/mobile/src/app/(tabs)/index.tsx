@@ -1,3 +1,4 @@
+import {RowLink} from "@/components/ui/RowLink";
 import {useDockPadding} from "@/components/navigation/dock";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -26,7 +27,7 @@ import {
   type PaymentRow,
 } from "@/db/repo";
 import { formatINR, formatINRCompact } from "@/lib/money";
-import { dayLabel, formatTime, istDayKey, monthName, summaryAsOf } from "@/lib/days";
+import { isRecapWindow,dayLabel, formatTime, istDayKey, monthName, summaryAsOf } from "@/lib/days";
 import { BETA_FEATURES } from "@/lib/features";
 import {
   BACKUP_REMINDER_DISMISSED_AT_KEY,
@@ -174,7 +175,6 @@ export default function Home() {
             }
             action={
               <View className="flex-row flex-wrap items-center justify-center gap-3 pt-1">
-                
                 {BETA_FEATURES.smsCapture && (
                   <Button variant="secondary" onPress={() => router.push("/capture")}>
                     Fill automatically
@@ -216,6 +216,7 @@ export default function Home() {
           onPress={() => router.navigate("/payments")}
         />
 
+        {BETA_FEATURES.monthlyRecap && monthOffset===0 && isRecapWindow(now) && <RowLink label={monthName(now,-1)+" recap"} onPress={()=>router.push("/recap")}/>}
         {activeNotice === "batteryTip" && (
           <View className="gap-2 rounded-card border border-border bg-surface p-4">
             <View className="flex-row items-start justify-between gap-2">

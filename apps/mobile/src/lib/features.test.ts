@@ -3,6 +3,7 @@ import { BETA_FEATURES, DISTRIBUTION_FLAVOR, resolveDistributionFlavor } from ".
 describe("beta feature scope", () => {
   it("defaults to sideload with SMS capture and CSV export enabled", () => {
     expect(DISTRIBUTION_FLAVOR).toBe("sideload");
+    expect(BETA_FEATURES).toMatchObject({itemExtraTabs:true,goals:true,monthlyRecap:true});
     expect(BETA_FEATURES.smsCapture).toBe(true);
     expect(BETA_FEATURES.csvExport).toBe(true);
     expect(BETA_FEATURES.notificationCapture).toBe(false);

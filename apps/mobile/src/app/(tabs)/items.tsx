@@ -165,6 +165,7 @@ export default function Items() {
 
   const monthPill = <MonthPill label={monthName(now, monthOffset)} onPress={openMonthPicker} />;
 
+  const recap=BETA_FEATURES.monthlyRecap?<RowLink label="Monthly recap" onPress={()=>router.push("/recap")}/>:null;
   if (paymentCount === 0) {
     return (
       <Screen title={SCREEN_COPY.items.title} headerRight={monthPill} bottomInset={false}>
@@ -173,7 +174,7 @@ export default function Items() {
           illustration="emptyItemsStack"
           title={SCREEN_COPY.items.emptyTitle}
           body={SCREEN_COPY.items.emptyBody}
-        /></ScrollView>
+        />{recap}</ScrollView>
       </Screen>
     );
   }
@@ -331,6 +332,7 @@ export default function Items() {
           </Pressable>
         ) : null}
 
+        {recap}
         {BETA_FEATURES.goals && left === 0 && (
           <Section
             title="Habit goals"

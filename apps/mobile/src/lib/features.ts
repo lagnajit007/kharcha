@@ -38,15 +38,13 @@ export const IS_BETA = true;
 export const BETA_FEATURES = {
   /** Automatic bank SMS capture is enabled in sideload builds and stripped from Play builds. */
   smsCapture: IS_SIDELOAD,
-  /** Notification listener, OCR share, Goals, and Monthly recap remain post-beta. */
+  /** Gate capture independently of local insights. */
   notificationCapture: !IS_BETA,
   receiptShareOcr: !IS_BETA,
   csvExport: IS_SIDELOAD,
-  goals: !IS_BETA,
-  monthlyRecap: !IS_BETA,
+  goals: true,
+  monthlyRecap: true,
   aiReceiptLookup: !IS_BETA,
-  /** Beta Items tab surfaces Items & Categories; post-beta adds Shops & Apps. */
-  itemExtraTabs: !IS_BETA,
-  /** Beta Payments tab surfaces All & To tag; post-beta adds Tagged tab & extended presets. */
-  paymentsExtendedTabs: !IS_BETA,
+  /** Items, Categories, Shops and Apps. */
+  itemExtraTabs: true,
 } as const;

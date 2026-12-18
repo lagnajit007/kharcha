@@ -50,3 +50,5 @@
 - **Accessibility polish:** Spoken rupee announcements (`formatSpokenRupees`), `min-h-[44px]` chip targets, and `accessibilityViewIsModal` on bottom sheets.
 
 ### QA step 1 — integrate beta month picker, notices, split and recovery flows with QA dock
+
+### QA step 2 — enable goals, shop and app insights, tagged filter and IST recaps

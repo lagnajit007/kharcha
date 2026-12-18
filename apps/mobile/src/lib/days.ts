@@ -113,3 +113,7 @@ export function groupByDay<T extends { occurredAt: number }>(rows: T[], now: num
   }
   return [...groups].map(([key, items]) => ({ key, label: dayLabel(key, now), items }));
 }
+
+export function isRecapWindow(now: number) {
+  return Number(istDayKey(now).slice(-2)) <= 7;
+}

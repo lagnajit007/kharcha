@@ -1,37 +1,22 @@
+import {useLocalSearchParams} from "expo-router";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useQuery } from "@/db/provider";
 import { monthlyRecap } from "@/db/repo";
 import { formatINR } from "@/lib/money";
-import { monthName } from "@/lib/days";
+import { isRecapWindow,monthName } from "@/lib/days";
 import { itemEmoji } from "@/lib/starter";
 import { useNow } from "@/hooks/use-now";
 import { ReceiptEdge } from "@/components/kharcha/receipt-edge";
 import { Money } from "@/components/ui/money";
-import { Chip, Text } from "@/components/ui/primitives";
+import { SegmentedControl, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 
 /** Monthly recap card with receipt edge (PRD E4). */
 export default function Recap() {
-  return __DEV__ ? <MonthlyRecap /> : <RecapUnavailable />;
-}
-
-function RecapUnavailable() {
-  return (
-    <Screen title="Monthly recap" showSettings={false}>
-      <View className="px-5">
-        <Text>
-          Monthly recaps aren&apos;t included in this Kharcha release. You can still review totals in Payments and
-          Items.
-        </Text>
-      </View>
-    </Screen>
-  );
-}
-
-function MonthlyRecap() {
-  const now = useNow();
-  const [offset, setOffset] = useState<0 | -1>(0);
+  const now=useNow();
+  const {period}=useLocalSearchParams<{period?:string}>();
+  const [offset, setOffset] = useState<0 | -1>(()=>period==="previous"||isRecapWindow(now)?-1:0);
   const r = useQuery((db) => monthlyRecap(db, offset, now), [offset, now]);
   const delta = r.totalPaise - r.prevTotalPaise;
   const pctTagged = r.paymentCount > 0 ? Math.round((r.taggedCount / r.paymentCount) * 100) : 0;
@@ -39,10 +24,7 @@ function MonthlyRecap() {
   return (
     <Screen title="Monthly recap" showSettings={false}>
       <ScrollView contentContainerClassName="gap-4 px-5 pb-12">
-        <View className="flex-row gap-2">
-          <Chip label={monthName(now, 0)} selected={offset === 0} onPress={() => setOffset(0)} />
-          <Chip label={monthName(now, -1)} selected={offset === -1} onPress={() => setOffset(-1)} />
-        </View>
+<SegmentedControl options={[{value:"previous",label:monthName(now,-1)},{value:"current",label:monthName(now,0)}]} value={offset===-1?"previous":"current"} onChange={v=>setOffset(v==="previous"?-1:0)}/>
 
         <View>
           <View className="gap-5 rounded-t-card bg-surface px-5 py-6">
