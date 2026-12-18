@@ -7,6 +7,7 @@ import { formatINR } from "@/lib/money";
 import { isRecapWindow, monthName } from "@/lib/days";
 import { appLabel, itemEmoji } from "@/lib/starter";
 import { useNow } from "@/hooks/use-now";
+import { IllustrationView } from "@/components/kharcha/illustrations";
 import { ReceiptEdge } from "@/components/kharcha/receipt-edge";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { Eye, EyeOff, Share2 } from "@/components/ui/icons";
@@ -60,6 +61,10 @@ export default function Recap() {
           value={offset === -1 ? "previous" : "current"}
           onChange={(v) => setOffset(v === "previous" ? -1 : 0)}
         />
+
+        <View className="items-center pt-1">
+          <IllustrationView id="heroCardChai" maxWidth={148} maxHeight={128} accessibilityMode="decorative" />
+        </View>
 
         <View>
           <View className="gap-5 rounded-t-card bg-surface px-5 py-6">

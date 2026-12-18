@@ -396,7 +396,7 @@ export default function Settings() {
           <Row
             icon={<Info size={20} className="text-neem" />}
             label="About Kharcha"
-            hint="Beta scope, data storage and backup limits"
+            hint="App scope, data storage and backup limits"
             onPress={() => router.push("/about" as Href)}
           />
           <Divider className="ml-12 mr-4" />

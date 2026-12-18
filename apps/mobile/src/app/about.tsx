@@ -11,6 +11,8 @@ export default function AboutScreen() {
   const version = Constants.expoConfig?.version ?? "Unknown";
   const build = Constants.nativeBuildVersion ?? String(Constants.expoConfig?.android?.versionCode ?? "Unknown");
   const details = aboutDetails(version, build);
+  const lower = version.toLowerCase();
+  const stageBadge = lower.includes("rc1") ? "RC1" : lower.includes("rc") ? "RC" : lower.includes("beta") ? "BETA" : null;
 
   return (
     <Screen title={SCREEN_COPY.about.title} subtitle={SCREEN_COPY.about.subtitle} showSettings={false}>
@@ -19,11 +21,13 @@ export default function AboutScreen() {
           <KharchaMark size={64} />
           <View className="flex-row items-center gap-2">
             <Text variant="title">Kharcha</Text>
-            <View className="rounded-full bg-lime-soft px-2.5 py-0.5">
-              <Text maxFontSizeMultiplier={1.2} className="font-sans-semibold text-caption text-neem">
-                BETA
-              </Text>
-            </View>
+            {stageBadge ? (
+              <View className="rounded-full bg-lime-soft px-2.5 py-0.5">
+                <Text maxFontSizeMultiplier={1.2} className="font-sans-semibold text-caption text-neem">
+                  {stageBadge}
+                </Text>
+              </View>
+            ) : null}
           </View>
           <Text variant="caption">{details.version}</Text>
         </View>
@@ -36,7 +40,7 @@ export default function AboutScreen() {
           <Text>{details.passwordLimit}</Text>
           <Text>{details.uninstallLimit}</Text>
         </Section>
-        <Section title="This beta">
+        <Section title="This release">
           <Text>{details.betaScope}</Text>
           <Text>{details.network}</Text>
         </Section>

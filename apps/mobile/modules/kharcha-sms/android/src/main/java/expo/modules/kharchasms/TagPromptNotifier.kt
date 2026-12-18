@@ -59,7 +59,8 @@ object TagPromptNotifier {
 
     val builder =
       NotificationCompat.Builder(context, CHANNEL_ID)
-        .setSmallIcon(android.R.drawable.ic_menu_edit)
+        .setSmallIcon(R.drawable.ic_kharcha_notification)
+        .setColor(0xFF12332A.toInt())
         .setContentTitle(title)
         .setContentText(body)
         .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -114,7 +115,8 @@ object TagPromptNotifier {
       )
     val builder =
       NotificationCompat.Builder(context, channelId)
-        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setSmallIcon(R.drawable.ic_kharcha_notification)
+        .setColor(0xFF12332A.toInt())
         .setContentTitle(title)
         .setContentText(body)
         .setPriority(NotificationCompat.PRIORITY_DEFAULT)

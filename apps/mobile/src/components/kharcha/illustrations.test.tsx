@@ -16,6 +16,8 @@ describe("Kharcha illustration registry", () => {
       "welcomeLedger",
       "privacyShield",
       "appLockVault",
+      "heroCardChai",
+      "phoneChaiReceipt",
       "emptyHomeSms",
       "emptyPaymentsLedger",
       "emptyItemsStack",
