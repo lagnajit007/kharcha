@@ -54,3 +54,9 @@
 ### QA step 2 — enable goals, shop and app insights, tagged filter and IST recaps
 
 ### QA step 3 — gate alert capture by flavor and explicit consent and restore sideload permissions
+
+### Step 4 — Local receipt intelligence
+- Extended `src/capture/parse/receipt.ts` with versioned templates (`zepto-v1`, `blinkit-v1`, `instamart-v1`, `swiggy-v1`, `zomato-v1`, `generic-v1`), multi-line OCR buffering, tip/tax/delivery-handling classification, and refund extraction in integer paise.
+- Updated `src/app/share.tsx` to surface template versions, editable refund deductions, exact integer-paise reconciliation, duplicate UPI-ref/window guards, and manual recovery.
+- Added monthly delivery and handling fee aggregation (`deliveryHandlingPaise`) in `src/db/repo.ts`, `src/app/(tabs)/items.tsx`, and `src/app/recap.tsx`.
+- Kept `receiptShareOcr` disabled (`src/lib/receipt-gate.json`) until 10 genuine order screenshot fixtures pass on-device validation.

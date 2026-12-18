@@ -130,7 +130,7 @@ class KharchaSmsModule : Module() {
   }
 
   private fun captureShareIntent(intent: Intent?) {
-    if (!isDebuggable()) return
+    if (!receiptOcrEnabled()) return
     if (intent?.action != Intent.ACTION_SEND) return
     val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
     if (!text.isNullOrEmpty()) {
@@ -145,6 +145,16 @@ class KharchaSmsModule : Module() {
       }
     }
   }
+
+  private fun receiptOcrEnabled(): Boolean =
+    runCatching {
+      context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+        .metaData?.getBoolean("kharcha.receiptOcr", false) == true
+    }.getOrDefault(false)
+
+  private fun isCachedReceipt(file: File): Boolean =
+    file.canonicalFile.parentFile == context.cacheDir.canonicalFile &&
+      file.canonicalFile.name.startsWith("kharcha-share-")
 
   private fun isDebuggable(): Boolean = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
@@ -181,14 +191,14 @@ class KharchaSmsModule : Module() {
     OnDestroy { if (current?.get() === this@KharchaSmsModule) current = null }
 
     Function("consumePendingShareText") {
-      if (!isDebuggable()) return@Function null
+      if (!receiptOcrEnabled()) return@Function null
       val text = pendingShareText
       pendingShareText = null
       text
     }
 
     AsyncFunction("consumePendingShare") {
-      if (!isDebuggable()) return@AsyncFunction null
+      if (!receiptOcrEnabled()) return@AsyncFunction null
       val text = pendingShareText
       val imgFile = pendingShareImageFile
       pendingShareText = null
@@ -213,21 +223,21 @@ class KharchaSmsModule : Module() {
     AsyncFunction("readCachedImageBase64") { path: String ->
       if (!isDebuggable()) return@AsyncFunction null
       val f = File(path)
-      if (!f.exists() || !f.canonicalPath.startsWith(context.cacheDir.canonicalPath)) return@AsyncFunction null
+      if (!f.exists() || !isCachedReceipt(f)) return@AsyncFunction null
       encodeCachedImageForAi(f)?.get("base64")
     }
 
     AsyncFunction("readCachedImageForAi") { path: String ->
       if (!isDebuggable()) return@AsyncFunction null
       val f = File(path)
-      if (!f.exists() || !f.canonicalPath.startsWith(context.cacheDir.canonicalPath)) return@AsyncFunction null
+      if (!f.exists() || !isCachedReceipt(f)) return@AsyncFunction null
       encodeCachedImageForAi(f)
     }
 
     Function("clearCachedShareFile") { path: String ->
       runCatching {
         val f = File(path)
-        if (f.exists() && f.canonicalPath.startsWith(context.cacheDir.canonicalPath)) f.delete()
+        if (f.exists() && isCachedReceipt(f)) f.delete()
       }
     }
 
@@ -441,7 +451,7 @@ class KharchaSmsModule : Module() {
     }
 
     AsyncFunction("pickImageAndOcr") { promise: Promise ->
-      if (!isDebuggable()) {
+      if (!receiptOcrEnabled()) {
         promise.resolve(null)
         return@AsyncFunction
       }

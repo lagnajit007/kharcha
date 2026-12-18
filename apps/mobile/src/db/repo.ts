@@ -1989,11 +1989,15 @@ export const countTaggedPayments = (db: Db): number =>
 
 export type ItemBreakdown = {
   totalSpendPaise: number;
+  deliveryHandlingPaise: number;
   byItem: { id: number; name: string; categoryName: string | null; totalPaise: number; count: number; qty: number }[];
   byCategory: { id: number; name: string; totalPaise: number; count: number }[];
   byShop: { id: number; name: string; totalPaise: number; count: number }[];
   byApp: { app: string; totalPaise: number; count: number }[];
 };
+
+const DELIVERY_HANDLING_FEE_RE =
+  /\b(?:delivery\s*(?:fee|charge|charges|partner)|handling\s*(?:fee|charge|charges)|platform\s*(?:fee|charge)|pack(?:ing|aging)\s*(?:fee|charge|charges)|small\s*cart\s*(?:fee|charge)|rain\s*(?:fee|surge|charge)|surge\s*(?:fee|charge)|late\s*night\s*fee)\b/i;
 
 export function itemBreakdowns(db: Db, monthOffset = 0, now = Date.now()): ItemBreakdown {
   const { from, to } = monthRange(now, monthOffset);
@@ -2008,12 +2012,16 @@ export function itemBreakdowns(db: Db, monthOffset = 0, now = Date.now()): ItemB
   );
 
   const itemRows = netSpendLines(db, from, to);
+  let deliveryHandlingPaise = 0;
   const itemTotals = new Map<
     number,
     { name: string; categoryName: string | null; totalPaise: number; count: number; qty: number; paymentIds: Set<number> }
   >();
   const categoryTotals = new Map<number, { name: string; totalPaise: number; paymentIds: Set<number> }>();
   for (const line of itemRows) {
+    if (line.itemName && DELIVERY_HANDLING_FEE_RE.test(line.itemName)) {
+      deliveryHandlingPaise += line.amountPaise;
+    }
     if (line.itemId !== null && line.itemName !== null) {
       const current = itemTotals.get(line.itemId) ?? {
         name: line.itemName,
@@ -2076,7 +2084,7 @@ export function itemBreakdowns(db: Db, monthOffset = 0, now = Date.now()): ItemB
     .all()
     .map((r) => ({ ...r, totalPaise: Number(r.totalPaise), count: Number(r.count) }));
 
-  return { totalSpendPaise, byItem, byCategory, byShop, byApp };
+  return { totalSpendPaise, deliveryHandlingPaise, byItem, byCategory, byShop, byApp };
 }
 
 export type ItemDetailData = {
@@ -2307,6 +2315,7 @@ export type MonthlyRecap = {
   } | null;
   owedUnsettledPaise: number;
   owedCount: number;
+  deliveryHandlingPaise: number;
 };
 
 export function monthlyRecap(db: Db, monthOffset = 0, now = Date.now()): MonthlyRecap {
@@ -2350,6 +2359,7 @@ export function monthlyRecap(db: Db, monthOffset = 0, now = Date.now()): Monthly
     biggestDrop,
     owedUnsettledPaise: owed.totalPaise,
     owedCount: owed.rows.length,
+    deliveryHandlingPaise: cur.deliveryHandlingPaise,
   };
 }
 
@@ -2399,7 +2409,7 @@ export function findMatchingPaymentsForReceipt(
       .all();
 
     for (const r of attachLines(db, windowRows)) {
-      if (seen.has(r.id)) continue;
+      if (seen.has(r.id) || (upiRef && r.upiRef && r.upiRef !== upiRef)) continue;
       const shopMatch = needle && (r.shopName ?? "").toLowerCase().includes(needle) ? 10 : 0;
       const untaggedBonus = r.status === "untagged" ? 5 : 0;
       const recencyPenalty = Math.min(4, Math.abs(now - r.occurredAt) / 3_600_000 / 6);

@@ -1,3 +1,4 @@
+import {BETA_FEATURES} from "@/lib/features";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import * as Crypto from "expo-crypto";
@@ -82,9 +83,11 @@ function ShareReceiptDevelopmentScreen() {
   const [aiError, setAiError] = useState<string>();
 
   const [shopDraft, setShopDraft] = useState("");
+  const [templateVersion, setTemplateVersion] = useState("generic-v1");
   const [upiRef, setUpiRef] = useState<string | null>(null);
   const [draftLines, setDraftLines] = useState<DraftLine[]>([]);
   const [discountText, setDiscountText] = useState("");
+  const [refundText, setRefundText] = useState("");
   const [grandTotalText, setGrandTotalText] = useState("");
   const [selectedPaymentId, setSelectedPaymentId] = useState<number | null>(null);
   const [manualEdited, setManualEdited] = useState(false);
@@ -123,9 +126,11 @@ function ShareReceiptDevelopmentScreen() {
 
   const applyParsed = (parsed: ParsedReceipt) => {
     setShopDraft(parsed.shopName ?? "");
+    setTemplateVersion(parsed.templateVersion);
     setUpiRef(parsed.upiRef);
     setDraftLines(toDraftLines(parsed));
     setDiscountText(paiseToText(parsed.discountPaise));
+    setRefundText(paiseToText(parsed.refundPaise));
     setGrandTotalText(paiseToText(parsed.grandTotalPaise));
     setSelectedPaymentId(null);
     setManualEdited(false);
@@ -164,8 +169,10 @@ function ShareReceiptDevelopmentScreen() {
     [draftLines],
   );
   const discountPaise = parseRupees(discountText) ?? 0;
+  const refundPaise = parseRupees(refundText) ?? 0;
+  const totalDeductionsPaise = discountPaise + refundPaise;
   const lineSumPaise = itemsSubtotalPaise + feesPaise;
-  const netCalculatedPaise = Math.max(0, lineSumPaise - discountPaise);
+  const netCalculatedPaise = Math.max(0, lineSumPaise - totalDeductionsPaise);
   const grandTotalPaise = parseRupees(grandTotalText) ?? null;
   const discrepancyPaise = grandTotalPaise !== null && draftLines.length > 0 ? grandTotalPaise - netCalculatedPaise : 0;
 
@@ -300,14 +307,17 @@ function ShareReceiptDevelopmentScreen() {
       }
       if (netCalculatedPaise !== selectedCandidate.amountPaise) {
         return setError(
-          `Items minus discount equal ${formatINR(netCalculatedPaise)}, which differs from the ${formatINR(selectedCandidate.amountPaise)} payment. Edit amounts before attaching.`,
+          `Items minus discounts and refunds equal ${formatINR(netCalculatedPaise)}, which differs from the ${formatINR(selectedCandidate.amountPaise)} payment. Edit amounts before attaching.`,
         );
       }
       savingRef.current = true;
       setSaving(true);
       try {
         mutate((d) => {
-          attachReceiptToPayment(d, selectedCandidate.id, parsedLines, writeNow, { discountPaise, upiRef });
+          attachReceiptToPayment(d, selectedCandidate.id, parsedLines, writeNow, {
+            discountPaise: totalDeductionsPaise,
+            upiRef,
+          });
           dispatchPendingAlerts(d, writeNow);
         });
         clearCachedShareFile(imagePathRef.current);
@@ -324,15 +334,23 @@ function ShareReceiptDevelopmentScreen() {
       return;
     }
 
+    if (candidates.some(c => (upiRef && c.upiRef === upiRef) ||
+      (!upiRef && c.shopName?.trim().toLowerCase() === shopDraft.trim().toLowerCase() &&
+       Math.abs(c.occurredAt - now) <= 600_000))) {
+      return setError("A matching payment exists. Select it above to attach the order.");
+    }
     if (!grandTotalPaise) {
       return setError("Enter the grand total paid, or tap 'Enter by hand'.");
     }
     if (!shopDraft.trim()) {
       return setError("Enter the shop or app name.");
     }
+    if (parsedLines.length === 0 && refundPaise > 0) {
+      return setError("Refund receipts can be matched to a payment above or logged via Enter by hand.");
+    }
     if (parsedLines.length > 0 && netCalculatedPaise !== grandTotalPaise) {
       return setError(
-        `Items minus discount equal ${formatINR(netCalculatedPaise)} vs ${formatINR(grandTotalPaise)} grand total. Correct the amounts before saving.`,
+        `Items minus discounts and refunds equal ${formatINR(netCalculatedPaise)} vs ${formatINR(grandTotalPaise)} grand total. Correct the amounts before saving.`,
       );
     }
 
@@ -348,12 +366,16 @@ function ShareReceiptDevelopmentScreen() {
       }
 
       const submittedAt = (submissionTimestampRef.current ??= writeNow);
+      const noteParts = [
+        upiRef ? `UTR ${upiRef}` : null,
+        refundPaise > 0 ? `Refund ${formatINR(refundPaise)}` : null,
+      ].filter(Boolean);
       mutate((d) => {
         savePayment(
           d,
           {
             amountPaise: grandTotalPaise,
-            discountPaise,
+            discountPaise: totalDeductionsPaise,
             upiRef,
             idempotencyKey: submissionKey,
             source: "share",
@@ -361,7 +383,7 @@ function ShareReceiptDevelopmentScreen() {
             upiApp: "other",
             occurredAt: submittedAt,
             lines: parsedLines.map((l) => ({ itemName: l.name, qty: l.qty, amountPaise: l.amountPaise })),
-            note: upiRef ? `UTR ${upiRef}` : undefined,
+            note: noteParts.length ? noteParts.join(" · ") : undefined,
           },
           writeNow,
         );
@@ -469,7 +491,10 @@ function ShareReceiptDevelopmentScreen() {
 
         <View>
           <View className="gap-4 rounded-t-card bg-surface p-5">
-            <Text variant="heading">Receipt breakdown</Text>
+            <View className="flex-row items-center justify-between gap-2">
+              <Text variant="heading">Receipt breakdown</Text>
+              <Text variant="caption">{templateVersion}</Text>
+            </View>
 
             <View className="flex-row gap-3">
               <View className="flex-1">
@@ -499,7 +524,7 @@ function ShareReceiptDevelopmentScreen() {
             </View>
 
             <View className="flex-row items-end gap-3">
-              <View className="w-36">
+              <View className="flex-1">
                 <Input
                   label="Discount (₹)"
                   placeholder="0"
@@ -511,12 +536,20 @@ function ShareReceiptDevelopmentScreen() {
                   }}
                 />
               </View>
-              {upiRef ? (
-                <View className="flex-1 pb-2">
-                  <Text variant="caption">UPI Ref: {upiRef}</Text>
-                </View>
-              ) : null}
+              <View className="flex-1">
+                <Input
+                  label="Refund (₹)"
+                  placeholder="0"
+                  keyboardType="decimal-pad"
+                  value={refundText}
+                  onChangeText={(t) => {
+                    markManual();
+                    setRefundText(t);
+                  }}
+                />
+              </View>
             </View>
+            {upiRef ? <Text variant="caption">UPI Ref: {upiRef}</Text> : null}
 
             <View className="gap-2">
               <View className="flex-row items-center justify-between">
@@ -602,6 +635,7 @@ function ShareReceiptDevelopmentScreen() {
               <SummaryLine label="Items subtotal" paise={itemsSubtotalPaise} />
               <SummaryLine label="Fees & charges" paise={feesPaise} />
               <SummaryLine label="Discounts" paise={discountPaise} negative />
+              {refundPaise > 0 && <SummaryLine label="Refunds" paise={refundPaise} negative />}
               <View className="mt-1 border-t border-border pt-2">
                 <SummaryLine label="Grand total" paise={grandTotalPaise ?? 0} strong />
               </View>
@@ -720,7 +754,7 @@ function SummaryLine({
 }
 
 export default function ShareReceiptScreen() {
-  if (__DEV__) return <ShareReceiptDevelopmentScreen />;
+  if (BETA_FEATURES.receiptShareOcr) return <ShareReceiptDevelopmentScreen />;
 
   return (
     <Screen title="Receipt import" showSettings={false}>

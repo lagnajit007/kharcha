@@ -1,3 +1,4 @@
+import receiptGate from "./receipt-gate.json";
 import { Platform } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 
@@ -40,7 +41,7 @@ export const BETA_FEATURES = {
   smsCapture: IS_SIDELOAD,
   /** Gate capture independently of local insights. */
   notificationCapture: IS_SIDELOAD,
-  receiptShareOcr: false,
+  receiptShareOcr: receiptGate.enabled,
   csvExport: IS_SIDELOAD,
   goals: true,
   monthlyRecap: true,

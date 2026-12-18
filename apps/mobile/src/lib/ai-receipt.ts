@@ -1,5 +1,5 @@
 import * as SecureStore from "expo-secure-store";
-import type { ParsedReceipt, ReceiptLine } from "@/capture/parse/receipt";
+import { classifyFeeKind, selectReceiptTemplate, type ParsedReceipt, type ReceiptLine } from "@/capture/parse/receipt";
 
 /**
  * Optional own-key Gemini receipt fallback (PRD D5).
@@ -88,6 +88,15 @@ export function parseGeminiReceiptResponse(rawJsonText: string): ParsedReceipt {
   }
 
   const itemsSubtotalPaise = lines.reduce((s, l) => s + l.amountPaise, 0);
+  let deliveryHandlingPaise = 0;
+  let taxPaise = 0;
+  let tipPaise = 0;
+  for (const f of feeLines) {
+    const kind = classifyFeeKind(f.name);
+    if (kind === "tip") tipPaise += f.amountPaise;
+    else if (kind === "tax") taxPaise += f.amountPaise;
+    else deliveryHandlingPaise += f.amountPaise;
+  }
   const feesPaise = feeLines.reduce((s, l) => s + l.amountPaise, 0);
   const discountPaise = rupeesToPaise(data.discountRupees);
   const statedSubtotalPaise = rupeesToPaise(data.subtotalRupees) || null;
@@ -96,16 +105,24 @@ export function parseGeminiReceiptResponse(rawJsonText: string): ParsedReceipt {
   const grandTotalPaise = explicitTotal ?? (net > 0 ? net : null);
   const hasBreakdown = lines.length > 0 || feeLines.length > 0;
   const discrepancyPaise = explicitTotal !== null && hasBreakdown ? explicitTotal - net : 0;
+  const shopName = typeof data.shopName === "string" && data.shopName.trim() ? data.shopName.trim() : null;
+  const template = selectReceiptTemplate(shopName ?? "");
 
   return {
-    shopName: typeof data.shopName === "string" && data.shopName.trim() ? data.shopName.trim() : null,
+    templateId: template.id,
+    templateVersion: template.version,
+    shopName,
     upiRef: typeof data.upiRef === "string" && /^\d{12}$/.test(data.upiRef.trim()) ? data.upiRef.trim() : null,
     lines,
     feeLines,
     statedSubtotalPaise,
     itemsSubtotalPaise,
+    deliveryHandlingPaise,
+    taxPaise,
+    tipPaise,
     feesPaise,
     discountPaise,
+    refundPaise: 0,
     grandTotalPaise,
     hasExplicitTotal: explicitTotal !== null,
     discrepancyPaise,

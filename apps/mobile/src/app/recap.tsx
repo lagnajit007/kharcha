@@ -75,6 +75,15 @@ export default function Recap() {
               </View>
             )}
 
+            {r.deliveryHandlingPaise > 0 && (
+              <View className="gap-1 border-t border-border pt-3">
+                <Text variant="caption">
+                  {formatINR(r.deliveryHandlingPaise)} on delivery and handling{" "}
+                  {offset === 0 ? "this month" : `in ${monthName(now, offset)}`}
+                </Text>
+              </View>
+            )}
+
             {r.owedCount > 0 && (
               <View className="gap-1 rounded-input bg-haldi-soft p-3.5">
                 <Text variant="label">Still owed to you</Text>

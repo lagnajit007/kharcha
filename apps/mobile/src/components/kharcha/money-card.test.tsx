@@ -9,6 +9,7 @@ jest.mock("react-native-reanimated", () => {
   return {
     __esModule: true,
     default: {
+      createAnimatedComponent: (component: unknown) => component,
       View: (props: Record<string, unknown>) =>
         React.createElement(Native.View, props, props.children as React.ReactNode),
     },

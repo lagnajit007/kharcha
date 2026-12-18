@@ -2152,4 +2152,46 @@ describe("Step 3 Phase B (payment lifecycle & DB cascade integrity)", () => {
     expect(afterEdit.lines[0]?.itemName).toBe("Chai");
     expect(afterEdit.lines[0]?.categoryName).toBeTruthy();
   });
+
+  it("tracks monthly delivery and handling fees separately from food delivery and tips", async () => {
+    const { db } = await fresh();
+    const deliveryFee = itemId(db, "Delivery fee");
+    const tip = itemId(db, "Tip");
+    const foodDelivery = itemId(db, "Food delivery");
+    const milk = itemId(db, "Milk");
+
+    savePayment(
+      db,
+      {
+        amountPaise: 14000,
+        discountPaise: 1000,
+        shopName: "Zepto",
+        upiApp: "gpay",
+        source: "share",
+        lines: [
+          { itemId: milk, amountPaise: 10000 },
+          { itemId: deliveryFee, amountPaise: 2500 },
+          { itemName: "Handling fee", amountPaise: 1500 },
+          { itemId: tip, amountPaise: 1000 },
+        ],
+      },
+      NOW,
+    );
+    savePayment(
+      db,
+      {
+        amountPaise: 25000,
+        shopName: "Swiggy",
+        upiApp: "gpay",
+        lines: [{ itemId: foodDelivery, amountPaise: 25000 }],
+      },
+      NOW - 1000,
+    );
+
+    const breakdown = itemBreakdowns(db, 0, NOW);
+    const recap = monthlyRecap(db, 0, NOW);
+    // Gross lines = 15000, net paid = 14000 -> allocated delivery+handling = 14000 * 4000 / 15000 = 3733 paise
+    expect(breakdown.deliveryHandlingPaise).toBe(3733);
+    expect(recap.deliveryHandlingPaise).toBe(3733);
+  });
 });

@@ -296,6 +296,16 @@ export default function Items() {
           )}
 
           <Divider />
+          {data.deliveryHandlingPaise > 0 ? (
+            <>
+              <View className="flex-row items-center justify-between gap-2 py-2">
+                <Text variant="caption" className="flex-1">
+                  {`${formatINRCompact(data.deliveryHandlingPaise)} on delivery and handling ${monthOffset === 0 ? "this month" : `in ${monthName(now, monthOffset)}`}`}
+                </Text>
+              </View>
+              <Divider />
+            </>
+          ) : null}
           <RowLink
             icon={<SlidersHorizontal size={18} className="text-text-muted" />}
             label="Manage items & categories"

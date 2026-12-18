@@ -44,7 +44,9 @@
       "./plugins/with-cmake-long-paths",
       "./plugins/with-room-proguard",
       "./plugins/with-kharcha-qa-android",
-      "expo-background-task"
+      "./plugins/with-share-intent",
+      "expo-background-task",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true,
