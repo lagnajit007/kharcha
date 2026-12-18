@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { Keyboard, Pressable, View, type TextInput } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Keyboard, Pressable, View } from "react-native";
 import * as Crypto from "expo-crypto";
 import { BottomSheetScrollView, BottomSheetTextInput, BottomSheetView } from "@gorhom/bottom-sheet";
 import * as Haptics from "expo-haptics";
@@ -26,7 +26,7 @@ import { rankItemSuggestions } from "@/logic/suggestions";
 import { dispatchPendingAlerts } from "@/capture/alerts";
 import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import { Button, Chip, Divider, ListGroup, Text, TextButton, cn, inputClass } from "@/components/ui/primitives";
-import { X } from "@/components/ui/icons";
+import { Delete, X } from "@/components/ui/icons";
 import { PickerSheet, type PickerOption } from "@/components/ui/PickerSheet";
 import { RowLink } from "@/components/ui/RowLink";
 import { useThemeColors } from "@/components/ui/theme";
@@ -42,12 +42,34 @@ import {
 } from "./payment-form";
 
 const MAX_SHOP_CHIPS = 3;
-const QUICK_AMOUNTS_PAISE = [1000, 2000, 5000, 10000] as const;
+const QUICK_AMOUNTS_PAISE = [1000, 2000, 5000, 10000, 20000] as const;
 const LAST_UPI_APP_KEY = "payments.lastUpiApp";
 const DAY_CHOICES = ["Today", "Yesterday", "2 days ago"] as const;
 const DATE_OPTIONS: PickerOption[] = DAY_CHOICES.map((label, idx) => ({ value: String(idx), label }));
 const UPI_APP_OPTIONS: PickerOption[] = UPI_APPS.map((a) => ({ value: a.value, label: a.label }));
+const KEYPAD_ROWS = [
+  ["1", "2", "3"],
+  ["4", "5", "6"],
+  ["7", "8", "9"],
+  [".", "0", "backspace"],
+] as const;
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+function appendKeypadKey(current: string, key: string): string {
+  if (key === "backspace") return current.slice(0, -1);
+  if (key === ".") {
+    if (current.includes(".")) return current;
+    return current ? `${current}.` : "0.";
+  }
+  const [whole = "", frac] = current.split(".");
+  if (frac !== undefined) {
+    if (frac.length >= 2) return current;
+    return `${whole}.${frac}${key}`;
+  }
+  if (whole === "0") return key;
+  if (whole.length >= 6) return current;
+  return `${whole}${key}`;
+}
 
 const fieldClass = inputClass;
 
@@ -109,18 +131,12 @@ export function PaymentForm({
   const [saving, setSaving] = useState(false);
   const [showSlowSpinner, setShowSlowSpinner] = useState(false);
   const [footerHeight, setFooterHeight] = useState(96);
+  const [keypadOpen, setKeypadOpen] = useState(!seed && !prefillAmountPaise);
   const [submissionKey] = useState(() => Crypto.randomUUID());
   const submissionTimestampRef = useRef<number | null>(null);
   const savingRef = useRef(false);
   const noteSheetRef = useRef<React.ComponentRef<typeof AppBottomSheetModal>>(null);
-  const amountRef = useRef<ComponentRef<typeof TextInput>>(null);
-  const scrollRef = useRef<ComponentRef<typeof BottomSheetScrollView>>(null);
-
-  useEffect(() => {
-    if (seed) return;
-    const t = setTimeout(() => amountRef.current?.focus(), 220);
-    return () => clearTimeout(t);
-  }, [seed]);
+  const scrollRef = useRef<React.ComponentRef<typeof BottomSheetScrollView>>(null);
 
   const amountPaise = parseRupees(amountText);
   const matched = shops.find(
@@ -189,8 +205,9 @@ export function PaymentForm({
   /** Picking a known shop pre-fills its usual item and app (only on new payments). */
   function pickShop(name: string) {
     setShopName(name);
-    // A chosen shop usually completes the form; close the keyboard so Save is in view.
+    // A chosen shop usually completes the form; close the keyboard and keypad so Save is in view.
     Keyboard.dismiss();
+    setKeypadOpen(false);
     if (seed) return;
     const shop = shops.find((s) => s.displayName === name);
     if (!shop) return;
@@ -222,7 +239,15 @@ export function PaymentForm({
     else noteSheetRef.current?.dismiss();
   }, [noteSheetOpen]);
 
+  function handleKeypadKey(key: string) {
+    Haptics.selectionAsync().catch(() => {});
+    const nextText = appendKeypadKey(amountText, key);
+    setAmountText(nextText);
+    setSplitText(evenSplit(parseRupees(nextText), selected, discountPaise));
+  }
+
   function addQuickAmount(deltaPaise: number) {
+    Haptics.selectionAsync().catch(() => {});
     const nextPaise = Math.min(100_000_000, (amountPaise ?? 0) + deltaPaise);
     const formatted = (nextPaise / 100).toFixed(2).replace(/\.00$/, "");
     setAmountText(formatted);
@@ -330,7 +355,17 @@ export function PaymentForm({
         </View>
 
         <View className="items-center gap-3 py-1">
-          <View className="min-h-[60px] flex-row items-center justify-center px-2">
+          <Text variant="caption">Enter amount</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Amount ${amountText || "0"} rupees`}
+            accessibilityHint={keypadOpen ? "Amount keypad open" : "Tap to open number keypad"}
+            onPress={() => {
+              Keyboard.dismiss();
+              setKeypadOpen(true);
+            }}
+            className="min-h-[60px] flex-row items-center justify-center px-3"
+          >
             <Text
               maxFontSizeMultiplier={1.4}
               style={{ fontSize: 26, lineHeight: 34, includeFontPadding: false }}
@@ -338,31 +373,20 @@ export function PaymentForm({
             >
               ₹
             </Text>
-            <BottomSheetTextInput
-              ref={amountRef as never}
-              accessibilityLabel="Amount"
-              keyboardType="decimal-pad"
-              inputMode="decimal"
-              selectionColor={colors.neem}
-              value={amountText}
-              onChangeText={(t) => {
-                setAmountText(t);
-                setSplitText(evenSplit(parseRupees(t), selected, discountPaise));
-              }}
-              placeholder="0"
-              placeholderTextColor={colors.textFaint}
+            <Text
               maxFontSizeMultiplier={1.4}
               style={{
                 fontSize: 44,
                 lineHeight: 54,
                 includeFontPadding: false,
-                textAlignVertical: "center",
                 fontVariant: ["tabular-nums"],
-                minWidth: 48,
               }}
-              className="text-center font-sans-heavy text-text"
-            />
-          </View>
+              className={cn("font-sans-heavy", amountText ? "text-text" : "text-text-faint")}
+            >
+              {amountText || "0"}
+            </Text>
+            {keypadOpen && <View className="ml-1 h-10 w-0.5 rounded-full bg-lime" />}
+          </Pressable>
           <View className="flex-row flex-wrap items-center justify-center gap-2">
             {QUICK_AMOUNTS_PAISE.map((p) => (
               <Chip
@@ -373,6 +397,34 @@ export function PaymentForm({
               />
             ))}
           </View>
+          {keypadOpen && (
+            <View className="w-full gap-2 pt-1">
+              {KEYPAD_ROWS.map((row, rowIdx) => (
+                <View key={rowIdx} className="flex-row gap-2">
+                  {row.map((key) => {
+                    const isBack = key === "backspace";
+                    return (
+                      <Pressable
+                        key={key}
+                        accessibilityRole="button"
+                        accessibilityLabel={isBack ? "Backspace" : key === "." ? "Decimal point" : key}
+                        onPress={() => handleKeypadKey(key)}
+                        className="h-14 flex-1 items-center justify-center rounded-full bg-surface-muted active:opacity-75"
+                      >
+                        {isBack ? (
+                          <Delete size={22} className="text-text" />
+                        ) : (
+                          <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
+                            {key}
+                          </Text>
+                        )}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ))}
+            </View>
+          )}
         </View>
 
         <View className="gap-2">
@@ -382,6 +434,7 @@ export function PaymentForm({
             placeholder="Shop or person"
             placeholderTextColor={colors.textFaint}
             value={shopName}
+            onFocus={() => setKeypadOpen(false)}
             onChangeText={setShopName}
             className={fieldClass}
             maxLength={120}

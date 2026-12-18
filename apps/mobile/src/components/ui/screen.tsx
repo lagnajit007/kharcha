@@ -2,9 +2,8 @@ import type { ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useCanGoBack } from "expo-router";
-import { IconButton } from "./controls";
 import { ChevronLeft, Settings } from "@/components/ui/icons";
-import { Text, cn } from "@/components/ui/primitives";
+import { IconButton, Text, cn } from "@/components/ui/primitives";
 
 /** Page frame: title, optional center accessory, top-right Settings action (PRD §7), consistent px-5 chrome, and safe-area edge handling. */
 export function Screen({

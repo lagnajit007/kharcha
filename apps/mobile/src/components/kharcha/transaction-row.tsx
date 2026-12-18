@@ -5,6 +5,7 @@ import type { PaymentRow } from "@/db/repo";
 import { formatTime } from "@/lib/days";
 import { appLabel } from "@/lib/starter";
 import { MerchantAvatar } from "./merchant-avatar";
+import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { Money } from "@/components/ui/money";
 import { Divider, Text, cn } from "@/components/ui/primitives";
 
@@ -41,11 +42,13 @@ export function TransactionRow({
   className?: string;
 }) {
   const { width, fontScale } = useWindowDimensions();
+  const { hidden } = useHideAmounts();
   const credit = p.direction === "credit";
   const untagged = p.status === "untagged" && !credit && p.kind === "spend";
   const where = p.upiApp ? appLabel(p.upiApp) : p.accountLabel;
-  const amount = formatINR(p.amountPaise);
-  const stacked = (width - (actions ? 48 : 0) - 112) / fontScale < 108 + (amount.length + Number(credit)) * 10;
+  const amount = hidden ? "amount hidden" : formatINR(p.amountPaise);
+  const amountTextLen = hidden ? 5 : formatINR(p.amountPaise).length;
+  const stacked = (width - (actions ? 48 : 0) - 112) / fontScale < 108 + (amountTextLen + Number(credit)) * 10;
   const summary = detail(p);
   return (
     <View>
@@ -60,9 +63,18 @@ export function TransactionRow({
           <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} untagged={untagged} />
           <View className="flex-1 gap-1">
             <View className="flex-row items-baseline justify-between gap-2">
-              <Text variant="body-strong" className="flex-1" numberOfLines={stacked ? 2 : 1}>
-                {p.shopName ?? "Unknown payee"}
-              </Text>
+              <View className="flex-1 flex-row items-center gap-1.5">
+                <Text variant="body-strong" className="shrink" numberOfLines={stacked ? 2 : 1}>
+                  {p.shopName ?? "Unknown payee"}
+                </Text>
+                {p.kind === "self_transfer" && (
+                  <View className="rounded-full bg-surface-muted px-2 py-0.5">
+                    <Text variant="caption" className="text-text-muted">
+                      Transfer
+                    </Text>
+                  </View>
+                )}
+              </View>
               {!stacked && <Money paise={p.amountPaise} credit={credit} className="font-sans-bold" />}
             </View>
             {stacked && <Money paise={p.amountPaise} credit={credit} className="font-sans-bold" />}

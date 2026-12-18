@@ -15,7 +15,9 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { PortalHost } from "@rn-primitives/portal";
-import { DatabaseProvider, useDb } from "@/db/provider";
+import * as Haptics from "expo-haptics";
+import { DatabaseProvider, useDb, useQuery } from "@/db/provider";
+import { getSetting, setSetting } from "@/db/repo";
 import { LockProvider } from "@/lock/lock";
 import { PaymentsUiProvider } from "@/components/payments/payments-ui";
 import { CaptureProvider } from "@/capture/capture-provider";
@@ -24,6 +26,7 @@ import { Illustration } from "@/components/kharcha/illustrations";
 import { Spinner, Text } from "@/components/ui/primitives";
 import { useDelayedLoading } from "@/hooks/use-delayed-loading";
 import { ThemeProvider } from "@/components/ui/theme";
+import { HIDE_AMOUNTS_KEY, HideAmountsProvider } from "@/components/ui/hide-amounts";
 import { MonthPeriodProvider } from "@/components/period/month-period";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -89,23 +92,35 @@ function FontLoadingScreen() {
   );
 }
 
+function DbHideAmounts({ children }: { children: React.ReactNode }) {
+  const { mutate } = useDb();
+  const hidden = useQuery((db) => getSetting(db, HIDE_AMOUNTS_KEY, "0") === "1");
+  const toggle = () => {
+    Haptics.selectionAsync()?.catch?.(() => {});
+    mutate((db) => setSetting(db, HIDE_AMOUNTS_KEY, hidden ? "0" : "1"));
+  };
+  return <HideAmountsProvider value={{ hidden, toggle }}>{children}</HideAmountsProvider>;
+}
+
 function ThemedApplication() {
   const { db } = useDb();
   return (
     <ThemeProvider db={db}>
-      <HideSplash />
-      <LockProvider>
-        <CaptureProvider>
-          <BottomSheetModalProvider>
-            <MonthPeriodProvider>
-              <PaymentsUiProvider>
-                <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }} />
-                <PortalHost />
-              </PaymentsUiProvider>
-            </MonthPeriodProvider>
-          </BottomSheetModalProvider>
-        </CaptureProvider>
-      </LockProvider>
+      <DbHideAmounts>
+        <HideSplash />
+        <LockProvider>
+          <CaptureProvider>
+            <BottomSheetModalProvider>
+              <MonthPeriodProvider>
+                <PaymentsUiProvider>
+                  <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }} />
+                  <PortalHost />
+                </PaymentsUiProvider>
+              </MonthPeriodProvider>
+            </BottomSheetModalProvider>
+          </CaptureProvider>
+        </LockProvider>
+      </DbHideAmounts>
     </ThemeProvider>
   );
 }

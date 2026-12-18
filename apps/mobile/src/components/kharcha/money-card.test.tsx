@@ -2,7 +2,14 @@ import { fireEvent, render } from "@testing-library/react-native";
 import { MoneyCard } from "./money-card";
 
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(() => Promise.resolve()) }));
-jest.mock("@/components/ui/icons", () => ({ Calendar: () => null, ChevronDown: () => null, Search: () => null, X: () => null }));
+jest.mock("@/components/ui/icons", () => ({
+  Calendar: () => null,
+  ChevronDown: () => null,
+  Eye: () => null,
+  EyeOff: () => null,
+  Search: () => null,
+  X: () => null,
+}));
 jest.mock("react-native-reanimated", () => {
   const React = jest.requireActual("react");
   const Native = jest.requireActual("react-native");
@@ -63,5 +70,26 @@ describe("MoneyCard", () => {
     expect(screen.getByText("Spent in December")).toBeTruthy();
     expect(screen.getByText("Day 7 of 31")).toBeTruthy();
     expect(screen.queryByText(/First month on Kharcha/)).toBeNull();
+  });
+
+  it("masks Hero amount and invokes hide-amounts toggle when tapped", async () => {
+    const onToggle = jest.fn();
+    const screen = await render(
+      <MoneyCard
+        monthLabel="December"
+        lastMonthLabel="November"
+        thisMonthPaise={150_000}
+        lastMonthPaise={100_000}
+        amountsHidden
+        onToggleHideAmounts={onToggle}
+        now={fixedNow}
+        currentMonth
+      />,
+    );
+
+    expect(screen.getByText("••••")).toBeTruthy();
+    expect(screen.getByText("▲ vs Nov")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Show amounts" }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
   });
 });

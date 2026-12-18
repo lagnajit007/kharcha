@@ -4,7 +4,7 @@ import * as Haptics from "expo-haptics";
 import type { PaymentRow } from "@/db/repo";
 import { itemEmoji } from "@/lib/starter";
 import { CircleCheck } from "@/components/ui/icons";
-import { Text, TextButton } from "@/components/ui/primitives";
+import { Text, TextButton, Chip } from "@/components/ui/primitives";
 import { TransactionRow } from "./transaction-row";
 
 export type QuickTag = { itemId: number; name: string; category: string | null } | null;
@@ -108,6 +108,20 @@ export function InboxCard({
           >
             <View className="rounded-tile border border-border/50 bg-surface">
               <TransactionRow payment={p} onPress={onOpen} />
+              {top ? (
+                <View className="flex-row flex-wrap items-center gap-2 pb-3 pl-16 pr-3">
+                  <Chip
+                    label={`Tag ${top.name}`}
+                    emoji={itemEmoji(top.name, top.category)}
+                    suggested
+                    accessibilityHint={`Tags payment as ${top.name} in one tap`}
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)?.catch?.(() => {});
+                      onAccept(p, top);
+                    }}
+                  />
+                </View>
+              ) : null}
             </View>
           </ReanimatedSwipeable>
         );

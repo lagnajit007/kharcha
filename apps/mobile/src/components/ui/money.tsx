@@ -1,5 +1,6 @@
 import { Text as RNText, View } from "react-native";
 import { formatINR, inrParts } from "@/lib/money";
+import { useHideAmounts } from "./hide-amounts";
 import { cn } from "./primitives";
 
 /** Tabular numbers for every amount (DESIGN.md §3). */
@@ -23,6 +24,7 @@ const big = {
 /**
  * An amount. Money out is plain text colour with no sign; money in is `credit` with "+" (§2.5).
  * Hero and title sizes draw ₹ at 60% and top-aligned, and paise at 50% only when non-zero.
+ * Masks digits as `••••` when persisted hide-amounts privacy mode is active (unless `allowHide={false}`).
  */
 export function Money({
   paise,
@@ -30,6 +32,8 @@ export function Money({
   credit,
   className,
   colorClass,
+  allowHide = true,
+  masked: maskedOverride,
 }: {
   paise: number;
   size?: Size;
@@ -37,9 +41,13 @@ export function Money({
   className?: string;
   /** Overrides the colour, e.g. "text-on-hero" on the money card. */
   colorClass?: string;
+  allowHide?: boolean;
+  masked?: boolean;
 }) {
+  const { hidden } = useHideAmounts();
+  const masked = allowHide && (maskedOverride ?? hidden);
   const color = colorClass ?? (credit ? "text-credit" : "text-text");
-  const spoken = `${credit ? "received " : ""}${formatINR(paise)}`;
+  const spoken = masked ? (credit ? "received amount hidden" : "amount hidden") : `${credit ? "received " : ""}${formatINR(paise)}`;
   if (size === "row") {
     return (
       <RNText
@@ -47,13 +55,24 @@ export function Money({
         accessibilityLabel={spoken}
         className={cn("font-sans-semibold text-body", color, className)}
       >
-        {credit ? "+" : ""}
-        {formatINR(paise)}
+        {masked ? "₹••••" : `${credit ? "+" : ""}${formatINR(paise)}`}
       </RNText>
     );
   }
-  const p = inrParts(paise);
   const s = big[size];
+  if (masked) {
+    return (
+      <View accessible accessibilityLabel={spoken} className={cn("flex-row items-start", className)}>
+        <RNText style={TABULAR} className={cn("font-sans-heavy", s.symbol, color)}>
+          ₹
+        </RNText>
+        <RNText style={TABULAR} className={cn(s.number, color)}>
+          ••••
+        </RNText>
+      </View>
+    );
+  }
+  const p = inrParts(paise);
   return (
     <View accessible accessibilityLabel={spoken} className={cn("flex-row items-start", className)}>
       <RNText style={TABULAR} className={cn("font-sans-heavy", s.symbol, color)}>

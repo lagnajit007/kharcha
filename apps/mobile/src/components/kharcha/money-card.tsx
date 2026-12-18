@@ -4,8 +4,10 @@ import * as Haptics from "expo-haptics";
 import { monthRange } from "@/lib/days";
 import { formatINR } from "@/lib/money";
 import { useNow } from "@/hooks/use-now";
+import { useHideAmounts } from "@/components/ui/hide-amounts";
+import { Eye, EyeOff } from "@/components/ui/icons";
 import { Money } from "@/components/ui/money";
-import { MonthPill, Text } from "@/components/ui/primitives";
+import { MonthPill, Text, cn } from "@/components/ui/primitives";
 import { useMotion } from "@/theme/motion";
 
 const DAY_MS = 86_400_000;
@@ -26,6 +28,8 @@ export function MoneyCard({
   onPressMonth,
   currentMonth = false,
   now,
+  amountsHidden,
+  onToggleHideAmounts,
 }: {
   monthLabel: string;
   thisMonthPaise: number;
@@ -38,8 +42,13 @@ export function MoneyCard({
   onPressMonth?: () => void;
   currentMonth?: boolean;
   now?: number;
+  amountsHidden?: boolean;
+  onToggleHideAmounts?: () => void;
 }) {
   const { reduced } = useMotion();
+  const { hidden: contextHidden, toggle: contextToggle } = useHideAmounts();
+  const hidden = amountsHidden ?? contextHidden;
+  const toggleHidden = onToggleHideAmounts ?? contextToggle;
   const clockNow = useNow();
   const effectiveNow = now ?? clockNow;
   const periodLabel = `Spent in ${monthLabel}`;
@@ -54,10 +63,18 @@ export function MoneyCard({
   const elapsedRatio = Math.min(1, Math.max(0.05, dayOfMonth / daysInMonth));
 
   let pillText = `Day ${dayOfMonth} of ${daysInMonth}`;
+  let deltaTone: "down" | "up" | "neutral" = "neutral";
   if (lastMonthPaise > 0) {
     const diff = thisMonthPaise - lastMonthPaise;
-    if (diff === 0) pillText = `Same as ${shortPrev}`;
-    else pillText = `${diff > 0 ? "▲" : "▼"} ${formatINR(Math.abs(diff))} vs ${shortPrev}`;
+    if (diff === 0) {
+      pillText = `Same as ${shortPrev}`;
+    } else if (diff < 0) {
+      deltaTone = "down";
+      pillText = hidden ? `▼ vs ${shortPrev}` : `▼ ${formatINR(Math.abs(diff))} vs ${shortPrev}`;
+    } else {
+      deltaTone = "up";
+      pillText = hidden ? `▲ vs ${shortPrev}` : `▲ ${formatINR(diff)} vs ${shortPrev}`;
+    }
   } else if (!currentMonth) {
     pillText = hasHistoryBeforePrevious ? `No spend in ${shortPrev}` : `${monthLabel}`;
   }
@@ -68,30 +85,54 @@ export function MoneyCard({
         <Text variant="label" className="text-on-hero/75" numberOfLines={1}>
           {periodLabel}
         </Text>
-        {onPressMonth ? (
-          <MonthPill
-            tone="on-hero"
-            label={shortCurrent}
-            accessibilityLabel={`Choose month, ${monthLabel}`}
-            onPress={onPressMonth}
-          />
-        ) : null}
+        <View className="flex-row items-center gap-1.5">
+          {onPressMonth ? (
+            <MonthPill
+              tone="on-hero"
+              label={shortCurrent}
+              accessibilityLabel={`Choose month, ${monthLabel}`}
+              onPress={onPressMonth}
+            />
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={hidden ? "Show amounts" : "Hide amounts"}
+            accessibilityState={{ checked: hidden }}
+            hitSlop={4}
+            onPress={(e) => {
+              e.stopPropagation?.();
+              toggleHidden();
+            }}
+            className="h-11 w-11 items-center justify-center rounded-full bg-white/15 active:bg-white/25"
+          >
+            {hidden ? <EyeOff size={18} className="text-on-hero" /> : <Eye size={18} className="text-on-hero" />}
+          </Pressable>
+        </View>
       </View>
 
       <Animated.View key={`${monthLabel}-${thisMonthPaise}`} entering={reduced ? undefined : FadeIn.duration(200)}>
-        <Money paise={thisMonthPaise} size="hero" colorClass="text-on-hero" />
+        <Money paise={thisMonthPaise} size="hero" colorClass="text-on-hero" masked={hidden} />
       </Animated.View>
 
       <View className="gap-2.5">
         <View className="flex-row flex-wrap items-center gap-2">
-          <View className="self-start rounded-full bg-lime px-3 py-1">
-            <Text variant="caption" className="font-sans-bold text-on-lime" style={{ fontVariant: ["tabular-nums"] }}>
+          <View
+            className={cn(
+              "self-start rounded-full px-3 py-1",
+              deltaTone === "down" ? "bg-lime-soft" : deltaTone === "up" ? "bg-haldi-soft" : "bg-lime",
+            )}
+          >
+            <Text
+              variant="caption"
+              className={cn("font-sans-bold", deltaTone === "neutral" ? "text-on-lime" : "text-neem")}
+              style={{ fontVariant: ["tabular-nums"] }}
+            >
               {pillText}
             </Text>
           </View>
           {refundPaise > 0 && (
             <Text variant="caption" className="text-on-hero/80">
-              Includes {formatINR(refundPaise)} refunds
+              {hidden ? "Includes refunds" : `Includes ${formatINR(refundPaise)} refunds`}
             </Text>
           )}
           {refundsExceedSpend && (
@@ -107,11 +148,13 @@ export function MoneyCard({
     </View>
   );
 
+  const spokenTotal = hidden ? "amount hidden" : formatINR(thisMonthPaise);
+
   if (!onPress) {
     return (
       <View
         accessible
-        accessibilityLabel={`${periodLabel}: ${formatINR(thisMonthPaise)}. ${pillText}.`}
+        accessibilityLabel={`${periodLabel}: ${spokenTotal}. ${pillText}.`}
       >
         {cardBody}
       </View>
@@ -121,9 +164,9 @@ export function MoneyCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${periodLabel}: ${formatINR(thisMonthPaise)}. ${pillText}. Open payments for this period`}
+      accessibilityLabel={`${periodLabel}: ${spokenTotal}. ${pillText}. Open payments for this period`}
       onPress={() => {
-        Haptics.selectionAsync().catch(() => {});
+        Haptics.selectionAsync()?.catch?.(() => {});
         onPress();
       }}
       className="active:opacity-95"

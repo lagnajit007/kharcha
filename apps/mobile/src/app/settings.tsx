@@ -1,10 +1,10 @@
 import { Alert, Linking, Pressable, ScrollView, View } from "react-native";
-import { useState } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { router, type Href } from "expo-router";
 import Constants from "expo-constants";
 import { useDb, useQuery } from "@/db/provider";
 import { deleteEverything, exportPaymentsCsv } from "@/db/backup";
-import { getSetting } from "@/db/repo";
+import { countPayments, getSetting } from "@/db/repo";
 import { istDayKey } from "@/lib/days";
 import { formatBackupSettingsHint } from "@/lib/backup-record";
 import { BETA_FEATURES } from "@/lib/features";
@@ -19,7 +19,23 @@ import { useCapture } from "@/capture/capture-provider";
 import { useNow } from "@/hooks/use-now";
 import { checkForKharchaUpdate, isVersionNewer } from "@/lib/updates";
 import { KharchaMark } from "@/components/kharcha/brand-mark";
-import { AppSwitch, Chip, Divider, ListGroup, Text } from "@/components/ui/primitives";
+import {
+  Bell,
+  Download,
+  House,
+  Info,
+  LayoutGrid,
+  Lock,
+  Palette,
+  RefreshCw,
+  Share2,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Store,
+  Trash2,
+} from "@/components/ui/icons";
+import { AppSwitch, Button, Card, Chip, Divider, ListGroup, Text } from "@/components/ui/primitives";
 import { RowLink } from "@/components/ui/RowLink";
 import { Screen } from "@/components/ui/screen";
 import { COMMON_COPY, SCREEN_COPY } from "@/i18n/strings";
@@ -28,18 +44,20 @@ import { useThemePreference } from "@/components/ui/theme";
 function Row({
   label,
   hint,
+  icon,
   onPress,
   right,
   destructive = false,
 }: {
   label: string;
   hint?: string;
+  icon?: ReactNode;
   onPress?: () => void;
-  right?: React.ReactNode;
+  right?: ReactNode;
   destructive?: boolean;
 }) {
   if (onPress && !right) {
-    return <RowLink label={label} subtitle={hint} danger={destructive} onPress={onPress} />;
+    return <RowLink label={label} subtitle={hint} icon={icon} danger={destructive} onPress={onPress} />;
   }
   return (
     <Pressable
@@ -48,6 +66,7 @@ function Row({
       onPress={onPress}
       className="min-h-[64px] flex-row items-center gap-3 px-4 py-3 active:bg-surface-muted/60"
     >
+      {icon ? <View className="shrink-0">{icon}</View> : null}
       <View className="flex-1 gap-0.5">
         <Text className={destructive ? "font-sans-medium text-sindoor" : "font-sans-medium"}>{label}</Text>
         {hint && <Text variant="caption">{hint}</Text>}
@@ -57,7 +76,7 @@ function Row({
   );
 }
 
-function SettingsGroup({ title, children }: { title: string; children: React.ReactNode }) {
+function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View className="gap-1.5">
       <Text variant="label" className="px-1 text-text-muted">
@@ -70,12 +89,14 @@ function SettingsGroup({ title, children }: { title: string; children: React.Rea
 
 /** Settings (PRD §7): app lock, capture, prompts & rules, shops, items, backup, CSV export & wipe. */
 export default function Settings() {
-  const [preview,setPreview]=useState(false);const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const { db, mutate } = useDb();
   const { notify } = usePaymentsUi();
   const { preference, setPreference } = useThemePreference();
   const lock = useLock();
   const capture = useCapture();
+  const totalPayments = useQuery((d) => countPayments(d, {}));
   const aiEnabled = useQuery((db) => getSetting(db, AI_RECEIPT_ENABLED_KEY, "0") === "1");
   const lastBackupAt = useQuery((db) => Number(getSetting(db, "backup.lastAt", "0")));
   const lastBackupDest = useQuery((db) => getSetting(db, "backup.lastDestination", ""));
@@ -198,12 +219,27 @@ export default function Settings() {
   return (
     <Screen title={SCREEN_COPY.settings.title} subtitle={SCREEN_COPY.settings.subtitle} showSettings={false}>
       <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
-        <SettingsGroup title="Appearance">
-          <View className="gap-1 px-4 pb-3 pt-4">
-            <Text variant="body-strong">Theme</Text>
-            <Text variant="caption">Choose how Kharcha looks on your device.</Text>
+        <Card className="flex-row items-center justify-between gap-3">
+          <View className="flex-1 gap-0.5">
+            <Text variant="body-strong">Stored only on this phone</Text>
+            <Text variant="caption">
+              {totalPayments} {totalPayments === 1 ? "payment" : "payments"} · Local encrypted vault
+            </Text>
           </View>
-          <Divider className="mx-4" />
+          <Button variant="secondary" size="md" onPress={() => router.push("/backup")}>
+            Backup
+          </Button>
+        </Card>
+
+        <SettingsGroup title="Appearance">
+          <View className="flex-row items-center gap-3 px-4 pb-3 pt-4">
+            <Palette size={20} className="text-neem" />
+            <View className="flex-1 gap-0.5">
+              <Text variant="body-strong">Theme</Text>
+              <Text variant="caption">Choose how Kharcha looks on your device.</Text>
+            </View>
+          </View>
+          <Divider className="ml-12 mr-4" />
           {([
             ["system", "System default", "Follows your device settings."],
             ["light", "Light", "Always use the light appearance."],
@@ -233,6 +269,7 @@ export default function Settings() {
 
         <SettingsGroup title="App lock">
           <Row
+            icon={<Lock size={20} className="text-neem" />}
             label="Lock Kharcha"
             hint="PIN or fingerprint; hides amounts in recent apps"
             right={
@@ -241,7 +278,7 @@ export default function Settings() {
           />
           {lock.settings.enabled && (
             <>
-              <Divider className="mx-4" />
+              <Divider className="ml-12 mr-4" />
               <Row
                 label="Fingerprint or face"
                 right={
@@ -275,6 +312,7 @@ export default function Settings() {
         <SettingsGroup title="Capture">
           {BETA_FEATURES.smsCapture ? (
             <Row
+              icon={<Smartphone size={20} className="text-neem" />}
               label="Bank SMS capture"
               hint={
                 !capture.enabled
@@ -286,18 +324,24 @@ export default function Settings() {
               onPress={() => router.push("/capture")}
             />
           ) : (
-            <Row label="Bank SMS capture" hint="Not in this build. Add payments manually." />
+            <Row
+              icon={<Smartphone size={20} className="text-neem" />}
+              label="Bank SMS capture"
+              hint="Not in this build. Add payments manually."
+            />
           )}
-          <Divider className="mx-4" />
+          <Divider className="ml-12 mr-4" />
           <Row
+            icon={<Bell size={20} className="text-neem" />}
             label="Prompts & auto-tag rules"
             hint="Tag notifications, quiet hours, and repeat rules"
             onPress={() => router.push("/prompts")}
           />
           {BETA_FEATURES.aiReceiptLookup && (
             <>
-              <Divider className="mx-4" />
+              <Divider className="ml-12 mr-4" />
               <Row
+                icon={<Sparkles size={20} className="text-neem" />}
                 label="AI receipt fallback"
                 hint={aiEnabled ? "On: opt-in only when tapped, own key" : "Off: screenshots read only on this phone"}
                 onPress={() => router.push("/ai-settings")}
@@ -308,26 +352,34 @@ export default function Settings() {
 
         <SettingsGroup title="Your data">
           <Row
+            icon={<Store size={20} className="text-neem" />}
             label="Shop names"
             hint="Rename shops or merge duplicates"
             onPress={() => router.push("/shops")}
           />
-          <Divider className="mx-4" />
+          <Divider className="ml-12 mr-4" />
           <Row
+            icon={<LayoutGrid size={20} className="text-neem" />}
             label="Categories and items"
             hint="Add, rename, merge or archive"
             onPress={() => router.push("/manage-items")}
           />
-          <Divider className="mx-4" />
+          <Divider className="ml-12 mr-4" />
           <Row
+            icon={<ShieldCheck size={20} className="text-neem" />}
             label="Backup and restore"
             hint={formatBackupSettingsHint(lastBackupAt, lastBackupDest, now)}
             onPress={() => router.push("/backup")}
           />
           {BETA_FEATURES.csvExport && (
             <>
-              <Divider className="mx-4" />
-              <Row label="Export to CSV" hint="Spreadsheet copy of every payment" onPress={handleExportCsv} />
+              <Divider className="ml-12 mr-4" />
+              <Row
+                icon={<Download size={20} className="text-neem" />}
+                label="Export to CSV"
+                hint="Spreadsheet copy of every payment"
+                onPress={handleExportCsv}
+              />
             </>
           )}
         </SettingsGroup>
@@ -340,35 +392,49 @@ export default function Settings() {
               <Text variant="caption">Version {appVersion} · Offline &amp; encrypted</Text>
             </View>
           </View>
-          <Divider className="mx-4" />
+          <Divider className="ml-12 mr-4" />
           <Row
+            icon={<Info size={20} className="text-neem" />}
             label="About Kharcha"
             hint="Beta scope, data storage and backup limits"
             onPress={() => router.push("/about" as Href)}
           />
-          <Divider className="mx-4" />
+          <Divider className="ml-12 mr-4" />
           <Row
+            icon={<Share2 size={20} className="text-neem" />}
             label="Send feedback"
             hint="Report an issue or share an idea"
             onPress={() => router.push("/feedback" as Href)}
           />
-          <Divider className="mx-4" />
+          <Divider className="ml-12 mr-4" />
           <Row
+            icon={<RefreshCw size={20} className="text-neem" />}
             label={checkingUpdate ? "Checking for updates…" : "Check for updates"}
             hint="Checks GitHub Releases only when you tap"
             onPress={checkingUpdate ? undefined : handleCheckForUpdates}
           />
-          <Divider className="mx-4" />
+          <Divider className="ml-12 mr-4" />
           <Row
+            icon={<House size={20} className="text-neem" />}
             label={COMMON_COPY.replayIntro}
             hint="Show the 3-screen welcome walkthrough again"
             onPress={() => router.push("/welcome?replay=1" as Href)}
           />
         </SettingsGroup>
 
-        {__DEV__ && <SettingsGroup title="Development"><Row label="Kharcha UI Studio" onPress={()=>setPreview(true)}/>{preview&&<Playground onClose={()=>setPreview(false)}/>}</SettingsGroup>}
+        {__DEV__ && Playground ? (
+          <SettingsGroup title="Development">
+            <Row label="Kharcha UI Studio" onPress={() => setPreview(true)} />
+            {preview ? (
+              <Suspense fallback={null}>
+                <Playground onClose={() => setPreview(false)} />
+              </Suspense>
+            ) : null}
+          </SettingsGroup>
+        ) : null}
         <SettingsGroup title="Danger zone">
           <Row
+            icon={<Trash2 size={20} className="text-sindoor" />}
             label="Delete everything"
             hint="Erase all payments and reset this phone's copy"
             destructive
@@ -384,4 +450,6 @@ export default function Settings() {
   );
 }
 
-const Playground=__DEV__?require("@/components/ui/playground").Playground:null;
+const Playground = __DEV__
+  ? lazy(() => import("@/components/ui/playground").then((m) => ({ default: m.Playground })))
+  : null;

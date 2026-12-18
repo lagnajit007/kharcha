@@ -10,8 +10,7 @@ import { Modal, ScrollView, View, useColorScheme } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FlashList } from "@shopify/flash-list";
 import { vars } from "nativewind";
-import { Button, Chip, FieldMessage, SearchField, Text } from "./primitives";
-import { IconButton, Segments, QuantityStepper } from "./controls";
+import { Button, Chip, FieldMessage, IconButton, QuantityStepper, SearchField, SegmentedControl, Text } from "./primitives";
 import { Pencil } from "./icons";
 import { TransactionRow } from "../kharcha/transaction-row";
 import { PaymentReceipt } from "../payments/payment-receipt";
@@ -88,7 +87,7 @@ export function Playground({ onClose }: { onClose: () => void }) {
                   </Button>
                 </View>
                 <View className="gap-2 px-5 pb-2">
-                  <Segments
+                  <SegmentedControl
                     options={[
                       { id: "ui", label: "UI" },
                       { id: "ledger", label: "Ledger" },
@@ -179,7 +178,7 @@ export function Playground({ onClose }: { onClose: () => void }) {
                         </View>
                         <View className="gap-2 rounded-card bg-surface p-4">
                           <Text variant="card-title">Split allocation</Text>
-                          <Segments
+                          <SegmentedControl
                             options={[
                               { id: "left", label: "Short" },
                               { id: "ok", label: "Exact" },
@@ -202,7 +201,7 @@ export function Playground({ onClose }: { onClose: () => void }) {
                       </>
                     ) : (
                       <>
-                        <Segments
+                        <SegmentedControl
                           options={[
                             { id: "ready", label: "Ready" },
                             { id: "busy", label: "Busy" },

@@ -1,7 +1,3 @@
-import {Switch as RNSwitch,type SwitchProps} from "react-native";
-import Svg,{Line} from "react-native-svg";
-import { useMotionEnabled } from "./motion";
-import { KharchaAnimatedIcon } from "@/components/ui/animated-icon";
 /**
  * Shared primitives following DESIGN.md (§3 type, §4 shape, §6 components). Copy-paste components
  * on NativeWind with class-variance-authority. Colours and sizes come only from theme tokens.
@@ -10,15 +6,20 @@ import { useState, type ComponentRef, type ReactNode, type Ref } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  Switch as RNSwitch,
   Text as RNText,
   TextInput,
   View,
   useWindowDimensions,
   type PressableProps,
+  type SwitchProps,
   type TextInputProps,
   type TextProps,
   type ViewProps,
 } from "react-native";
+import Svg, { Line } from "react-native-svg";
+import { useMotionEnabled } from "./motion";
+import { KharchaAnimatedIcon } from "@/components/ui/animated-icon";
 import { cva, type VariantProps } from "class-variance-authority";
 import * as Haptics from "expo-haptics";
 import { cn } from "@/lib/utils";
@@ -133,7 +134,7 @@ export function Button({
     variant === "destructive"
       ? colors.sindoor
       : variant === "destructive-filled"
-        ? "#FFFFFF"
+        ? colors.onHero
         : variant === "secondary" || variant === "tertiary"
           ? colors.neem
           : colors.onLime;
@@ -155,7 +156,7 @@ export function Button({
         onPressOut?.(event);
       }}
       onPress={(e) => {
-        if (haptic && onPress) Haptics.selectionAsync().catch(() => {});
+        if (haptic && onPress) Haptics.selectionAsync()?.catch?.(() => {});
         onPress?.(e);
       }}
       className={cn(buttonVariants({ variant, size }), off && "opacity-50", className)}
@@ -298,7 +299,7 @@ export function Chip({
       accessibilityHint={accessibilityHint}
       disabled={!onPress}
       onPress={() => {
-        Haptics.selectionAsync().catch(() => {});
+        Haptics.selectionAsync()?.catch?.(() => {});
         onPress?.();
       }}
       className={cn(
@@ -445,7 +446,7 @@ export function TextButton({
       disabled={disabled}
       hitSlop={6}
       onPress={() => {
-        Haptics.selectionAsync().catch(() => {});
+        Haptics.selectionAsync()?.catch?.(() => {});
         onPress?.();
       }}
       className={cn("min-h-12 flex-row items-center justify-center gap-1 px-1 active:opacity-70", className)}
@@ -459,28 +460,35 @@ export function TextButton({
   );
 }
 
-/** Shared 48 dp circular icon button for dismiss, reset, and row remove actions. */
+/** Shared 48 dp circular icon button for navigation, dismiss, reset, and row actions. */
 export function IconButton({
   icon,
+  children,
   label,
   variant = "ghost",
+  outlined = false,
   disabled,
   className,
   onPress,
 }: {
-  icon: ReactNode;
+  icon?: ReactNode;
+  children?: ReactNode;
   label: string;
-  variant?: "ghost" | "muted" | "lime-soft";
+  variant?: "ghost" | "muted" | "lime-soft" | "outlined";
+  outlined?: boolean;
   disabled?: boolean;
   className?: string;
   onPress?: () => void;
 }) {
+  const effectiveVariant = outlined ? "outlined" : variant;
   const surfaceClass =
-    variant === "lime-soft"
+    effectiveVariant === "lime-soft"
       ? "bg-lime-soft active:opacity-80"
-      : variant === "muted"
+      : effectiveVariant === "muted"
         ? "bg-surface-muted active:opacity-80"
-        : "active:bg-surface-muted";
+        : effectiveVariant === "outlined"
+          ? "border border-border bg-surface active:bg-surface-muted"
+          : "active:bg-surface-muted";
   return (
     <Pressable
       accessibilityRole="button"
@@ -489,7 +497,7 @@ export function IconButton({
       disabled={disabled}
       onPress={(e) => {
         e.stopPropagation?.();
-        Haptics.selectionAsync().catch(() => {});
+        Haptics.selectionAsync()?.catch?.(() => {});
         onPress?.();
       }}
       className={cn(
@@ -499,7 +507,7 @@ export function IconButton({
         className,
       )}
     >
-      {icon}
+      {icon ?? children}
     </Pressable>
   );
 }
@@ -546,7 +554,7 @@ export function MonthPill({
       hitSlop={4}
       onPress={(e) => {
         e.stopPropagation?.();
-        Haptics.selectionAsync().catch(() => {});
+        Haptics.selectionAsync()?.catch?.(() => {});
         onPress?.();
       }}
       className={cn(
@@ -600,60 +608,106 @@ export function DashedDivider({ className }: { className?: string }) {
   );
 }
 
-/** Pill segmented control (§1.7): replaces stacked chip rows with a single track. */
-export function SegmentedControl<T extends string>({
+/** Pill segmented control (UI_LANGUAGE.md §5.5): single track with equal widths and 200% font support. */
+export type SegmentOption<T extends string | undefined> =
+  | { value: T; label: string; badgeCount?: number; weight?: number }
+  | { id: T; label: string; badgeCount?: number; weight?: number };
+
+export function SegmentedControl<T extends string | undefined>({
   options,
   value,
   onChange,
   className,
 }: {
-  options: readonly { value: T; label: string; badgeCount?: number }[];
+  options: readonly SegmentOption<T>[];
   value: T;
   onChange: (value: T) => void;
   className?: string;
 }) {
-  const {width,fontScale}=useWindowDimensions();
-  const wrap=options.length>2 && width-40<options.length*80*fontScale;
+  const { width, fontScale } = useWindowDimensions();
+  const wrap = options.length > 2 && width - 40 < options.length * 80 * fontScale;
   return (
-    <View accessibilityRole="tablist" className={cn("flex-row items-center bg-surface-muted p-1",wrap?"flex-wrap rounded-card":"rounded-full", className)}>
+    <View
+      accessibilityRole="tablist"
+      className={cn("flex-row items-center bg-surface-muted p-1", wrap ? "flex-wrap rounded-card" : "rounded-full", className)}
+    >
       {options.map((opt) => {
-        const active = opt.value === value;
+        const optionValue = ("value" in opt ? opt.value : opt.id) as T;
+        const active = optionValue === value;
         return (
           <Pressable
-            key={opt.value} hitSlop={{top:2,bottom:2}}
+            key={opt.label}
+            hitSlop={{ top: 2, bottom: 2 }}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             accessibilityLabel={
               opt.badgeCount && opt.badgeCount > 0 ? `${opt.label}, ${opt.badgeCount}` : opt.label
             }
+            style={!wrap && opt.weight ? { flex: opt.weight } : undefined}
             onPress={() => {
               if (active) return;
-              Haptics.selectionAsync().catch(() => {});
-              onChange(opt.value);
+              Haptics.selectionAsync()?.catch?.(() => {});
+              onChange(optionValue);
             }}
             className={cn(
-              "my-0.5 min-h-11 flex-row items-center justify-center gap-1 rounded-full px-1",wrap?"w-1/2":"flex-1",
-              active ? "border border-border bg-surface-raised" : "border border-transparent",
+              "my-0.5 min-h-11 flex-row items-center justify-center gap-1 rounded-full px-1",
+              wrap ? "w-1/2" : opt.weight ? undefined : "flex-1",
+              active ? "border border-border bg-surface" : "border border-transparent",
             )}
           >
             <RNText
               numberOfLines={1}
               adjustsFontSizeToFit
-              minimumFontScale={Math.min(1,12/(14*fontScale))}
-              className={cn("text-label", active ? "font-sans-bold text-text" : "font-sans-semibold text-text-muted")}
+              minimumFontScale={Math.min(1, 12 / (14 * fontScale))}
+              className={cn("text-label", active ? "font-sans-bold text-neem" : "font-sans-semibold text-text-muted")}
             >
               {opt.label}
             </RNText>
             {opt.badgeCount && opt.badgeCount > 0 ? (
               <View className="min-w-[20px] items-center justify-center rounded-full bg-haldi px-1.5 py-0.5">
-                <RNText className="font-sans-bold text-caption text-on-lime">
-                  {opt.badgeCount}
-                </RNText>
+                <RNText className="font-sans-bold text-caption text-on-lime">{opt.badgeCount}</RNText>
               </View>
             ) : null}
           </Pressable>
         );
       })}
+    </View>
+  );
+}
+
+/** Shared accessible quantity stepper for tagging and itemized receipt lines. */
+export function QuantityStepper({
+  label,
+  value,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  max?: number;
+  onChange: (delta: -1 | 1) => void;
+}) {
+  return (
+    <View className="flex-row items-center rounded-full bg-surface-muted">
+      <IconButton label={`Decrease quantity for ${label}`} disabled={value <= 1} onPress={() => onChange(-1)}>
+        <Text variant="heading">−</Text>
+      </IconButton>
+      <Text
+        accessibilityLiveRegion="polite"
+        accessibilityLabel={`${label}, quantity ${value}`}
+        variant="label"
+        className="min-w-6 text-center"
+        style={{ fontVariant: ["tabular-nums"] }}
+      >
+        {value}
+      </Text>
+      <IconButton
+        label={`Increase quantity for ${label}`}
+        disabled={max !== undefined && value >= max}
+        onPress={() => onChange(1)}
+      >
+        <Text variant="heading">+</Text>
+      </IconButton>
     </View>
   );
 }

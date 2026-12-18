@@ -29,7 +29,7 @@ import { formatINR } from "@/lib/money";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { appLabel, itemEmoji } from "@/lib/starter";
 import { Money } from "@/components/ui/money";
-import { Button, Card, DashedDivider, Divider, ListGroup, Text, TextButton } from "@/components/ui/primitives";
+import { Button, Card, DashedDivider, Divider, ListGroup, Text, TextButton, cn } from "@/components/ui/primitives";
 import { PickerSheet } from "@/components/ui/PickerSheet";
 import { RowLink } from "@/components/ui/RowLink";
 import { MerchantAvatar } from "@/components/kharcha/merchant-avatar";
@@ -471,7 +471,35 @@ export function PaymentDetail({
               <EllipsisVertical size={20} className="text-text" />
             </Pressable>
           </View>
-          <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
+          <View className="flex-row items-center justify-between gap-2">
+            <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
+            <View
+              className={cn(
+                "rounded-full px-3 py-1",
+                p.kind === "self_transfer"
+                  ? "bg-surface-muted"
+                  : p.kind === "refund"
+                    ? "bg-lime-soft"
+                    : p.status === "tagged"
+                      ? "bg-lime-soft"
+                      : p.status === "ignored"
+                        ? "bg-surface-muted"
+                        : "bg-haldi-soft",
+              )}
+            >
+              <Text variant="caption" className="font-sans-semibold text-neem">
+                {p.kind === "self_transfer"
+                  ? "Transfer"
+                  : p.kind === "refund"
+                    ? "Refund"
+                    : p.status === "tagged"
+                      ? "Tagged"
+                      : p.status === "ignored"
+                        ? "Skipped"
+                        : "To tag"}
+              </Text>
+            </View>
+          </View>
           <DashedDivider className="mt-1" />
         </View>
 

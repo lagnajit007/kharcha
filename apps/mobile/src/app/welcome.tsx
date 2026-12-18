@@ -98,7 +98,7 @@ export default function Welcome() {
               key={i}
               className={cn(
                 "h-2 rounded-full",
-                i === step ? "w-6 bg-lime" : i < step ? "w-2 bg-lime-soft" : "w-2 bg-surface-muted",
+                i === step ? "w-6 bg-neem" : i < step ? "w-2 bg-neem/40" : "w-2 bg-surface-muted",
               )}
             />
           ))}

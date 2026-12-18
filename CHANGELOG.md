@@ -60,3 +60,9 @@
 - Updated `src/app/share.tsx` to surface template versions, editable refund deductions, exact integer-paise reconciliation, duplicate UPI-ref/window guards, and manual recovery.
 - Added monthly delivery and handling fee aggregation (`deliveryHandlingPaise`) in `src/db/repo.ts`, `src/app/(tabs)/items.tsx`, and `src/app/recap.tsx`.
 - Kept `receiptShareOcr` disabled (`src/lib/receipt-gate.json`) until 10 genuine order screenshot fixtures pass on-device validation.
+
+### Step 5 — Complete UI and interaction system
+- Consolidated duplicate `IconButton` and `SegmentedControl`/`Segments` definitions out of `controls.tsx` into `src/components/ui/primitives.tsx` and removed unused `ScreenHeader.tsx`; cleared all ESLint warnings and added `src/lib/ui-lint.test.ts` to enforce token-only colours and single shared component definitions.
+- Added persisted hide-amounts privacy mode (`privacy.hideAmounts`) via `HideAmountsProvider` with a top-right eye toggle on Home `MoneyCard` and `Recap`, masking Hero, row, Home KPI/Owed, and Goal amounts when enabled.
+- Updated `MoneyCard` delta pills (`lime-soft`/`haldi-soft`), standardized Home notice banners (`batteryTip`, `balanceGap`, `backupReminder`) to flat `bg-hero` nudge cards, enforced the 5-block Home cap, and added 1-tap quick-tag chips directly inside `InboxCard` rows.
+- Added `Transfer` row badges on self-transfers, upgraded `GoalCard` to the 44 dp tinted-tile progress layout, added status pills (`To tag` / `Tagged` / `Skipped` / `Transfer` / `Refund`) in `PaymentDetail`, added a top local-vault card and leading 20 dp `neem` line icons in Settings, added `Top shop`, `Top UPI app`, and `"Share summary"` to `Recap`, added the in-app 3×4 pill numeric keypad in `PaymentForm`, and aligned Welcome active progress dots to `neem`.

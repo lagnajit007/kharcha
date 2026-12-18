@@ -2316,6 +2316,8 @@ export type MonthlyRecap = {
   owedUnsettledPaise: number;
   owedCount: number;
   deliveryHandlingPaise: number;
+  topShop: { id: number; name: string; totalPaise: number; count: number } | null;
+  topApp: { app: string; totalPaise: number; count: number } | null;
 };
 
 export function monthlyRecap(db: Db, monthOffset = 0, now = Date.now()): MonthlyRecap {
@@ -2360,6 +2362,8 @@ export function monthlyRecap(db: Db, monthOffset = 0, now = Date.now()): Monthly
     owedUnsettledPaise: owed.totalPaise,
     owedCount: owed.rows.length,
     deliveryHandlingPaise: cur.deliveryHandlingPaise,
+    topShop: cur.byShop[0] ?? null,
+    topApp: cur.byApp[0] ?? null,
   };
 }
 

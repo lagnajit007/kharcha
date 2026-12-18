@@ -1,11 +1,12 @@
 import { View } from "react-native";
 import { formatINR } from "@/lib/money";
+import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { Money } from "@/components/ui/money";
 import { Card, Text, cn } from "@/components/ui/primitives";
 
 /**
- * Habit / goal card (DESIGN.md §6, UX-PRINCIPLES §7). Neutral copy, and the state is in the words
- * as well as the colour: lime below 80%, haldi from 80%, sindoor at 100% or more.
+ * Habit / goal card (UI_LANGUAGE.md §5.9): 44 dp tinted tile, name + subtitle, limit readout,
+ * and 6 dp full-width progress bar. Neutral copy, status in text as well as colour.
  */
 export function GoalCard({
   name,
@@ -15,6 +16,7 @@ export function GoalCard({
   countLabel,
   spentCount,
   limitCount,
+  tintClass,
 }: {
   name: string;
   emoji: string;
@@ -23,31 +25,47 @@ export function GoalCard({
   countLabel?: string;
   spentCount?: number;
   limitCount?: number;
+  tintClass?: string;
 }) {
+  const { hidden } = useHideAmounts();
   const countMode = !limitPaise && !!limitCount;
   const ratio = countMode ? (spentCount ?? 0) / limitCount! : limitPaise > 0 ? spentPaise / limitPaise : 0;
   const fill = ratio >= 1 ? "bg-sindoor" : ratio >= 0.8 ? "bg-haldi" : "bg-lime";
-  const state = ratio >= 1 ? "Over the limit" : ratio >= 0.8 ? "Close to the limit" : "Within the limit";
+  const tileTint = tintClass ?? (ratio >= 1 ? "bg-sindoor-soft" : ratio >= 0.8 ? "bg-haldi-soft" : "bg-lime-soft");
+  const state = ratio >= 1 ? "Over your limit" : ratio >= 0.8 ? "Near your limit" : "Within limit";
+  const rightDetail = countMode
+    ? `${spentCount ?? 0} of ${limitCount} times`
+    : hidden
+      ? "••••"
+      : `${formatINR(spentPaise)} of ${formatINR(limitPaise)}`;
+
   return (
     <Card className="gap-3">
-      <Text variant="body-strong">
-        {emoji} {name}
-      </Text>
-      {countMode ? (
-        <Text variant="title" style={{ fontVariant: ["tabular-nums"] }}>
-          {spentCount ?? 0} times
-        </Text>
-      ) : (
-        <Money paise={spentPaise} size="title" />
-      )}
-      <Text variant="caption">
-        {countLabel ? `${countLabel} · ` : ""}
-        {countMode
-          ? `${spentCount ?? 0} of ${limitCount} times`
-          : `${formatINR(spentPaise)} of ${formatINR(limitPaise)}`}
-        {" · "}
-        {state}
-      </Text>
+      <View className="flex-row items-center gap-3">
+        <View className={cn("h-11 w-11 shrink-0 items-center justify-center rounded-tile", tileTint)}>
+          <Text variant="heading">{emoji}</Text>
+        </View>
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text variant="body-strong" numberOfLines={1}>
+            {name}
+          </Text>
+          <Text variant="caption" numberOfLines={1}>
+            {[countLabel, state].filter(Boolean).join(" · ")}
+          </Text>
+        </View>
+        <View className="items-end">
+          {countMode ? (
+            <Text variant="body-strong" style={{ fontVariant: ["tabular-nums"] }}>
+              {spentCount ?? 0} times
+            </Text>
+          ) : (
+            <Money paise={spentPaise} className="font-sans-bold" />
+          )}
+          <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
+            {rightDetail}
+          </Text>
+        </View>
+      </View>
       <View className="h-1.5 overflow-hidden rounded-full bg-surface-muted">
         <View className={cn("h-full rounded-full", fill)} style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
       </View>

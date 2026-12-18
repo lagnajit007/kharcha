@@ -1,12 +1,12 @@
 import { render, fireEvent } from "@testing-library/react-native";
-import { QuantityStepper, Segments } from "./controls";
+import { QuantityStepper, SegmentedControl } from "./primitives";
 import { THEME_COLORS } from "./theme";
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn() }));
 jest.mock("./icons", () => ({ Search: () => null, X: () => null }));
 it("keeps the active tab stable and sends only a new selection", async () => {
   const change = jest.fn();
   const ui = await render(
-    <Segments
+    <SegmentedControl
       options={[
         { id: undefined, label: "All" },
         { id: "untagged", label: "To tag" },

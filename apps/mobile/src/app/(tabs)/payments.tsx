@@ -8,7 +8,6 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import { MOTION, useMotionEnabled } from "@/components/ui/motion";
 import { createSwipeGroup } from "@/components/payments/swipe-group";
 import { SwipeEdit } from "@/components/payments/swipe-edit";
-import { Segments } from "@/components/ui/controls";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -47,7 +46,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MonthPill, Button, Chip, Empty, SearchField, Text, cn } from "@/components/ui/primitives";
+import { MonthPill, Button, Chip, Empty, SearchField, SegmentedControl, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { Copy, EllipsisVertical, Pencil, Search, Trash2 } from "@/components/ui/icons";
 
@@ -243,7 +242,7 @@ export default function Payments() {
       <View className="gap-3 px-5 pb-2">
         <SearchField value={query} onChangeText={setQuery} placeholder="Search merchant, item or note" />
 
-        <Segments
+        <SegmentedControl
           options={STATUS_TABS}
           value={staged.status}
           onChange={(status) => setStaged((s) => ({ ...s, status }))}
@@ -401,19 +400,16 @@ export default function Payments() {
             }
             action={
               hasAnyFilter ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear search and filters"
-                  className="min-h-12 items-center justify-center rounded-full bg-surface-muted px-5"
+                <Button
+                  variant="secondary"
+                  size="md"
                   onPress={() => {
                     setQuery("");
                     setStaged(EMPTY_STAGED_FILTERS);
                   }}
                 >
-                  <Text variant="label" className="text-neem">
-                    Clear
-                  </Text>
-                </Pressable>
+                  Clear
+                </Button>
               ) : null
             }
           />
