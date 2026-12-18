@@ -8,7 +8,7 @@ import * as Haptics from "expo-haptics";
 import { useQuery } from "@/db/provider";
 import { getSetting } from "@/db/repo";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
-const routes = ["index", "payments", "items"];
+const routes = ["index", "payments", "items"] as const;
 const paths = ["/", "/payments", "/items"] as const;
 export default function TabsLayout() {
   const [filter, setFilter] = useState(false);
@@ -31,7 +31,8 @@ export default function TabsLayout() {
   return (
     <FilterVisibility.Provider value={setFilter}>
       <Tabs
-        screenOptions={{ headerShown: false, animation: "none" }}
+        detachInactiveScreens={false}
+        screenOptions={{ headerShown: false, animation: "none", freezeOnBlur: true }}
         tabBar={({ state }) =>
           keyboardOpen || sheetOpen || filter ? null : (
             <View
@@ -39,9 +40,9 @@ export default function TabsLayout() {
               style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + dimensions.clearance }}
             >
               <Dock
-                active={routes.indexOf(state.routes[state.index].name)}
+                active={routes.indexOf(state.routes[state.index].name as (typeof routes)[number])}
                 select={(i) => {
-                  Haptics.selectionAsync().catch(() => {});
+                  Haptics.selectionAsync()?.catch?.(() => {});
                   router.navigate(paths[i]);
                 }}
                 add={() => openAdd()}

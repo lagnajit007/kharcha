@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Db } from "./types";
 import { EncryptionUnavailableError, KeyMismatchError, openDatabase } from "./client";
 
@@ -21,23 +21,30 @@ export function useDb() {
   return ctx;
 }
 
+const objIds = new WeakMap<object, number>();
+let nextObjId = 1;
+function depToken(v: unknown): string {
+  if (v === null) return "null";
+  if (v === undefined) return "undef";
+  if (typeof v === "object" || typeof v === "function") {
+    let id = objIds.get(v as object);
+    if (!id) {
+      id = nextObjId++;
+      objIds.set(v as object, id);
+    }
+    return `o:${id}`;
+  }
+  return `${typeof v}:${String(v)}`;
+}
+
 /** Re-runs `read` whenever the database changes. Reads are synchronous and indexed, so this is cheap. */
 export function useQuery<T>(read: (db: Db) => T, deps: unknown[] = []): T {
   // Reads hit the database, which React Compiler can't see; it would cache stale results.
   "use no memo";
   const { db, version } = useDb();
-  return useMemoized(() => read(db), [db, version, ...deps]);
-}
-
-function useMemoized<T>(fn: () => T, deps: unknown[]): T {
-  "use no memo";
-  const [state, setState] = useState<{ deps: unknown[]; value: T } | null>(null);
-  const same = state && state.deps.length === deps.length && state.deps.every((d, i) => Object.is(d, deps[i]));
-  if (same) return state.value;
-  const value = fn();
-  // Store during render (React allows setting state for the component being rendered).
-  setState({ deps, value });
-  return value;
+  const depsKey = deps.map(depToken).join("\u0001");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => read(db), [db, version, depsKey]);
 }
 
 export function DatabaseProvider({

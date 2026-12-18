@@ -52,8 +52,8 @@ export function InboxCard({
   }
   return (
     <View className="gap-2.5 rounded-card bg-haldi-soft p-4">
-      <View className="flex-row items-center justify-between gap-2">
-        <Text variant="heading" className="flex-1">
+      <View className="flex-row flex-wrap items-center justify-between gap-2">
+        <Text variant="heading" className="shrink">
           {total} {total === 1 ? "payment" : "payments"} to tag
         </Text>
         {onReviewAll && (

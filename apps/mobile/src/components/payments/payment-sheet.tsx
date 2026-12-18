@@ -409,7 +409,7 @@ export function PaymentForm({
                         accessibilityRole="button"
                         accessibilityLabel={isBack ? "Backspace" : key === "." ? "Decimal point" : key}
                         onPress={() => handleKeypadKey(key)}
-                        className="h-14 flex-1 items-center justify-center rounded-full bg-surface-muted active:opacity-75"
+                        className="h-14 flex-1 items-center justify-center rounded-full border border-border bg-surface active:opacity-75"
                       >
                         {isBack ? (
                           <Delete size={22} className="text-text" />

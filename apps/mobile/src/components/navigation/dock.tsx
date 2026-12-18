@@ -50,7 +50,7 @@ function Destination({ index, selected, onPress }: { index: number; selected: bo
         />
         <Animated.Text
           numberOfLines={1}
-          adjustsFontSizeToFit
+          adjustsFontSizeToFit={fontScale > 1.2}
           minimumFontScale={1 / Math.max(1, fontScale)}
           className={
             selected ? "text-center font-sans-bold text-caption" : "text-center font-sans-semibold text-caption"

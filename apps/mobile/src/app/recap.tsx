@@ -167,8 +167,8 @@ export default function Recap() {
         </View>
 
         {r.paymentCount > 0 && !hidden && (
-          <Button variant="secondary" onPress={handleShareSummary}>
-            <Share2 size={18} className="text-neem" /> Share summary
+          <Button variant="secondary" icon={<Share2 size={18} className="text-neem" />} onPress={handleShareSummary}>
+            Share summary
           </Button>
         )}
       </ScrollView>

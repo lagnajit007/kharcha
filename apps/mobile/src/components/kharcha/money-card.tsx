@@ -81,11 +81,11 @@ export function MoneyCard({
 
   const cardBody = (
     <View className="gap-3.5 rounded-card bg-hero p-5">
-      <View className="flex-row items-center justify-between gap-2">
-        <Text variant="label" className="text-on-hero/75" numberOfLines={1}>
+      <View className="flex-row flex-wrap items-center justify-between gap-2">
+        <Text variant="label" className="min-w-[120px] flex-1 text-on-hero/75" numberOfLines={2}>
           {periodLabel}
         </Text>
-        <View className="flex-row items-center gap-1.5">
+        <View className="flex-row items-center gap-1.5 shrink-0">
           {onPressMonth ? (
             <MonthPill
               tone="on-hero"
