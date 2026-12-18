@@ -16,6 +16,7 @@ type NativeShare = {
   readCachedImageForAi?: (path: string) => Promise<{ base64: string; mimeType: string } | null>;
   readCachedImageBase64?: (path: string) => Promise<string | null>;
   clearCachedShareFile?: (path: string) => void;
+  clearAllTransientData?: () => boolean;
   addListener(event: "onShareText", listener: (e: { text: string }) => void): { remove(): void };
 };
 
@@ -51,6 +52,15 @@ export async function readCachedImageBase64(path: string): Promise<string | null
 
 export function clearCachedShareFile(path: string | null | undefined) {
   if (path) native?.clearCachedShareFile?.(path);
+}
+
+/** Clears cached shared receipt images, temporary backup share files, pending prompts, and notifications. */
+export function clearAllTransientCaptureState(): boolean {
+  try {
+    return native?.clearAllTransientData?.() ?? true;
+  } catch {
+    return false;
+  }
 }
 
 export const onShareText = (listener: (e: { text: string }) => void) =>

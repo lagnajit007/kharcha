@@ -5,7 +5,6 @@ import android.app.Activity
 import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -156,8 +155,6 @@ class KharchaSmsModule : Module() {
     file.canonicalFile.parentFile == context.cacheDir.canonicalFile &&
       file.canonicalFile.name.startsWith("kharcha-share-")
 
-  private fun isDebuggable(): Boolean = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-
   private fun distributionFlavor(): String {
     val value =
       runCatching {
@@ -221,14 +218,14 @@ class KharchaSmsModule : Module() {
     }
 
     AsyncFunction("readCachedImageBase64") { path: String ->
-      if (!isDebuggable()) return@AsyncFunction null
+      if (!receiptOcrEnabled()) return@AsyncFunction null
       val f = File(path)
       if (!f.exists() || !isCachedReceipt(f)) return@AsyncFunction null
       encodeCachedImageForAi(f)?.get("base64")
     }
 
     AsyncFunction("readCachedImageForAi") { path: String ->
-      if (!isDebuggable()) return@AsyncFunction null
+      if (!receiptOcrEnabled()) return@AsyncFunction null
       val f = File(path)
       if (!f.exists() || !isCachedReceipt(f)) return@AsyncFunction null
       encodeCachedImageForAi(f)
@@ -239,6 +236,26 @@ class KharchaSmsModule : Module() {
         val f = File(path)
         if (f.exists() && isCachedReceipt(f)) f.delete()
       }
+    }
+
+    /** Clears all app-cached share images, temporary backup shares, pending prompts/actions, and posted notifications. */
+    Function("clearAllTransientData") {
+      var ok = true
+      pendingShareText = null
+      pendingShareImageFile = null
+      runCatching {
+        context.cacheDir
+          .listFiles { _, name -> name.startsWith("kharcha-share-") }
+          ?.forEach { f -> if (!f.delete()) ok = false }
+      }.onFailure { ok = false }
+      runCatching {
+        val backupDir = File(context.cacheDir, "backups")
+        if (backupDir.exists() && !backupDir.deleteRecursively()) ok = false
+      }.onFailure { ok = false }
+      runCatching { TagPromptReceiver.drain(context) }.onFailure { ok = false }
+      runCatching { EveningReminderReceiver.configure(context, false, 21, 0, 22, 8) }.onFailure { ok = false }
+      runCatching { NotificationManagerCompat.from(context).cancelAll() }.onFailure { ok = false }
+      ok
     }
 
     Function("hasPermission") {

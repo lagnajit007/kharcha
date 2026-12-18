@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { AppState, Pressable, View } from "react-native";
+import { AppState, ScrollView, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { PressableScale } from "@/components/ui/PressableScale";
 import * as Crypto from "expo-crypto";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as ScreenCapture from "expo-screen-capture";
@@ -12,6 +14,7 @@ import {
   EMPTY_PIN_THROTTLE,
   monotonicNowMs,
   nextThrottleState,
+  pinCooldownLabel,
   parseThrottleState,
   reconcileThrottleState,
   remainingDelayMs,
@@ -72,6 +75,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
     const sub = AppState.addEventListener("change", (state) => {
       if (!settings.enabled) return;
       if (state === "active") {
+        ScreenCapture.preventScreenCaptureAsync("lock").catch(() => {});
         setCovered(false);
         const away = backgroundedAt.current;
         backgroundedAt.current = null;
@@ -158,8 +162,9 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
       }
       setRemainingMs(remainingDelayMs(state, now));
     };
-    void update();
-    const timer = setInterval(() => void update(), 1000);
+    const refresh = () => update().catch(() => setError("Couldn't check the retry time. Try again."));
+    void refresh();
+    const timer = setInterval(refresh, 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -173,6 +178,9 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
         disableDeviceFallback: true,
       });
       if (result.success) onUnlock();
+      else if (result.error === "lockout") setError("Too many biometric attempts. Use your PIN.");
+      else if (result.error === "not_enrolled" || result.error === "not_available")
+        setError("Biometrics aren't available. Use your PIN.");
     } catch {
       setError("Fingerprint or face unlock couldn't start. Enter your PIN instead.");
     }
@@ -234,7 +242,7 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
         await SecureStore.setItemAsync(PIN_THROTTLE_KEY, JSON.stringify(updated));
         const delay = remainingDelayMs(updated, monotonicNowMs());
         setRemainingMs(delay);
-        setError(delay > 0 ? `Too many tries. Try again in ${Math.ceil(delay / 60_000)} minute(s).` : "Wrong PIN. Try again.");
+        setError(delay > 0 ? undefined : "Wrong PIN. Try again.");
       }
     } catch {
       show("");
@@ -245,62 +253,75 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
   }
 
   return (
-    <View className="absolute inset-0 items-center justify-center gap-8 bg-canvas px-8" style={ON_TOP}>
-      <View className="items-center gap-3">
-        <View className="h-14 w-14 items-center justify-center rounded-tile bg-hero">
-          <Lock size={26} strokeWidth={1.75} className="text-lime" />
+    <SafeAreaView className="absolute inset-0 bg-canvas" style={ON_TOP}>
+      <ScrollView contentContainerClassName="grow items-center justify-center gap-4 px-5 py-6">
+        <View className="items-center gap-3">
+          <View className="h-14 w-14 items-center justify-center rounded-tile bg-hero">
+            <Lock size={26} strokeWidth={1.75} className="text-lime" />
+          </View>
+          <Text variant="heading">Unlock Kharcha</Text>
+          <View accessible className="flex-row gap-3" accessibilityLabel={`${pin.length} digits entered`}>
+            {Array.from({ length: 6 }, (_, i) => (
+              <View key={i} className={cn("h-3 w-3 rounded-full", i < pin.length ? "bg-lime" : "bg-surface-muted")} />
+            ))}
+          </View>
+          {/* Space is kept for the message so the keypad doesn't jump. */}
+          <Text
+            accessibilityLiveRegion={remainingMs > 0 ? "none" : "polite"}
+            className="min-h-6 text-center text-sindoor"
+          >
+            {pinCooldownLabel(remainingMs) || error || ""}
+          </Text>
         </View>
-        <Text variant="heading">Unlock Kharcha</Text>
-        <View className="flex-row gap-3" accessibilityLabel={`${pin.length} digits entered`}>
-          {Array.from({ length: 6 }, (_, i) => (
-            <View key={i} className={cn("h-3 w-3 rounded-full", i < pin.length ? "bg-lime" : "bg-surface-muted")} />
+        <View className="w-full max-w-72 gap-2">
+          {[0, 3, 6, 9].map((start) => (
+            <View key={start} className="flex-row gap-2">
+              {KEYS.slice(start, start + 3).map((k) => (
+                <PressableScale
+                  haptic
+                  key={k}
+                  accessibilityRole="button"
+                  accessibilityLabel={k === "del" ? "Delete digit" : k}
+                  accessibilityElementsHidden={k === "bio"}
+                  importantForAccessibility={k === "bio" ? "no" : "auto"}
+                  disabled={k === "bio" || remainingMs > 0}
+                  onPress={() => press(k)}
+                  className={cn(
+                    "min-h-14 flex-1 items-center justify-center rounded-full bg-surface active:bg-surface-muted",
+                    k === "bio" && "opacity-0",
+                  )}
+                >
+                  {k === "bio" ? null : k === "del" ? (
+                    <Delete size={26} className="text-text" />
+                  ) : (
+                    <Text variant="title">{k}</Text>
+                  )}
+                </PressableScale>
+              ))}
+            </View>
           ))}
         </View>
-        {/* Space is kept for the message so the keypad doesn't jump. */}
-        <Text className="min-h-6 text-sindoor">{remainingMs > 0 ? `PIN locked. Try again in ${Math.ceil(remainingMs / 60_000)} minute(s).` : error ?? ""}</Text>
-      </View>
-      <View className="w-72 flex-row flex-wrap justify-between gap-y-4">
-        {KEYS.map((k) => (
-          <Pressable
-            key={k}
-            accessibilityRole="button"
-            accessibilityLabel={k === "del" ? "Delete digit" : k}
-            accessibilityElementsHidden={k === "bio"}
-            disabled={k === "bio"}
-            onPress={() => press(k)}
-            className={cn(
-              "h-16 w-20 items-center justify-center rounded-card active:bg-surface-muted",
-              k === "bio" && "opacity-0",
-            )}
+        {biometric && (
+          <Button
+            variant="secondary"
+            className="w-full max-w-72"
+            onPress={() => press("bio")}
+            icon={<Fingerprint size={22} strokeWidth={1.75} className="text-neem" />}
           >
-            {k === "bio" ? null : k === "del" ? (
-              <Delete size={26} className="text-text" />
-            ) : (
-              <Text variant="title">{k}</Text>
-            )}
-          </Pressable>
-        ))}
-      </View>
-      {biometric && (
-        <Button
-          variant="secondary"
-          className="w-72"
-          onPress={() => press("bio")}
-          icon={<Fingerprint size={22} strokeWidth={1.75} className="text-neem" />}
-        >
-          Use fingerprint
+            Use biometrics
+          </Button>
+        )}
+        <Button variant="tertiary" size="md" onPress={() => setShowHelp((s) => !s)}>
+          Forgot PIN?
         </Button>
-      )}
-      <Button variant="tertiary" size="md" onPress={() => setShowHelp((s) => !s)}>
-        Forgot PIN?
-      </Button>
-      {showHelp && (
-        <Text variant="caption" className="text-center">
-          {biometric ? "Try your fingerprint first. " : ""}Kharcha cannot reset this PIN while locked. Without the PIN
-          {biometric ? " or fingerprint" : ""}, your only recovery is to reinstall Kharcha and restore an encrypted
-          backup. Any changes made since that backup will be lost.
-        </Text>
-      )}
-    </View>
+        {showHelp && (
+          <Text variant="caption" className="text-center">
+            {biometric ? "Try your fingerprint or face first. " : ""}Kharcha cannot reset this PIN while locked. Without the PIN
+            {biometric ? " or biometrics" : ""}, your only recovery is to reinstall Kharcha and restore an encrypted
+            backup. Any changes made since that backup will be lost.
+          </Text>
+        )}
+      </ScrollView>
+    </SafeAreaView>
   );
 }

@@ -13,9 +13,11 @@ import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { TIMEOUT_CHOICES, useLock } from "@/lock/lock";
 import { AI_RECEIPT_ENABLED_KEY, deleteGeminiApiKey } from "@/lib/ai-receipt";
 import { clearNotificationQueue, setNotificationsEnabled } from "@/capture/notifications";
+import { clearAllTransientCaptureState } from "@/capture/share";
 import { stopBackgroundCapture, unregisterBackgroundCapture } from "@/capture/background";
 import { hasSmsPermission, setSmsEnabled } from "@/capture/sms";
 import { useCapture } from "@/capture/capture-provider";
+import { usePurgeMessages } from "@/hooks/use-purge-messages";
 import { useNow } from "@/hooks/use-now";
 import { checkForKharchaUpdate, isVersionNewer } from "@/lib/updates";
 import { KharchaMark } from "@/components/kharcha/brand-mark";
@@ -92,6 +94,7 @@ export default function Settings() {
   const [preview, setPreview] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const { db, mutate } = useDb();
+  const purge = usePurgeMessages();
   const { notify } = usePaymentsUi();
   const { preference, setPreference } = useThemePreference();
   const lock = useLock();
@@ -180,6 +183,9 @@ export default function Settings() {
       await deleteGeminiApiKey();
     } catch {
       cleanupFailures.push("saved AI key");
+    }
+    if (!clearAllTransientCaptureState()) {
+      cleanupFailures.push("temporary files and notifications");
     }
 
     router.replace("/");
@@ -432,7 +438,19 @@ export default function Settings() {
             ) : null}
           </SettingsGroup>
         ) : null}
-        <SettingsGroup title="Danger zone">
+        <SettingsGroup title="Privacy centre">
+          <View className="gap-2 px-4 py-4">
+            <Text variant="body-strong">Stored on this phone</Text>
+            <Text variant="caption">
+              {BETA_FEATURES.smsCapture
+                ? "With permission, Kharcha reads bank SMS and supported payment alerts on this phone. It keeps payment records and saved message text in an encrypted database."
+                : "Kharcha keeps payment records in an encrypted database on this phone."}
+            </Text>
+            <Text variant="caption">Update checks contact GitHub without sending your payments. Files you export stay wherever you save them.</Text>
+          </View>
+          <Divider className="ml-12 mr-4" />
+          <Row icon={<ShieldCheck size={20} className="text-neem" />} label="Delete stored messages" hint="Remove saved message text and keep payments" onPress={purge} />
+          <Divider className="ml-12 mr-4" />
           <Row
             icon={<Trash2 size={20} className="text-sindoor" />}
             label="Delete everything"
@@ -441,10 +459,6 @@ export default function Settings() {
             onPress={confirmDeleteAll}
           />
         </SettingsGroup>
-
-        <Text variant="caption" className="px-2 pt-1 text-center">
-          Your financial data stays on this phone. Update checks contact public GitHub only when you tap.
-        </Text>
       </ScrollView>
     </Screen>
   );
