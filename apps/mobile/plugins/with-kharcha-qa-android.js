@@ -290,14 +290,10 @@ function withDistributionFlavors(config) {
     if (distMeta) distMeta.$["android:value"] = "${kharchaDistribution}";
     else app["meta-data"].push({ $: { "android:name": "kharcha.distribution", "android:value": "${kharchaDistribution}" } });
 
-    // Remove unused post-beta notification listener service from active beta manifests.
-    app.service = app.service ?? [];
-    const hasRemoval = app.service.some((s) => s.$?.["android:name"] === "expo.modules.kharchasms.UpiNotificationListener");
-    if (!hasRemoval) {
-      app.service.push({
-        $: { "android:name": "expo.modules.kharchasms.UpiNotificationListener", "tools:node": "remove" },
-      });
-    }
+    // Clean a previous generated removal marker. Play strips the service in its own overlay.
+    if (app.service) app.service = app.service.filter((service) =>
+      service.$?.["android:name"] !== "expo.modules.kharchasms.UpiNotificationListener" ||
+      service.$?.["tools:node"] !== "remove");
     return cfg;
   });
 }

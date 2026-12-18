@@ -39,8 +39,8 @@ export const BETA_FEATURES = {
   /** Automatic bank SMS capture is enabled in sideload builds and stripped from Play builds. */
   smsCapture: IS_SIDELOAD,
   /** Gate capture independently of local insights. */
-  notificationCapture: !IS_BETA,
-  receiptShareOcr: !IS_BETA,
+  notificationCapture: IS_SIDELOAD,
+  receiptShareOcr: false,
   csvExport: IS_SIDELOAD,
   goals: true,
   monthlyRecap: true,

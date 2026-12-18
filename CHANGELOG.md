@@ -52,3 +52,5 @@
 ### QA step 1 — integrate beta month picker, notices, split and recovery flows with QA dock
 
 ### QA step 2 — enable goals, shop and app insights, tagged filter and IST recaps
+
+### QA step 3 — gate alert capture by flavor and explicit consent and restore sideload permissions

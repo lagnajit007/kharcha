@@ -6,7 +6,7 @@ describe("beta feature scope", () => {
     expect(BETA_FEATURES).toMatchObject({itemExtraTabs:true,goals:true,monthlyRecap:true});
     expect(BETA_FEATURES.smsCapture).toBe(true);
     expect(BETA_FEATURES.csvExport).toBe(true);
-    expect(BETA_FEATURES.notificationCapture).toBe(false);
+    expect(BETA_FEATURES.notificationCapture).toBe(true);
     expect(BETA_FEATURES.receiptShareOcr).toBe(false);
   });
 

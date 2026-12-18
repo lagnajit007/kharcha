@@ -331,7 +331,7 @@ class KharchaSmsModule : Module() {
     }
 
     Function("setNotificationCaptureEnabled") { enabled: Boolean ->
-      UpiNotificationListener.setCaptureOptedIn(context, enabled)
+      UpiNotificationListener.setCaptureOptedIn(context, enabled && isSideloadBuild())
     }
 
     Function("clearNotificationQueue") {

@@ -1,5 +1,6 @@
+import {needsRestrictedSettingsHelp} from "@/lib/notification-help";
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, View } from "react-native";
+import { Alert, Platform, Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
 import { countUnrecognised, getSetting, purgeMessageText } from "@/db/repo";
@@ -367,6 +368,13 @@ export default function Capture() {
                 <Button variant="secondary" size="md" onPress={openNotificationSettings}>
                   Allow notification access
                 </Button>
+                {needsRestrictedSettingsHelp(BETA_FEATURES.notificationCapture,Number(Platform.Version),capture.notificationAccess) && (
+                  <View className="gap-2 rounded-tile bg-surface-muted p-4">
+                    <Text variant="body-strong">Switch greyed out?</Text>
+                    <Text variant="caption">If you trust this installation, open App info and check the menu for Allow restricted settings. Then return to Notification access. You can also keep adding payments manually.</Text>
+                    <Button variant="secondary" onPress={openAppInfoSettings}>Open App info</Button>
+                  </View>
+                )}
               </>
             )}
             {capture.notificationsEnabled && capture.notificationAccess && (
