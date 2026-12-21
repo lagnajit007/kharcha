@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDb, useQuery } from "@/db/provider";
 import {
   deletePayment,
+  getPayment,
   getSetting,
   InputError,
   listItems,
@@ -41,13 +42,13 @@ import {
   Bus,
   Calendar,
   ChevronLeft,
-  ChevronRight,
   Coffee,
   Delete,
   GitMerge,
   ShoppingBasket,
   Store,
   Tag,
+  Users,
 } from "@/components/ui/icons";
 import { PickerSheet, type PickerOption } from "@/components/ui/PickerSheet";
 import { useThemeColors } from "@/components/ui/theme";
@@ -128,6 +129,7 @@ export function PaymentForm({
   onDone,
   onCancel,
   onPasteReceipt,
+  onOpenOwed,
 }: {
   editing?: PaymentRow | null;
   duplicate?: PaymentRow | null;
@@ -136,6 +138,7 @@ export function PaymentForm({
   onDone: (message: string, undo?: () => void) => void;
   onCancel?: () => void;
   onPasteReceipt?: () => void;
+  onOpenOwed?: (payment: PaymentRow) => void;
 }) {
   const { db, mutate } = useDb();
   const insets = useSafeAreaInsets();
@@ -297,7 +300,11 @@ export function PaymentForm({
     setSplitText(evenSplit(nextPaise, selected, discountPaise));
   }
 
-  function save() {
+  function save(openOwedAfter = false) {
+    if (openOwedAfter && editing && onOpenOwed) {
+      onOpenOwed(editing);
+      return;
+    }
     if (savingRef.current) return;
     setError(undefined);
     const built = buildInput({
@@ -319,16 +326,19 @@ export function PaymentForm({
     try {
       const submissionTime = editing ? undefined : (submissionTimestampRef.current ??= Date.now());
       let insertedId: number | null = null;
+      let savedRow: PaymentRow | undefined;
       mutate((db) => {
         setSetting(db, LAST_UPI_APP_KEY, upiApp);
         if (editing) {
           updatePayment(db, editing.id, built.input);
+          savedRow = getPayment(db, editing.id);
         } else {
           insertedId = savePayment(db, {
             ...built.input,
             occurredAt: daysAgo(submissionTime!, dayOffset),
             idempotencyKey: submissionKey,
           });
+          savedRow = getPayment(db, insertedId);
         }
       });
       // The payment is already committed here. A local notification is optional platform work;
@@ -341,6 +351,10 @@ export function PaymentForm({
       clearTimeout(slowTimer);
       setShowSlowSpinner(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      if (openOwedAfter && savedRow && onOpenOwed) {
+        onOpenOwed(savedRow);
+        return;
+      }
       const undo =
         insertedId !== null
           ? () => {
@@ -633,21 +647,39 @@ export function PaymentForm({
               </View>
             </View>
           )}
-          {selected.length < 2 && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Split into multiple items"
-              onPress={() => setItemPickerOpen(true)}
-              className="min-h-12 flex-row items-center justify-between gap-2 border-t border-border py-2 active:opacity-75"
-            >
-              <View className="flex-row items-center gap-2">
-                <GitMerge size={16} className="text-neem" />
-                <Text variant="label" className="text-neem">
-                  Split items
-                </Text>
-              </View>
-              <ChevronRight size={16} className="text-neem" />
-            </Pressable>
+          {(selected.length < 2 || !!onOpenOwed) && (
+            <View className="min-h-12 flex-row flex-wrap items-center justify-between gap-2 border-t border-border py-2">
+              {selected.length < 2 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Split into multiple items"
+                  hitSlop={{ top: 6, bottom: 6 }}
+                  onPress={() => setItemPickerOpen(true)}
+                  className="flex-row items-center gap-1.5 py-1 active:opacity-75"
+                >
+                  <GitMerge size={16} className="text-neem" />
+                  <Text variant="label" className="text-neem">
+                    Split items
+                  </Text>
+                </Pressable>
+              ) : (
+                <View />
+              )}
+              {onOpenOwed ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Paid for someone"
+                  hitSlop={{ top: 6, bottom: 6 }}
+                  onPress={() => save(true)}
+                  className="flex-row items-center gap-1.5 py-1 active:opacity-75"
+                >
+                  <Users size={16} className="text-neem" />
+                  <Text variant="label" className="text-neem">
+                    Paid for someone
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
           )}
           <View className="min-h-12 flex-row items-center justify-between gap-3 border-t border-border py-2">
             <Text variant="caption" className="text-text-muted">
@@ -846,7 +878,7 @@ export function PaymentForm({
           size="lg"
           loading={showSlowSpinner}
           disabled={saving || !amountPaise || !shopName.trim() || (status !== null && status.state !== "ok")}
-          onPress={save}
+          onPress={() => save()}
         >
           {amountPaise ? `Save ${formatINR(amountPaise)} payment` : "Save payment"}
         </Button>

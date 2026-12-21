@@ -7,7 +7,7 @@ import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
-import { ChevronRight, EllipsisVertical, Pencil, Wallet } from "@/components/ui/icons";
+import { ChevronDown, ChevronRight, ChevronUp, EllipsisVertical, MessageSquareText, Pencil, Wallet } from "@/components/ui/icons";
 import { MOTION, useMotionDuration } from "@/components/ui/motion";
 import { useDb, useQuery } from "@/db/provider";
 import {
@@ -274,6 +274,10 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
             formRef.current?.dismiss();
             router.push("/share");
           }}
+          onOpenOwed={(savedPayment) => {
+            formRef.current?.dismiss();
+            openOwed(savedPayment);
+          }}
         />
       </AppBottomSheetModal>
 
@@ -397,6 +401,7 @@ export function PaymentDetail({
   const now = useNow();
   const [owedMode, setOwedMode] = useState(initialOwedMode);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [smsExpanded, setSmsExpanded] = useState(false);
   const [splitError, setSplitError] = useState<string>();
   const p = useQuery((db) => getPayment(db, id), [id]);
   const shops = useQuery(listShops);
@@ -737,14 +742,39 @@ export function PaymentDetail({
                   </View>
                 </>
               ) : null}
-              {(p.rawPayee && p.rawPayee !== p.shopName) || p.rawUpiId ? (
+              {(p.rawPayee && p.rawPayee !== p.shopName) || p.rawUpiId || p.source === "sms" ? (
                 <>
                   <Divider className="mx-4" />
-                  <View className="gap-0.5 px-4 py-3">
-                    <Text variant="label" className="text-text-muted">
-                      From bank message
-                    </Text>
-                    <Text variant="caption">{[p.rawPayee, p.rawUpiId].filter(Boolean).join(" · ")}</Text>
+                  <View className="px-4 py-2.5">
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Bank SMS and UPI reference"
+                      accessibilityState={{ expanded: smsExpanded }}
+                      onPress={() => setSmsExpanded((v) => !v)}
+                      className="min-h-10 flex-row items-center justify-between gap-2 active:opacity-75"
+                    >
+                      <View className="flex-row items-center gap-2">
+                        <MessageSquareText size={16} className="text-neem" />
+                        <Text variant="label" className="text-text-muted">
+                          Bank SMS &amp; UPI reference
+                        </Text>
+                      </View>
+                      {smsExpanded ? (
+                        <ChevronUp size={16} className="text-text-muted" />
+                      ) : (
+                        <ChevronDown size={16} className="text-text-muted" />
+                      )}
+                    </Pressable>
+                    {smsExpanded ? (
+                      <View className="mt-2 gap-1 rounded-tile border border-border bg-surface-muted p-3">
+                        <Text variant="caption" selectable>
+                          {[p.rawPayee, p.rawUpiId].filter(Boolean).join(" · ") || "Captured from local device message"}
+                        </Text>
+                        <Text variant="caption" className="text-neem">
+                          Parsed locally · Never leaves this phone
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
                 </>
               ) : null}

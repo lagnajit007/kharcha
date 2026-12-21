@@ -8,6 +8,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -15,6 +20,7 @@ import android.os.Process
 import android.provider.Settings
 import android.provider.Telephony
 import android.util.Base64
+import org.json.JSONObject
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -449,6 +455,119 @@ class KharchaSmsModule : Module() {
           addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
       val chooser = Intent.createChooser(shareIntent, "Send encrypted backup")
+      appContext.throwingActivity.startActivity(chooser)
+      true
+    }
+
+    AsyncFunction("shareRecapImage") { payloadJson: String ->
+      val payload = JSONObject(payloadJson)
+      val width = 1080
+      val height = 1320
+      val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+      val canvas = Canvas(bmp)
+      canvas.drawColor(Color.parseColor("#F4F6EF"))
+
+      val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#12332A") }
+      canvas.drawRoundRect(RectF(60f, 60f, width - 60f, height - 60f), 48f, 48f, cardPaint)
+
+      val limePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#B6F36A") }
+      val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(48, 255, 255, 255)
+        strokeWidth = 2f
+      }
+      val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#B6F36A")
+        textSize = 38f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+      }
+      val mutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(185, 255, 255, 255)
+        textSize = 32f
+      }
+      val heroPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = 96f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+      }
+      val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(175, 255, 255, 255)
+        textSize = 28f
+      }
+      val valPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = 38f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+      }
+      val pillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#12332A")
+        textSize = 28f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+      }
+
+      val padX = 112f
+      canvas.drawText("kharcha", padX, 152f, brandPaint)
+      canvas.drawText(payload.optString("monthLabel", "Monthly recap"), padX, 212f, mutedPaint)
+      canvas.drawText("Spent before refunds", padX, 308f, labelPaint)
+      canvas.drawText(payload.optString("totalLabel", "₹0"), padX, 412f, heroPaint)
+
+      val statsLabel = payload.optString("statsLabel", "")
+      if (statsLabel.isNotBlank()) {
+        val pillWidth = minOf(width - padX * 2, pillTextPaint.measureText(statsLabel) + 56f)
+        canvas.drawRoundRect(RectF(padX, 452f, padX + pillWidth, 514f), 31f, 31f, limePaint)
+        canvas.drawText(statsLabel, padX + 28f, 493f, pillTextPaint)
+      }
+
+      canvas.drawLine(padX, 570f, width - padX, 570f, dividerPaint)
+
+      var y = 640f
+      val highlights = payload.optJSONArray("highlights")
+      if (highlights != null) {
+        val count = minOf(3, highlights.length())
+        for (i in 0 until count) {
+          val row = highlights.getJSONObject(i)
+          canvas.drawText(row.optString("label", ""), padX, y, labelPaint)
+          canvas.drawText(row.optString("value", ""), padX, y + 48f, valPaint)
+          y += 120f
+        }
+      }
+
+      val items = payload.optJSONArray("topItems")
+      if (items != null && items.length() > 0) {
+        canvas.drawLine(padX, y - 24f, width - padX, y - 24f, dividerPaint)
+        y += 32f
+        canvas.drawText("TOP ITEMS", padX, y, labelPaint)
+        y += 54f
+        val itemCount = minOf(3, items.length())
+        for (i in 0 until itemCount) {
+          val item = items.getJSONObject(i)
+          val name = item.optString("name", "")
+          val amt = item.optString("amount", "")
+          canvas.drawText("${i + 1}. $name", padX, y, valPaint)
+          val amtW = valPaint.measureText(amt)
+          canvas.drawText(amt, width - padX - amtW, y, valPaint)
+          y += 66f
+        }
+      }
+
+      canvas.drawText("Local-first · On-device recap", padX, height - 110f, labelPaint)
+
+      val cacheSubdir = File(context.cacheDir, "backups").apply { mkdirs() }
+      cacheSubdir.listFiles()?.filter { it.name.startsWith("kharcha-recap-") }?.forEach { it.delete() }
+      val file = File(cacheSubdir, "kharcha-recap-${System.currentTimeMillis()}.png")
+      file.outputStream().use { out ->
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+      }
+      bmp.recycle()
+
+      val uri = FileProvider.getUriForFile(context, "${context.packageName}.backupfileprovider", file)
+      val shareIntent =
+        Intent(Intent.ACTION_SEND).apply {
+          type = "image/png"
+          putExtra(Intent.EXTRA_STREAM, uri)
+          putExtra(Intent.EXTRA_SUBJECT, payload.optString("title", "Kharcha recap"))
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+      val chooser = Intent.createChooser(shareIntent, "Share monthly recap")
       appContext.throwingActivity.startActivity(chooser)
       true
     }

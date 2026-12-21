@@ -181,7 +181,7 @@ export function TagSheet({
           </Button>
           <View className="flex-row items-center justify-between gap-2">
             <Button variant="tertiary" size="md" onPress={() => setMode("owed")}>
-              Not my spend
+              Paid for someone
             </Button>
             <Button variant="tertiary" size="md" onPress={skip}>
               Skip

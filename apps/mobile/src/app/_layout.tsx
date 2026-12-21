@@ -131,6 +131,7 @@ function ThemedApplication() {
                       <Stack.Screen name="(tabs)" options={{ animation: "none" }} />
                       <Stack.Screen name="welcome" options={{ animation: motion ? "fade" : "none" }} />
                       <Stack.Screen name="recap" options={{ animation: motion ? "fade_from_bottom" : "none" }} />
+                      <Stack.Screen name="owed" options={{ animation: motion ? "slide_from_right" : "none" }} />
                       <Stack.Screen name="share" options={{ animation: motion ? "fade_from_bottom" : "none" }} />
                       <Stack.Screen name="lock-setup" options={{ animation: motion ? "fade_from_bottom" : "none" }} />
                       <Stack.Screen name="backup" options={{ animation: motion ? "fade_from_bottom" : "none" }} />

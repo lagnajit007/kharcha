@@ -5,6 +5,7 @@ type NativeFiles = {
   saveTextFile?: (filename: string, mimeType: string, content: string) => Promise<boolean>;
   pickTextFile?: (mimeType: string) => Promise<string | null>;
   shareTextFile?: (filename: string, mimeType: string, content: string) => Promise<boolean>;
+  shareRecapImage?: (payloadJson: string) => Promise<boolean>;
   pickBackupFolder?: () => Promise<string | null>;
   writeBackupToFolder?: (treeUriStr: string, filename: string, content: string) => Promise<boolean>;
 };
@@ -15,6 +16,8 @@ export const filesAvailable = () =>
   typeof native?.saveTextFile === "function" && typeof native?.pickTextFile === "function";
 
 export const shareFileAvailable = () => typeof native?.shareTextFile === "function";
+
+export const shareRecapImageAvailable = () => typeof native?.shareRecapImage === "function";
 
 export const folderBackupAvailable = () =>
   typeof native?.pickBackupFolder === "function" && typeof native?.writeBackupToFolder === "function";
@@ -27,6 +30,11 @@ export async function saveDocumentFile(filename: string, mimeType: string, conte
 export async function shareDocumentFile(filename: string, mimeType: string, content: string): Promise<boolean> {
   if (!native?.shareTextFile) throw new Error("Sharing files requires the Android native build");
   return native.shareTextFile(filename, mimeType, content);
+}
+
+export async function shareRecapImage(payloadJson: string): Promise<boolean> {
+  if (!native?.shareRecapImage) return false;
+  return native.shareRecapImage(payloadJson);
 }
 
 export async function pickDocumentFile(mimeType = "*/*"): Promise<string | null> {

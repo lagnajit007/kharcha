@@ -5,6 +5,7 @@
 import { cssInterop } from "nativewind";
 import {
   ArrowDown,
+  ArrowDownLeft,
   ArrowUp,
   Bell,
   Calendar,
@@ -20,6 +21,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   CircleCheck,
   Copy,
   Delete,
@@ -33,6 +35,7 @@ import {
   Info,
   LayoutGrid,
   Lock,
+  MessageSquareText,
   Palette,
   Pencil,
   Plus,
@@ -48,6 +51,7 @@ import {
   Store,
   Tag,
   Trash2,
+  Users,
   Wallet,
   X,
   type LucideIcon,
@@ -55,6 +59,7 @@ import {
 
 const icons = {
   ArrowDown,
+  ArrowDownLeft,
   ArrowUp,
   Bell,
   Calendar,
@@ -70,6 +75,7 @@ const icons = {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   CircleCheck,
   Copy,
   Delete,
@@ -83,6 +89,7 @@ const icons = {
   Info,
   LayoutGrid,
   Lock,
+  MessageSquareText,
   Palette,
   Pencil,
   Plus,
@@ -98,6 +105,7 @@ const icons = {
   Store,
   Tag,
   Trash2,
+  Users,
   Wallet,
   X,
 };
@@ -108,6 +116,7 @@ for (const icon of Object.values(icons) as LucideIcon[]) {
 
 export {
   ArrowDown,
+  ArrowDownLeft,
   ArrowUp,
   Bell,
   Calendar,
@@ -123,6 +132,7 @@ export {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   CircleCheck,
   Copy,
   Delete,
@@ -136,6 +146,7 @@ export {
   Info,
   LayoutGrid,
   Lock,
+  MessageSquareText,
   Palette,
   Pencil,
   Plus,
@@ -151,6 +162,7 @@ export {
   Store,
   Tag,
   Trash2,
+  Users,
   Wallet,
   X,
 };

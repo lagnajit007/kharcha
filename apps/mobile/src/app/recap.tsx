@@ -5,6 +5,8 @@ import { useQuery } from "@/db/provider";
 import { monthlyRecap } from "@/db/repo";
 import { formatINR } from "@/lib/money";
 import { monthAtOffset, monthName, recapOffset } from "@/lib/days";
+import { buildRecapImagePayload, buildRecapShareText } from "@/lib/recap-share";
+import { shareRecapImage, shareRecapImageAvailable } from "@/lib/files";
 import { useMonthPeriod } from "@/components/period/month-period";
 import { RecapStats } from "@/components/kharcha/recap-stats";
 import { appLabel, itemEmoji } from "@/lib/starter";
@@ -29,23 +31,21 @@ export default function Recap() {
   const month = (value: number) => `${monthName(now, value)} ${monthAtOffset(now, value).year}`;
   const r = useQuery((db) => monthlyRecap(db, offset, now), [offset, now]);
 
-  const pctTagged = r.paymentCount > 0 ? Math.round((r.taggedCount / r.paymentCount) * 100) : 0;
-
   async function handleShareSummary() {
-    const title = `Kharcha — ${month(offset)} recap`;
-    const lines = [
-      title,
-      `Spent before refunds: ${formatINR(r.totalPaise)} (${r.paymentCount} payments, ${pctTagged}% tagged)`,
-      r.topItems.length
-        ? `Top items: ${r.topItems
-            .slice(0, 3)
-            .map((i) => `${i.name} (${formatINR(i.totalPaise)})`)
-            .join(", ")}`
-        : null,
-      r.topShop ? `Top shop: ${r.topShop.name} (${formatINR(r.topShop.totalPaise)})` : null,
-      r.topApp ? `Top UPI app: ${appLabel(r.topApp.app)} (${formatINR(r.topApp.totalPaise)})` : null,
-    ].filter(Boolean);
-    await Share.share({ message: lines.join("\n") }).catch(() => {});
+    await Share.share({ message: buildRecapShareText(r, month(offset)) }).catch(() => {});
+  }
+
+  async function handleShareImage() {
+    const label = month(offset);
+    try {
+      if (shareRecapImageAvailable()) {
+        const shared = await shareRecapImage(JSON.stringify(buildRecapImagePayload(r, label)));
+        if (shared) return;
+      }
+    } catch {
+      // Fall back to text share if bitmap creation or chooser fails.
+    }
+    await handleShareSummary();
   }
 
   return (
@@ -164,9 +164,14 @@ export default function Recap() {
         </View>
 
         {r.paymentCount > 0 && !hidden && (
-          <Button variant="secondary" icon={<Share2 size={18} className="text-neem" />} onPress={handleShareSummary}>
-            Share summary
-          </Button>
+          <View className="gap-2">
+            <Button size="lg" icon={<Share2 size={18} className="text-on-lime" />} onPress={handleShareImage}>
+              Share recap image
+            </Button>
+            <Button variant="secondary" onPress={handleShareSummary}>
+              Share text summary
+            </Button>
+          </View>
         )}
       </ScrollView>
     </Screen>

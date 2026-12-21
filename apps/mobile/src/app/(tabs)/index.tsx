@@ -216,8 +216,8 @@ export default function Home() {
       ? [{ label: "Recap", hint: "Open monthly recap", Icon: ChartColumn, press: () => router.push("/recap?period=selected") }]
       : []),
     owedRows.length
-      ? { label: "Owed", hint: "Show payments owed to me", Icon: Wallet,
-          press: undefined }
+      ? { label: "Owed", hint: "Open Owed to me", Icon: Wallet,
+          press: () => router.push("/owed" as never) }
       : { label: "Shops", hint: "Manage shops", Icon: Store, press: () => router.push("/shops") },
   ];
 
@@ -501,9 +501,14 @@ export default function Home() {
           <Card className="gap-2" onLayout={(event) => { owedOffset.current = event.nativeEvent.layout.y; }}>
             <View className="flex-row flex-wrap items-center justify-between gap-2">
               <Text variant="heading">Owed to me</Text>
-              <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
-                {amountsHidden ? "₹••••" : formatINR(owed.totalPaise)}
-              </Text>
+              <View className="flex-row items-center gap-2">
+                <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
+                  {amountsHidden ? "₹••••" : formatINR(owed.totalPaise)}
+                </Text>
+                <TextButton chevron accessibilityLabel="View all owed splits" onPress={() => router.push("/owed" as never)}>
+                  View all
+                </TextButton>
+              </View>
             </View>
             {(showAllOwed ? owedRows : owedRows.slice(0, 3)).map((o, i, arr) => (
               <View key={o.id}>
