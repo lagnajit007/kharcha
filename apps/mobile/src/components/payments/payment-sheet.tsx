@@ -1,9 +1,9 @@
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { formatPaiseInput, formatSpokenRupees } from "@/lib/split-math";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Keyboard, Pressable, View } from "react-native";
 import * as Crypto from "expo-crypto";
-import { BottomSheetScrollView, BottomSheetTextInput, BottomSheetView } from "@gorhom/bottom-sheet";
+import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDb, useQuery } from "@/db/provider";
@@ -27,13 +27,11 @@ import { BETA_FEATURES } from "@/lib/features";
 import { UPI_APPS, itemEmoji } from "@/data/seed";
 import { rankItemSuggestions } from "@/logic/suggestions";
 import { dispatchPendingAlerts } from "@/capture/alerts";
-import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import {
   Button,
   Chip,
   Divider,
   ListGroup,
-  SegmentedControl,
   Text,
   TextButton,
   cn,
@@ -43,17 +41,15 @@ import {
   Bus,
   Calendar,
   ChevronLeft,
+  ChevronRight,
   Coffee,
   Delete,
   GitMerge,
-  Pencil,
   ShoppingBasket,
   Store,
   Tag,
-  Wallet,
 } from "@/components/ui/icons";
 import { PickerSheet, type PickerOption } from "@/components/ui/PickerSheet";
-import { RowLink } from "@/components/ui/RowLink";
 import { useThemeColors } from "@/components/ui/theme";
 import {
   buildInput,
@@ -160,6 +156,7 @@ export function PaymentForm({
   const previousUpi = useRef(isUpi(upiApp) ? upiApp : isUpi(lastUpiApp) ? lastUpiApp : "gpay");
   const method = upiApp === "cash" || upiApp === "other" ? upiApp : "upi";
   function chooseApp(value: string) {
+    Haptics.selectionAsync()?.catch?.(() => {});
     if (isUpi(value)) previousUpi.current = value;
     setUpiApp(value);
   }
@@ -174,8 +171,6 @@ export function PaymentForm({
   const [appPickerOpen, setAppPickerOpen] = useState(false);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [itemPickerOpen, setItemPickerOpen] = useState(false);
-  const [noteSheetOpen, setNoteSheetOpen] = useState(false);
-  const [noteDraft, setNoteDraft] = useState(seed?.note ?? "");
   const [showCustomItem, setShowCustomItem] = useState(false);
   const [swapItemKey, setSwapItemKey] = useState<string | null>(null);
   const [error, setError] = useState<string>();
@@ -186,7 +181,6 @@ export function PaymentForm({
   const [submissionKey] = useState(() => Crypto.randomUUID());
   const submissionTimestampRef = useRef<number | null>(null);
   const savingRef = useRef(false);
-  const noteSheetRef = useRef<React.ComponentRef<typeof AppBottomSheetModal>>(null);
   const scrollRef = useRef<React.ComponentRef<typeof BottomSheetScrollView>>(null);
 
   const amountPaise = parseRupees(amountText);
@@ -288,11 +282,6 @@ export function PaymentForm({
   }
 
   const status = formStatus(amountText, selected, splitText, discountPaise);
-
-  useEffect(() => {
-    if (noteSheetOpen) noteSheetRef.current?.present();
-    else noteSheetRef.current?.dismiss();
-  }, [noteSheetOpen]);
 
   function handleKeypadKey(key: string) {
     Haptics.selectionAsync().catch(() => {});
@@ -464,7 +453,7 @@ export function PaymentForm({
                         accessibilityRole="button"
                         accessibilityLabel={isBack ? "Backspace" : key === "." ? "Decimal point" : key}
                         onPress={() => handleKeypadKey(key)}
-                        className="min-h-14 flex-1 items-center justify-center rounded-full bg-surface-muted active:opacity-75"
+                        className="min-h-14 flex-1 items-center justify-center rounded-full border border-border bg-surface-muted active:opacity-75"
                       >
                         {isBack ? (
                           <Delete size={22} className="text-text" />
@@ -530,7 +519,7 @@ export function PaymentForm({
           ) : null}
         </View>
 
-        <View>
+        <View className="gap-2">
           <View className="flex-row items-center justify-between gap-2">
             <Text variant="label" className="flex-1 text-text-muted">
               What was it?
@@ -543,11 +532,13 @@ export function PaymentForm({
             {topItemChips.map((c) => {
               const Icon = itemIcon(c.categoryName);
               const active = selected.includes(c.key);
+              const isSuggested = !active && suggestions.some((s) => keyForItem(s.itemId) === c.key);
               return (
                 <Chip
                   key={c.key}
                   label={c.label}
                   selected={active}
+                  suggested={isSuggested}
                   onPress={() => toggle(c.key)}
                   icon={<Icon size={16} className={active ? "text-on-lime" : "text-neem"} />}
                 />
@@ -574,76 +565,128 @@ export function PaymentForm({
           )}
         </View>
 
-        <ListGroup>
-          <View className="gap-2 p-4">
-            <View className="flex-row items-center gap-2">
-              <Wallet size={18} className="text-neem" />
-              <Text variant="caption">Paid via</Text>
+        <View className="mt-1">
+          <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border py-3">
+            <Text variant="caption" className="text-text-muted">
+              Paid via
+            </Text>
+            <View accessibilityRole="tablist" className="flex-row flex-wrap items-center gap-1.5">
+              {PAYMENT_METHODS.map((opt) => {
+                const isSelected = method === opt.id;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    accessibilityRole="tab"
+                    accessibilityLabel={opt.label}
+                    accessibilityState={{ selected: isSelected }}
+                    hitSlop={{ top: 6, bottom: 6 }}
+                    onPress={() => chooseApp(opt.id === "upi" ? previousUpi.current : opt.id)}
+                    className={cn(
+                      "min-h-9 justify-center rounded-full border px-3 py-1 active:opacity-80",
+                      isSelected ? "border-transparent bg-lime-soft" : "border-border bg-surface",
+                    )}
+                  >
+                    <Text
+                      variant="caption"
+                      className={cn("font-sans-semibold", isSelected ? "text-neem" : "text-text-muted")}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
-            <SegmentedControl
-              options={PAYMENT_METHODS}
-              value={method}
-              onChange={(next) => chooseApp(next === "upi" ? previousUpi.current : next)}
-            />
           </View>
           {method === "upi" && (
-            <>
-              <Divider className="mx-4" />
-              <View className="gap-1 px-4 pb-3">
-                <View className="flex-row items-center justify-between">
-                  <Text variant="caption">UPI app</Text>
-                  <TextButton chevron accessibilityLabel="Choose UPI app" onPress={() => setAppPickerOpen(true)}>
-                    More
-                  </TextButton>
-                </View>
-                <View className="flex-row flex-wrap gap-2">
-                  {UPI_APP_OPTIONS.filter((app, index) => index < 3 || app.value === upiApp).map((app) => (
-                    <Chip
+            <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border py-3">
+              <Text variant="caption" className="text-text-muted">
+                UPI app
+              </Text>
+              <View className="flex-row flex-wrap items-center justify-end gap-1.5">
+                {UPI_APP_OPTIONS.filter((app, index) => index < 3 || app.value === upiApp).map((app) => {
+                  const isSelected = app.value === upiApp;
+                  return (
+                    <Pressable
                       key={app.value}
-                      label={app.label}
-                      selected={app.value === upiApp}
+                      accessibilityRole="button"
+                      accessibilityLabel={app.label}
+                      accessibilityState={{ selected: isSelected }}
+                      hitSlop={{ top: 6, bottom: 6 }}
                       onPress={() => chooseApp(app.value)}
-                    />
-                  ))}
-                </View>
+                      className={cn(
+                        "min-h-9 justify-center rounded-full border px-3 py-1 active:opacity-80",
+                        isSelected ? "border-transparent bg-lime-soft" : "border-border bg-surface",
+                      )}
+                    >
+                      <Text
+                        variant="caption"
+                        className={cn("font-sans-semibold", isSelected ? "text-neem" : "text-text-muted")}
+                      >
+                        {app.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+                <TextButton chevron accessibilityLabel="Choose UPI app" onPress={() => setAppPickerOpen(true)}>
+                  More
+                </TextButton>
               </View>
-            </>
+            </View>
           )}
           {selected.length < 2 && (
-            <>
-              <Divider className="mx-4" />
-              <RowLink
-                label="Split items"
-                icon={<GitMerge size={20} className="text-neem" />}
-                accessibilityLabel="Split into multiple items"
-                onPress={() => setItemPickerOpen(true)}
-              />
-            </>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Split into multiple items"
+              onPress={() => setItemPickerOpen(true)}
+              className="min-h-12 flex-row items-center justify-between gap-2 border-t border-border py-2 active:opacity-75"
+            >
+              <View className="flex-row items-center gap-2">
+                <GitMerge size={16} className="text-neem" />
+                <Text variant="label" className="text-neem">
+                  Split items
+                </Text>
+              </View>
+              <ChevronRight size={16} className="text-neem" />
+            </Pressable>
           )}
+          <View className="min-h-12 flex-row items-center justify-between gap-3 border-t border-border py-2">
+            <Text variant="caption" className="text-text-muted">
+              Note
+            </Text>
+            <BottomSheetTextInput
+              accessibilityLabel="Note"
+              placeholder="Optional note..."
+              placeholderTextColor={colors.textFaint}
+              value={note}
+              onChangeText={setNote}
+              onFocus={() => {
+                setKeypadOpen(false);
+                scrollFieldIntoView();
+              }}
+              className="min-h-10 flex-1 text-right font-sans text-body text-text"
+              maxLength={500}
+            />
+          </View>
           {!editing && (
-            <>
-              <Divider className="mx-4" />
-              <RowLink
-                label="Date"
-                icon={<Calendar size={20} className="text-neem" />}
-                value={DAY_CHOICES[dayOffset] ?? "Today"}
-                className="min-h-[56px] py-2.5"
+            <View className="min-h-12 flex-row items-center justify-between gap-2 border-t border-border py-2">
+              <Text variant="caption" className="text-text-muted">
+                Date
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Date: ${DAY_CHOICES[dayOffset] ?? "Today"}`}
+                hitSlop={{ top: 8, bottom: 8 }}
                 onPress={() => setDatePickerOpen(true)}
-              />
-            </>
+                className="flex-row items-center gap-1.5 py-1 active:opacity-75"
+              >
+                <Calendar size={15} className="text-neem" />
+                <Text variant="label" className="text-neem">
+                  {DAY_CHOICES[dayOffset] ?? "Today"}
+                </Text>
+              </Pressable>
+            </View>
           )}
-          <Divider className="mx-4" />
-          <RowLink
-            label="Note"
-            icon={<Pencil size={20} className="text-neem" />}
-            value={note.trim() ? note.trim() : "Add"}
-            className="min-h-[56px] py-2.5"
-            onPress={() => {
-              setNoteDraft(note);
-              setNoteSheetOpen(true);
-            }}
-          />
-        </ListGroup>
+        </View>
 
         {discountPaise > 0 && (
           <View className="flex-row items-center justify-between rounded-input bg-surface-muted px-3 py-2">
@@ -735,38 +778,6 @@ export function PaymentForm({
         )}
       </BottomSheetScrollView>
 
-      <AppBottomSheetModal
-        ref={noteSheetRef}
-        enableDynamicSizing
-        maxDynamicContentSize={360}
-        onDismiss={() => setNoteSheetOpen(false)}
-        keyboardBehavior="interactive"
-        android_keyboardInputMode="adjustResize"
-      >
-        <BottomSheetView className="gap-4 px-5 pb-6 pt-1" style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
-          <Text variant="heading">Note</Text>
-          <BottomSheetTextInput
-            accessibilityLabel="Note"
-            placeholder="Add an optional note"
-            placeholderTextColor={colors.textFaint}
-            value={noteDraft}
-            onChangeText={setNoteDraft}
-            multiline
-            className={cn(fieldClass, "min-h-[88px] py-3")}
-            maxLength={500}
-          />
-          <Button
-            size="lg"
-            onPress={() => {
-              setNote(noteDraft.trim());
-              setNoteSheetOpen(false);
-            }}
-          >
-            Save note
-          </Button>
-        </BottomSheetView>
-      </AppBottomSheetModal>
-
       <PickerSheet
         open={itemPickerOpen}
         title={swapItemKey ? "Replace item" : "What did you buy?"}
@@ -823,7 +834,7 @@ export function PaymentForm({
           const h = Math.round(e.nativeEvent.layout.height);
           if (h > 0 && Math.abs(h - footerHeight) > 2) setFooterHeight(h);
         }}
-        className="gap-2 border-t border-border bg-surface-raised px-5 pt-3"
+        className="gap-2 border-t border-border bg-canvas px-5 pt-3"
         style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
       >
         {error && (

@@ -11,7 +11,7 @@ npx expo-doctor
 Latest verified mobile gate (on `feat/step9-release-candidate` for `1.0.0-rc1`):
 - `tsc --noEmit`: passed (`0` errors)
 - `eslint .`: passed (`0` errors, `0` warnings)
-- Jest (`--maxWorkers=2`): **`64/64` suites passed (`338/338` tests passed)** including `perf.test.ts` (`[BENCH 5K] { homeMs: 35, searchMs: 23, receiptMs: 8, sms1000Ms: 3359 }`, `[BENCH 20K] { home20kMs: 30, search20kMs: 62 }`), `ui-lint.test.ts`, and `android-config-plugin.test.ts`.
+- Jest (`--maxWorkers=2`): **`64/64` suites passed (`339/339` tests passed)** including `payment-sheet.test.tsx`, `perf.test.ts` (`[BENCH 5K] { homeMs: 41, searchMs: 24, receiptMs: 9, sms1000Ms: 3891 }`, `[BENCH 20K] { home20kMs: 38, search20kMs: 59 }`), `ui-lint.test.ts`, and `android-config-plugin.test.ts`.
 - `npx expo-doctor`: **`20/20` checks passed** (zero issues detected).
 
 ## Step-Level Acceptance Criteria
@@ -26,7 +26,7 @@ Latest verified mobile gate (on `feat/step9-release-candidate` for `1.0.0-rc1`):
 | Step 6 — Branding & assets | All 10 transparent 3D clay WebP illustrations + `@2x` variants wired with `onError` fallback; dark splash `#0C110E`; branded `ic_kharcha_notification.png` in `TagPromptNotifier.kt`; unused Expo template assets removed. | **PASS** (`4adcf99`). |
 | Step 7 — Accessibility & performance | Debug `gfxinfo` tab-switch jank improved from 16.4% -> 10.57% (50th pct 14 ms across 227 frames / 15 switches on `10BF7Y0ECK000SP` `sideloadDebug`); 360 dp + 200% font & light/dark verified; isolated synthetic SQLite benchmarks (`src/db/perf.test.ts`): 5K Home `39 ms`, 5K Search `31 ms`, Receipt parse+match `10 ms`, 1,000 SMS `3,668 ms`, 20K Home `33 ms`, 20K Search `56 ms`. | **PASS** (`perf.test.ts` + on-device QA). |
 | Step 8 — Security audit | Fresh audit of SQLCipher, SecureStore, Argon2id backups, raw SMS purge, `deleteAllKharchaData` cleanup, `FLAG_SECURE`, `usesCleartextTraffic="false"`, flavor manifests, and dependencies (`npm audit --omit=dev`: `0 critical, 0 high`). | **PASS** (`4ff5d7b` + Step 9 verified release manifests/APKs). |
-| Step 9 — Local release candidate | `1.0.0-rc1` (`versionCode` 7): signed `app-sideload-release.apk` (`87,759,615` B, SHA256 `fdaa437887e05a0aa16c359003e29a103bfd2507a82d38237d672e831c29bd4a`) and `app-play-release.apk` (`87,759,347` B, SHA256 `55c296ae54a9cea595ce6b518607dbec3f849744f4b4178eb962aad9e9099d67`), cert SHA256 `abd702...06b9` verified, PackageManager `beta.3 -> rc1` upgrade verified on `emulator-5554`, `docs/RELEASE_RC1.md`, local tag `v1.0.0-rc1`. | **PASS (APKs, manifests, tests, tag); PARTIAL (live ARM64 beta.3 upgrade launch + external Stitch design blocker)** (`feat/step9-release-candidate`). |
+| Step 9 — Local release candidate | `1.0.0-rc1` (`versionCode` 7): Stitch v3 `Add payment` UI + reduced-motion StageShow polish; signed `app-sideload-release.apk` (`87,762,007` B, SHA256 `75f4f75d2beebeddd9f0e87101ee7c75b6f71da6cdc25eaaf378048288c9bdce`) and `app-play-release.apk` (`87,761,739` B, SHA256 `0b028c7deb59aefb0304f0284900f1325173e703951163c1b753f3ed519b1d07`), cert SHA256 `abd702...06b9` verified, PackageManager `beta.3 -> rc1` upgrade verified on `emulator-5554`, `docs/RELEASE_RC1.md`, local tag `v1.0.0-rc1`. | **PASS (APKs, manifests, tests, tag); PARTIAL (live ARM64 beta.3 runtime launch on hardware)** (`feat/step9-release-candidate`). |
 
 ## Core Financial & Interaction Invariants
 1. **No dead taps:** Every tappable card/row/goal navigates or opens a sheet with pressed haptic feedback.

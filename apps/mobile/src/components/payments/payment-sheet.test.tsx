@@ -41,3 +41,12 @@ it("keeps the draft while opening and closing the keypad", async () => {
   expect(ui.getByLabelText("Amount 40 rupees")).toBeTruthy();
   expect(done).not.toHaveBeenCalled();
 });
+
+it("supports inline note entry and exposes Date and Split items controls", async () => {
+  const ui = await render(<PaymentForm onDone={jest.fn()} />);
+  const noteInput = ui.getByLabelText("Note");
+  await fireEvent.changeText(noteInput, "Chai with friends");
+  expect(ui.getByDisplayValue("Chai with friends")).toBeTruthy();
+  expect(ui.getByLabelText("Date: Today")).toBeTruthy();
+  expect(ui.getByLabelText("Split into multiple items")).toBeTruthy();
+});

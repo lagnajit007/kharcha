@@ -8,8 +8,8 @@
 
 | Flavor | Path | Size (bytes) | SHA-256 Checksum |
 | --- | --- | ---: | --- |
-| **Sideload (`sideloadRelease`)** | `apps/mobile/android/app/build/outputs/apk/sideload/release/app-sideload-release.apk` | `87,759,615` | `fdaa437887e05a0aa16c359003e29a103bfd2507a82d38237d672e831c29bd4a` |
-| **Google Play (`playRelease`)** | `apps/mobile/android/app/build/outputs/apk/play/release/app-play-release.apk` | `87,759,347` | `55c296ae54a9cea595ce6b518607dbec3f849744f4b4178eb962aad9e9099d67` |
+| **Sideload (`sideloadRelease`)** | `apps/mobile/android/app/build/outputs/apk/sideload/release/app-sideload-release.apk` | `87,762,007` | `75f4f75d2beebeddd9f0e87101ee7c75b6f71da6cdc25eaaf378048288c9bdce` |
+| **Google Play (`playRelease`)** | `apps/mobile/android/app/build/outputs/apk/play/release/app-play-release.apk` | `87,761,739` | `0b028c7deb59aefb0304f0284900f1325173e703951163c1b753f3ed519b1d07` |
 
 **Verified APK Signature Scheme v2 Signing Certificate:**
 - **DN:** `CN=Kharcha, O=Kharcha, C=IN`
@@ -17,7 +17,7 @@
 
 ## What Changed Since `1.0.0-beta.3` (`Steps 1–9`)
 
-- **Touch & UI System (`Steps 1, 5, 6`):** Unified `primitives.tsx` controls (`IconButton`, `MonthPill`, `SegmentedControl`, `QuantityStepper`), 5-block Home cap with single notice priority, 1-tap quick-tag chips, hide-amounts privacy mode (`MoneyCard` & `Recap`), centered back header and 3×4 pill keypad in `PaymentForm`, `GoalCard` progress layout + editor, transparent `@1x`/`@2x` 3D clay WebP illustrations, dark splash (`#0C110E`), branded notification icon, and reduced-motion-guarded navigation/sheet/goal transitions.
+- **Touch & UI System (`Steps 1, 5, 6`):** Unified `primitives.tsx` controls (`IconButton`, `MonthPill`, `SegmentedControl`, `QuantityStepper`), 5-block Home cap with single notice priority, 1-tap quick-tag chips, hide-amounts privacy mode (`MoneyCard` & `Recap`), Stitch v3 `Add payment` polish (`PaymentForm`: centered back header, suggested `lime-soft` item chips, unboxed hairline Paid via / UPI app / Split items / inline Note / Date rows, bordered dark-safe 3×4 keypad, open-canvas footer), `GoalCard` progress layout + editor, transparent `@1x`/`@2x` 3D clay WebP illustrations, dark splash (`#0C110E`), branded notification icon, and reduced-motion-guarded navigation/sheet/goal transitions.
 - **Unlocked Insights & Recaps (`Step 2`):** Enabled `Shops`, `UPI Apps`, `Goals`, `Tagged` filter, and permanent `/recap` access (defaults to previous month on days 1–7 IST) with notification deep links and `"Share summary"`.
 - **UPI Notification & SMS Capture (`Step 3`):** Flavor-aware sideload capture (`IS_SIDELOAD`), Android Restricted Settings guidance, UPI-reference + amount/time matching, and strict exclusion of `READ_SMS`, `RECEIVE_SMS`, `SmsReceiver`, and `UpiNotificationListener` from `playRelease`.
 - **Receipt Intelligence Foundation (`Step 4`):** Versioned templates (`zepto-v1`, `blinkit-v1`, `instamart-v1`, `swiggy-v1`, `zomato-v1`, `generic-v1`) with integer-paise reconciliation, refund support, and monthly delivery/handling fee insights (`receiptShareOcr` kept `false` until 10 genuine order fixtures pass).
@@ -34,7 +34,7 @@
 ## Upgrade & Installation Instructions (from `1.0.0-beta.3`)
 
 1. **Back up first:** Open Kharcha `1.0.0-beta.3` → **Settings → Backup & Restore → Back up now** and store your `.kharcha` file safely alongside your 12-word recovery phrase or password.
-2. **Verify checksum:** Run `Get-FileHash app-sideload-release.apk -Algorithm SHA256` (must match `fdaa437887e05a0aa16c359003e29a103bfd2507a82d38237d672e831c29bd4a`).
+2. **Verify checksum:** Run `Get-FileHash app-sideload-release.apk -Algorithm SHA256` (must match `75f4f75d2beebeddd9f0e87101ee7c75b6f71da6cdc25eaaf378048288c9bdce`).
 3. **Install over `beta.3`:** Transfer `app-sideload-release.apk` to the phone and install in place (`adb install -r app-sideload-release.apk` or tap the APK on-device). Both packages share `app.kharcha.android`, signing cert `abd702...06b9`, and increment `versionCode` `6 → 7`.
 
 ## Release Verification & Smoke Checklist
