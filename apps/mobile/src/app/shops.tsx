@@ -38,7 +38,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Button, Chip, Empty, Input, SearchField, Text, cn, inputClass } from "@/components/ui/primitives";
+import { Button, Card, Chip, Empty, Input, SearchField, Text, cn, inputClass } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { SCREEN_COPY } from "@/i18n/strings";
 import { EllipsisVertical, GitMerge, Pencil, Wallet } from "@/components/ui/icons";
@@ -166,13 +166,105 @@ export default function Shops() {
     setMergeConfirm({ from: open, into });
   }
 
+  const featured = open ?? shops[0] ?? null;
+
   return (
-    <Screen title={SCREEN_COPY.shops.title} subtitle={SCREEN_COPY.shops.subtitle} showSettings={false}>
+    <Screen
+      title={SCREEN_COPY.shops.title}
+      subtitle={SCREEN_COPY.shops.subtitle}
+      showSettings={false}
+      headerRight={
+        shops.length > 1 && featured ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Merge ${featured.displayName} into another shop`}
+            hitSlop={6}
+            onPress={() => {
+              setMergePickerFrom(featured);
+              setMergePickerQuery("");
+            }}
+            className="min-h-10 items-center justify-center rounded-full border border-border bg-surface px-3.5 py-1.5 active:bg-surface-muted"
+          >
+            <Text variant="label" className="text-neem">
+              Merge
+            </Text>
+          </Pressable>
+        ) : undefined
+      }
+    >
       <FlatList
         data={shops}
         keyExtractor={(s) => String(s.id)}
         keyboardShouldPersistTaps="handled"
         contentContainerClassName="px-5 pb-28"
+        ListHeaderComponent={
+          featured ? (
+            <View className="gap-3 pb-3 pt-1">
+              <Card className="gap-3">
+                <View className="flex-row items-start justify-between gap-3">
+                  <View className="min-w-0 flex-1 flex-row items-center gap-3">
+                    <MerchantAvatar
+                      size={48}
+                      merchant={{
+                        shopId: featured.id,
+                        displayName: featured.displayName,
+                        merchantKind: featured.merchantKind,
+                        logoUri: featured.logoUri,
+                        bundledKey: featured.bundledKey,
+                        cacheKey: featured.cacheKey,
+                        domain: featured.verifiedDomain,
+                        logoStatus: featured.logoStatus,
+                        userConfirmed: featured.userConfirmed,
+                      }}
+                    />
+                    <View className="min-w-0 flex-1 gap-0.5">
+                      <Text variant="heading" numberOfLines={1}>
+                        {featured.displayName}
+                      </Text>
+                      <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
+                        {featured.payments} {featured.payments === 1 ? "payment" : "payments"}
+                      </Text>
+                    </View>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Rename ${featured.displayName}`}
+                    hitSlop={6}
+                    onPress={() => {
+                      setRenameTarget(featured);
+                      setRenameDraft(featured.displayName);
+                      setRenameError(undefined);
+                    }}
+                    className="min-h-10 items-center justify-center rounded-full border border-border bg-surface-muted px-3.5 py-1.5 active:opacity-80"
+                  >
+                    <Text variant="caption" className="font-sans-semibold text-neem">
+                      Rename
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {(featured.aliases.length > 0 || featured.upiIds.length > 0) && (
+                  <View className="gap-1.5 border-t border-border pt-2.5">
+                    <Text variant="caption">UPI IDs &amp; aliases</Text>
+                    <View className="flex-row flex-wrap gap-1.5">
+                      {[...featured.upiIds, ...featured.aliases]
+                        .filter(Boolean)
+                        .slice(0, 6)
+                        .map((token) => (
+                          <View key={token} className="rounded-full bg-surface-muted px-3 py-1">
+                            <Text variant="caption">{token}</Text>
+                          </View>
+                        ))}
+                    </View>
+                  </View>
+                )}
+              </Card>
+              <Text variant="label" className="text-text-muted">
+                All shops
+              </Text>
+            </View>
+          ) : undefined
+        }
         ListEmptyComponent={
           <Empty
             icon={<Wallet size={24} className="text-text-muted" />}

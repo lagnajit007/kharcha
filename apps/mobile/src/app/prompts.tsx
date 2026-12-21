@@ -19,7 +19,7 @@ import {
 import type { PromptMode } from "@/lib/prompts";
 import { useLock } from "@/lock/lock";
 import { Delete } from "@/components/ui/icons";
-import { AppSwitch, Button, Chip, IconButton, Section, Text } from "@/components/ui/primitives";
+import { AppSwitch, Button, Chip, IconButton, Section, SegmentedControl, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { SCREEN_COPY } from "@/i18n/strings";
 
@@ -68,16 +68,11 @@ export default function PromptsAndRules() {
 
         <Section title="When to ask">
           <Text variant="caption">Up to 6 tag prompts per day so notifications stay calm.</Text>
-          <View className="flex-row flex-wrap gap-2">
-            {MODES.map((m) => (
-              <Chip
-                key={m.value}
-                label={m.label}
-                selected={settings.mode === m.value}
-                onPress={() => mutate((db) => writePromptSettings(db, { mode: m.value }))}
-              />
-            ))}
-          </View>
+          <SegmentedControl
+            options={MODES}
+            value={settings.mode}
+            onChange={(mode) => mutate((db) => writePromptSettings(db, { mode }))}
+          />
         </Section>
 
         <Section

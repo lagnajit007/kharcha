@@ -35,8 +35,8 @@ The Stitch CLI returned all 38 requested HTML files and all 17 images referenced
 | 18 | Items | Adapted | Month selection, masked totals, breakdowns, goals and empty-month action in app/(tabs)/items.tsx. Item-level figures open in Item Detail. |
 | 19 | ItemDetail | Adapted | app/item/[id].tsx follows the global month. Four responsive tiles show spend, count, unit price and prior-month spend. ItemTrend shows a selected month, amount and chart marker. Dated receipts use the existing payment sheet. Shop averages and latest prices are all-time, not a historical price plot. |
 | 20 | MoreItemsSheet | Adapted | components/kharcha/tag-sheet.tsx provides search, six recents and expandable categories with Show less. Automatic category suggestions for new items remain open. |
-| 21 | ManageItems | Existing | app/manage-items.tsx owns item and category maintenance. Verify history after rename and merge. |
-| 22 | Shops | Existing | app/shops.tsx owns shop management. Verify alias and merge results across old payments. |
+| 21 | ManageItems | Adapted | app/manage-items.tsx owns item and category maintenance with Stitch v3 header `+`, `Items (N) | Categories (M)` segmented toggle, searchable grouped category cards, and auto-history hint. |
+| 22 | Shops | Adapted | app/shops.tsx owns shop management with Stitch v3 header `Merge` pill and Featured Selected Shop summary card (`MerchantAvatar`, count, `Rename`, UPI aliases) above the shop list. |
 | 23 | OwedToMe | Adapted | Dedicated `/owed` (`src/app/owed.tsx`) renders per-person grouping, incoming credit settlement matches, split details, and 5-second undo settle, reachable directly from Home quick actions and the Owed card header. |
 | 24 | SplitSheet | Adapted | Editable ItemSplitTree now includes SplitProgress with the exact remainder or overage, masking and a spoken summary. Check the dedicated fee-line action and saving a discounted split. |
 | 25 | OwedForm | Adapted | components/kharcha/owed-form.tsx provides personal and owed allocation and is directly reachable via `Paid for someone` inside Add payment and TagSheet. |
@@ -49,11 +49,11 @@ The Stitch CLI returned all 38 requested HTML files and all 17 images referenced
 | # | Stitch file | Status | Native location and remaining difference |
 | --- | --- | --- | --- |
 | 29 | Settings | Adapted | app/settings.tsx groups privacy and cleanup controls. The initial release comparison now recognizes the installed beta and RC suffixes. |
-| 30 | CapturePrompts | Adapted | app/capture.tsx and prompts.tsx retain separate controls. Five matching single-item payments qualify for preselection and ten for an opt-in rule. Live grant checks remain. |
+| 30 | CapturePrompts | Adapted | app/capture.tsx and app/prompts.tsx retain separate controls with Stitch v3 3-way `SegmentedControl` for prompt mode. Five matching single-item payments qualify for preselection and ten for an opt-in rule. |
 | 31 | PrivacyCentre | Adapted | A Settings group explains storage, shares the saved-text purge confirmation with Capture and separates full reset. |
-| 32 | BackupExport | Existing | app/backup.tsx handles encrypted copies and restore. Settings exposes CSV on sideload. Daily folder backup and Drive remain unverified. |
+| 32 | BackupExport | Adapted | app/backup.tsx renders the Stitch v3 vault illustration card (`Last encrypted backup`) with haldi staleness alert banner, encrypted `.kharcha` export/restore, and sideload CSV statement rebuild. |
 | 33 | AiSettings | Gated | app/ai-settings.tsx exists. AI receipt lookup stays off in beta. |
-| 34 | About | Partial | app/about.tsx and Settings show build and update information. Verify the checksum and final distribution copy against the signed APK. |
+| 34 | About | Adapted | app/about.tsx presents the Stitch v3 identity card (`KharchaMark`, `RC1` pill), invariant release signing certificate SHA-256 (`abd702…ce06b9`) with Share action, live GitHub release check, open-source repository link, and sideload verification note. |
 | 35 | Feedback | Existing | app/feedback.tsx has explicit actions, sharing and GitHub fallback. Verify any configured endpoint before release. |
 | 36 | DatabaseUnavailable | Adapted | app/_layout.tsx and db/provider.tsx allow retry without resetting the ledger. Verify actual migration failure on an isolated installation. |
 | 37 | OfflineSyncConflict | Excluded | No account or server sync exists. Local backup restore handles merge and replace separately. |

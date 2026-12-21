@@ -29,6 +29,7 @@ import {
 import { useNow } from "@/hooks/use-now";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { Button, Card, Chip, Divider, Section, Text, inputClass } from "@/components/ui/primitives";
+import { IllustrationView } from "@/components/kharcha/illustrations";
 import { RowLink } from "@/components/ui/RowLink";
 import { Screen } from "@/components/ui/screen";
 import { BACKUP_COPY, SCREEN_COPY } from "@/i18n/strings";
@@ -402,9 +403,28 @@ export default function BackupScreen() {
   return (
     <Screen title={SCREEN_COPY.backup.title} subtitle={SCREEN_COPY.backup.subtitle} showSettings={false}>
       <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
-        <Card className="gap-1 bg-haldi-soft">
-          <Text variant="label">Last backup</Text>
-          <Text variant="caption">{formatBackupSummary(lastBackupAt, lastDestination, now)}</Text>
+        <Card className="gap-3">
+          <View className="flex-row items-center justify-between gap-3">
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text variant="caption" className="text-text-muted">
+                Last encrypted backup
+              </Text>
+              <Text variant="heading">
+                {formatBackupSummary(lastBackupAt, lastDestination, now)}
+              </Text>
+            </View>
+            <IllustrationView id="appLockVault" maxWidth={64} maxHeight={64} accessibilityMode="decorative" />
+          </View>
+          {(!lastBackupAt || now - lastBackupAt >= 14 * 86_400_000) && (
+            <View className="flex-row items-center gap-2 rounded-input bg-haldi-soft px-3 py-2">
+              <View className="h-2 w-2 rounded-full bg-haldi" />
+              <Text variant="caption" className="flex-1 text-neem">
+                {!lastBackupAt
+                  ? "No backup saved yet. Back up to protect against phone loss."
+                  : `${Math.floor((now - lastBackupAt) / 86_400_000)} days since your last backup`}
+              </Text>
+            </View>
+          )}
         </Card>
 
         {!available && (

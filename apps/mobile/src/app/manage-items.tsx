@@ -45,8 +45,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { EllipsisVertical, GitMerge, Pencil, Trash2 } from "@/components/ui/icons";
-import { Button, Chip, Input, SearchField, Text, cn } from "@/components/ui/primitives";
+import { EllipsisVertical, GitMerge, Pencil, Plus, Trash2 } from "@/components/ui/icons";
+import { Button, Card, Chip, Divider, Input, SearchField, SegmentedControl, Text, cn } from "@/components/ui/primitives";
+import { categoryColour } from "@/lib/starter";
 import { Screen } from "@/components/ui/screen";
 import { SCREEN_COPY } from "@/i18n/strings";
 
@@ -78,6 +79,9 @@ export default function ManageItems() {
   const [mergePickerQuery, setMergePickerQuery] = useState("");
   const [mergeConfirm, setMergeConfirm] = useState<{ from: ItemRow; into: ItemRow } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ItemRow | null>(null);
+  const [viewTab, setViewTab] = useState<"items" | "categories">("items");
+  const [categoryFilterId, setCategoryFilterId] = useState<number | null>(null);
+  const [showAddRow, setShowAddRow] = useState(false);
 
   const blockReasonFor = (itemId: number): string | undefined => {
     if ((usage.get(itemId)?.uses ?? 0) > 0) return "Used by payments";
@@ -97,8 +101,16 @@ export default function ManageItems() {
 
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? items.filter((i) => i.name.toLowerCase().includes(q)) : items;
-  }, [items, query]);
+    return items.filter((i) => {
+      if (categoryFilterId !== null && i.categoryId !== categoryFilterId) return false;
+      return !q || i.name.toLowerCase().includes(q);
+    });
+  }, [items, query, categoryFilterId]);
+
+  const filteredCategories = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? categories.filter((c) => c.name.toLowerCase().includes(q)) : categories;
+  }, [categories, query]);
 
   const mergeTargets = useMemo(() => {
     const base = items.filter((i) => i.id !== selected?.id && !i.archived);
@@ -133,32 +145,54 @@ export default function ManageItems() {
   const selectedBlockReason = selected ? blockReasonFor(selected.id) : undefined;
 
   return (
-    <Screen title={SCREEN_COPY.manageItems.title} subtitle={SCREEN_COPY.manageItems.subtitle} showSettings={false}>
-      <View className="flex-row items-end gap-2 px-5 pb-3">
-        <View className="flex-1">
-          <Input
-            label="Add an item"
-            placeholder="e.g. Pan masala"
-            value={draft}
-            onChangeText={setDraft}
-            maxLength={60}
-          />
+    <Screen
+      title={SCREEN_COPY.manageItems.title}
+      subtitle={SCREEN_COPY.manageItems.subtitle}
+      showSettings={false}
+      headerRight={
+        !selected ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={showAddRow ? "Hide add item" : "New item"}
+            onPress={() => {
+              setViewTab("items");
+              setShowAddRow((v) => !v);
+            }}
+            className="h-11 w-11 items-center justify-center rounded-full bg-lime active:opacity-80"
+          >
+            <Plus size={20} className="text-on-lime" />
+          </Pressable>
+        ) : undefined
+      }
+    >
+      {showAddRow && !selected ? (
+        <View className="flex-row items-end gap-2 px-5 pb-3">
+          <View className="flex-1">
+            <Input
+              label="Add an item"
+              placeholder="e.g. Pan masala"
+              value={draft}
+              onChangeText={setDraft}
+              maxLength={60}
+            />
+          </View>
+          <Button
+            variant="secondary"
+            disabled={!draft.trim()}
+            onPress={() =>
+              run(() => {
+                const name = draft.trim();
+                mutate((db) => addItem(db, name));
+                setDraft("");
+                setShowAddRow(false);
+                notify(`Added "${name}"`);
+              })
+            }
+          >
+            Add
+          </Button>
         </View>
-        <Button
-          variant="secondary"
-          disabled={!draft.trim()}
-          onPress={() =>
-            run(() => {
-              const name = draft.trim();
-              mutate((db) => addItem(db, name));
-              setDraft("");
-              notify(`Added "${name}"`);
-            })
-          }
-        >
-          Add
-        </Button>
-      </View>
+      ) : null}
       {error && <Text className="px-5 text-sindoor">{error}</Text>}
 
       {selected ? (
@@ -259,14 +293,92 @@ export default function ManageItems() {
         </ScrollView>
       ) : (
         <View className="flex-1">
-          <View className="px-5 pb-2">
-            <SearchField value={query} onChangeText={setQuery} placeholder="Search items" />
+          <View className="gap-2.5 px-5 pb-3">
+            <SegmentedControl
+              options={[
+                { value: "items", label: `Items (${items.length})` },
+                { value: "categories", label: `Categories (${categories.length})` },
+              ]}
+              value={viewTab}
+              onChange={(next) => {
+                setViewTab(next);
+                if (next === "categories") setCategoryFilterId(null);
+              }}
+            />
+            <SearchField
+              value={query}
+              onChangeText={setQuery}
+              placeholder={viewTab === "items" ? "Search items" : "Search categories"}
+            />
+            {categoryFilterId !== null && viewTab === "items" ? (
+              <View className="flex-row items-center justify-between">
+                <Text variant="caption">
+                  Filtered by {categories.find((c) => c.id === categoryFilterId)?.name ?? "category"}
+                </Text>
+                <Pressable onPress={() => setCategoryFilterId(null)} hitSlop={8}>
+                  <Text variant="caption" className="font-sans-semibold text-neem">
+                    Clear
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
           </View>
+          {viewTab === "categories" ? (
+            <ScrollView contentContainerClassName="gap-4 px-5 pb-12">
+              <Card className="gap-0 overflow-hidden p-0">
+                {filteredCategories.map((c, idx) => {
+                  const catItems = items.filter((it) => it.categoryId === c.id);
+                  const catUses = catItems.reduce((sum, it) => sum + (usage.get(it.id)?.uses ?? 0), 0);
+                  return (
+                    <View key={c.id}>
+                      {idx > 0 && <Divider className="mx-4" />}
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          setCategoryFilterId(c.id);
+                          setViewTab("items");
+                        }}
+                        className="min-h-16 flex-row items-center justify-between gap-3 px-4 py-3 active:bg-surface-muted"
+                      >
+                        <View className="min-w-0 flex-1 flex-row items-center gap-3">
+                          <View className="h-10 w-10 items-center justify-center rounded-tile bg-surface-muted">
+                            <View className={cn("h-3.5 w-3.5 rounded-full", categoryColour(c.name))} />
+                          </View>
+                          <View className="min-w-0 flex-1">
+                            <Text variant="body-strong" numberOfLines={1}>
+                              {c.name}
+                            </Text>
+                            <Text variant="caption">
+                              {catItems.length} {catItems.length === 1 ? "item" : "items"} · {catUses}{" "}
+                              {catUses === 1 ? "payment" : "payments"}
+                            </Text>
+                          </View>
+                        </View>
+                        <View className="rounded-full bg-surface-muted px-3 py-1">
+                          <Text variant="caption" className="font-sans-semibold text-neem">
+                            View
+                          </Text>
+                        </View>
+                      </Pressable>
+                    </View>
+                  );
+                })}
+              </Card>
+              <Text variant="caption" className="px-4 text-center">
+                Renaming or merging an item updates all past payments automatically.
+              </Text>
+            </ScrollView>
+          ) : (
           <FlashList
             data={filteredItems}
             keyExtractor={(i) => String(i.id)}
             keyboardShouldPersistTaps="handled"
             contentContainerClassName="px-5 pb-12"
+            ListFooterComponent={
+              <Text variant="caption" className="px-4 pt-4 text-center">
+                Renaming or merging an item updates all past payments automatically.
+              </Text>
+            }
             renderItem={({ item: i }) => {
               const uses = usage.get(i.id)?.uses ?? 0;
               const deleteReason = blockReasonFor(i.id);
@@ -339,6 +451,7 @@ export default function ManageItems() {
               );
             }}
           />
+          )}
         </View>
       )}
 
