@@ -243,6 +243,7 @@ export default function Home() {
       >
         <MoneyCard
           monthLabel={monthName(now, monthOffset)}
+          monthOffset={monthOffset}
           thisMonthPaise={s.thisMonthPaise}
           lastMonthPaise={s.lastMonthPaise}
           lastMonthLabel={monthName(now, monthOffset - 1)}

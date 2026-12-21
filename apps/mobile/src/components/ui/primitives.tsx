@@ -3,7 +3,7 @@ import { Control } from "./PressableSpring";
  * Shared primitives following DESIGN.md (§3 type, §4 shape, §6 components). Copy-paste components
  * on NativeWind with class-variance-authority. Colours and sizes come only from theme tokens.
  */
-import { useState, type ComponentRef, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -18,8 +18,9 @@ import {
   type TextProps,
   type ViewProps,
 } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import Svg, { Line } from "react-native-svg";
-import { useMotionEnabled } from "./motion";
+import { STAGE_MOTION, useMotionEnabled } from "./motion";
 import { KharchaAnimatedIcon } from "@/components/ui/animated-icon";
 import { cva, type VariantProps } from "class-variance-authority";
 import * as Haptics from "expo-haptics";
@@ -632,13 +633,45 @@ export function SegmentedControl<T extends string | undefined>({
   className?: string;
 }) {
   const { width, fontScale } = useWindowDimensions();
+  const motion = useMotionEnabled();
   const wrap = options.length > 2 && width - 40 < options.length * 80 * fontScale;
+  const [layouts, setLayouts] = useState<Record<number, { x: number; width: number }>>({});
+  const activeIdx = options.findIndex((opt) => ("value" in opt ? opt.value : opt.id) === value);
+  const activeLayout = !wrap && activeIdx >= 0 ? layouts[activeIdx] : undefined;
+  const thumbX = useSharedValue(activeLayout?.x ?? 0);
+  const thumbW = useSharedValue(activeLayout?.width ?? 0);
+  const initializedRef = useRef(false);
+
+  useEffect(() => {
+    if (!activeLayout) return;
+    if (!initializedRef.current || !motion) {
+      thumbX.value = activeLayout.x;
+      thumbW.value = activeLayout.width;
+      initializedRef.current = true;
+      return;
+    }
+    thumbX.value = withSpring(activeLayout.x, STAGE_MOTION.crispSpring);
+    thumbW.value = withSpring(activeLayout.width, STAGE_MOTION.crispSpring);
+  }, [activeLayout, motion, thumbW, thumbX]);
+
+  const thumbStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: thumbX.value }],
+    width: thumbW.value,
+  }));
+
   return (
     <View
       accessibilityRole="tablist"
-      className={cn("flex-row items-center bg-surface-muted p-1", wrap ? "flex-wrap rounded-card" : "rounded-full", className)}
+      className={cn("relative flex-row items-center bg-surface-muted p-1", wrap ? "flex-wrap rounded-card" : "rounded-full", className)}
     >
-      {options.map((opt) => {
+      {activeLayout ? (
+        <Animated.View
+          pointerEvents="none"
+          className="absolute bottom-1 top-1 rounded-full border border-border bg-surface"
+          style={[{ left: 0 }, thumbStyle]}
+        />
+      ) : null}
+      {options.map((opt, idx) => {
         const optionValue = ("value" in opt ? opt.value : opt.id) as T;
         const active = optionValue === value;
         return (
@@ -651,6 +684,14 @@ export function SegmentedControl<T extends string | undefined>({
               opt.badgeCount && opt.badgeCount > 0 ? `${opt.label}, ${opt.badgeCount}` : opt.label
             }
             style={!wrap && opt.weight ? { flex: opt.weight } : undefined}
+            onLayout={(e) => {
+              const { x, width: tabWidth } = e.nativeEvent.layout;
+              setLayouts((prev) => {
+                const existing = prev[idx];
+                if (existing && existing.x === x && existing.width === tabWidth) return prev;
+                return { ...prev, [idx]: { x, width: tabWidth } };
+              });
+            }}
             onPress={() => {
               if (active) return;
               Haptics.selectionAsync()?.catch?.(() => {});
@@ -659,7 +700,7 @@ export function SegmentedControl<T extends string | undefined>({
             className={cn(
               "my-0.5 min-h-11 flex-row items-center justify-center gap-1 rounded-full px-1",
               wrap ? "w-1/2" : opt.weight ? undefined : "flex-1",
-              active ? "border border-border bg-surface" : "border border-transparent",
+              active && !activeLayout ? "border border-border bg-surface" : "border border-transparent",
             )}
           >
             <RNText

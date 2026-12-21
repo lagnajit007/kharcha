@@ -22,7 +22,7 @@ The Stitch CLI returned all 38 requested HTML files and all 17 images referenced
 | 10 | BudgetLimitReached | Partial | GoalCard handles 80%, at limit and over limit. No global budget editor or invented limit. |
 | 11 | StatesPreview | Adapted | Empty, Skeleton and actual error branches are used in context. No preview menu in production. |
 | 12 | BiometricLockout | Adapted | Lock handles the OS lockout response and offers PIN fallback. The OS controls biometric retries. |
-| 13 | KharchaV3ComponentKit | Partial | Shared primitives, PressableScale, motion tokens, sheets and Undo are reused. Not every animation in the web kit has a native equivalent. |
+| 13 | KharchaV3ComponentKit | Adapted | Shared primitives, `PressableSpring`, sliding `SegmentedControl` thumb, `MoneyCard` directional shift + `scaleX` progress bar, `Welcome` animated capsule dots, `InboxCard` row collapse / settled fade, motion tokens, sheets, and Undo are reused across screens under `useMotionEnabled()`. |
 | 14 | RestoreBackup | Existing | app/backup.tsx handles file selection, decryption, merge and replace. Check interrupted restore and recovery using synthetic backups. |
 
 ## Payments and items

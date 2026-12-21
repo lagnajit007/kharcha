@@ -21,6 +21,8 @@ jest.mock("react-native-reanimated", () => {
         React.createElement(Native.View, props, props.children as React.ReactNode),
     },
     FadeIn: { duration: () => ({}) },
+    useSharedValue: (v: number) => ({ value: v }),
+    useAnimatedStyle: (fn: () => unknown) => fn(),
     Easing: {
       out: (fn: (t: number) => number) => fn,
       inOut: (fn: (t: number) => number) => fn,

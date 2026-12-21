@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { BackHandler, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useDb } from "@/db/provider";
 import { setSetting } from "@/db/repo";
 import { BETA_FEATURES } from "@/lib/features";
 import { BACKUP_COPY, COMMON_COPY } from "@/i18n/strings";
+import { MOTION, STAGE_MOTION } from "@/components/ui/motion";
 import { useMotion } from "@/theme/motion";
 import { ChevronLeft } from "@/components/ui/icons";
 import { Button, Text, cn } from "@/components/ui/primitives";
@@ -30,6 +32,30 @@ const STEPS = [
     body: "Optional protection you can turn on or off anytime in Settings.",
   },
 ];
+
+function StepDot({ active, completed, reduced }: { active: boolean; completed: boolean; reduced: boolean }) {
+  const width = useSharedValue(active ? 24 : 8);
+  const opacity = useSharedValue(active ? 1 : completed ? 0.45 : 1);
+
+  useEffect(() => {
+    const targetW = active ? 24 : 8;
+    const targetOpacity = active ? 1 : completed ? 0.45 : 1;
+    if (reduced) {
+      width.value = targetW;
+      opacity.value = targetOpacity;
+      return;
+    }
+    width.value = withTiming(targetW, { duration: MOTION.stepMs, easing: STAGE_MOTION.easeOutCubic });
+    opacity.value = withTiming(targetOpacity, { duration: MOTION.stepMs, easing: STAGE_MOTION.easeOutCubic });
+  }, [active, completed, opacity, reduced, width]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    width: width.value,
+    opacity: opacity.value,
+  }));
+
+  return <Animated.View className={cn("h-2 rounded-full", active || completed ? "bg-neem" : "bg-surface-muted")} style={animStyle} />;
+}
 
 /** First run & replayable intro (Spec 02): 3 swipeable screens, top-right Skip, no permissions requested. */
 export default function Welcome() {
@@ -100,13 +126,7 @@ export default function Welcome() {
           accessibilityLabel={`Step ${step + 1} of ${STEPS.length}`}
         >
           {STEPS.map((_, i) => (
-            <View
-              key={i}
-              className={cn(
-                "h-2 rounded-full",
-                i === step ? "w-6 bg-neem" : i < step ? "w-2 bg-neem/40" : "w-2 bg-surface-muted",
-              )}
-            />
+            <StepDot key={i} active={i === step} completed={i < step} reduced={Boolean(reduced)} />
           ))}
         </View>
         <View className="flex-1 items-end justify-center">

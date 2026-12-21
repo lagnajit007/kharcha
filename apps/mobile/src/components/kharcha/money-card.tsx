@@ -1,5 +1,6 @@
+import { useEffect, useRef } from "react";
 import { Pressable, View } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { monthRange } from "@/lib/days";
 import { formatINR } from "@/lib/money";
@@ -7,6 +8,7 @@ import { useNow } from "@/hooks/use-now";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { Eye, EyeOff } from "@/components/ui/icons";
 import { Money } from "@/components/ui/money";
+import { MOTION, STAGE_MOTION } from "@/components/ui/motion";
 import { MonthPill, Text, cn } from "@/components/ui/primitives";
 import { useMotion } from "@/theme/motion";
 
@@ -18,6 +20,7 @@ const DAY_MS = 86_400_000;
  */
 export function MoneyCard({
   monthLabel,
+  monthOffset = 0,
   thisMonthPaise,
   lastMonthPaise,
   lastMonthLabel,
@@ -32,6 +35,7 @@ export function MoneyCard({
   onToggleHideAmounts,
 }: {
   monthLabel: string;
+  monthOffset?: number;
   thisMonthPaise: number;
   lastMonthPaise: number;
   lastMonthLabel: string;
@@ -62,6 +66,45 @@ export function MoneyCard({
     : daysInMonth;
   const elapsedRatio = Math.min(1, Math.max(0.05, dayOfMonth / daysInMonth));
 
+  const prevOffsetRef = useRef(monthOffset);
+  const prevKeyRef = useRef(`${monthLabel}-${thisMonthPaise}`);
+  const shiftX = useSharedValue(0);
+  const amountOpacity = useSharedValue(1);
+  const barScaleX = useSharedValue(elapsedRatio);
+
+  useEffect(() => {
+    const nextKey = `${monthLabel}-${thisMonthPaise}`;
+    const prevOffset = prevOffsetRef.current;
+    const keyChanged = nextKey !== prevKeyRef.current;
+    prevOffsetRef.current = monthOffset;
+    prevKeyRef.current = nextKey;
+
+    if (reduced) {
+      shiftX.value = 0;
+      amountOpacity.value = 1;
+      barScaleX.value = elapsedRatio;
+      return;
+    }
+
+    if (keyChanged) {
+      const dir = monthOffset === prevOffset ? 0 : monthOffset < prevOffset ? -1 : 1;
+      shiftX.value = dir * STAGE_MOTION.entranceOffsetY;
+      amountOpacity.value = 0.25;
+      shiftX.value = withTiming(0, { duration: 180, easing: STAGE_MOTION.easeOutCubic });
+      amountOpacity.value = withTiming(1, { duration: 180, easing: STAGE_MOTION.easeOutCubic });
+    }
+    barScaleX.value = withTiming(elapsedRatio, { duration: MOTION.barFillMs, easing: STAGE_MOTION.easeOutCubic });
+  }, [amountOpacity, barScaleX, elapsedRatio, monthLabel, monthOffset, reduced, shiftX, thisMonthPaise]);
+
+  const amountAnimStyle = useAnimatedStyle(() => ({
+    opacity: amountOpacity.value,
+    transform: [{ translateX: shiftX.value }],
+  }));
+
+  const barAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleX: barScaleX.value }],
+  }));
+
   let pillText = `Day ${dayOfMonth} of ${daysInMonth}`;
   let deltaTone: "down" | "up" | "neutral" = "neutral";
   if (lastMonthPaise > 0) {
@@ -81,7 +124,7 @@ export function MoneyCard({
 
   const summary = (
     <>
-      <Animated.View key={`${monthLabel}-${thisMonthPaise}`} entering={reduced ? undefined : FadeIn.duration(200)}>
+      <Animated.View style={amountAnimStyle}>
         <Money paise={thisMonthPaise} size="hero" colorClass="text-on-hero" masked={hidden} />
       </Animated.View>
 
@@ -113,7 +156,10 @@ export function MoneyCard({
           )}
         </View>
         <View className="h-[3px] w-full overflow-hidden rounded-full bg-white/20">
-          <View className="h-full rounded-full bg-lime" style={{ width: `${Math.round(elapsedRatio * 100)}%` }} />
+          <Animated.View
+            className="h-full w-full rounded-full bg-lime"
+            style={[{ transformOrigin: "left center" }, barAnimStyle]}
+          />
         </View>
       </View>
     </>
