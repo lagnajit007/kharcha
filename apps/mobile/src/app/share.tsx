@@ -16,7 +16,7 @@ import {
   savePayment,
 } from "@/db/repo";
 import { parseReceiptText, type ParsedReceipt } from "@/capture/parse/receipt";
-import { clearCachedShareFile, pickImageAndOcr, readCachedImageForAi, shareOcrAvailable } from "@/capture/share";
+import { clearCachedShareFile, listQaOcrFixtures, pickImageAndOcr, readCachedImageForAi, runOcrOnQaFixture, shareOcrAvailable, type PendingSharePayload } from "@/capture/share";
 import { AI_RECEIPT_ENABLED_KEY, extractReceiptWithGemini, readGeminiApiKey } from "@/lib/ai-receipt";
 import { dispatchPendingAlerts } from "@/capture/alerts";
 import { formatINR, parseRupees } from "@/lib/money";
@@ -24,7 +24,7 @@ import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { useNow } from "@/hooks/use-now";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { ReceiptEdge } from "@/components/kharcha/receipt-edge";
-import { Button, Card, Input, Section, Text, cn, inputClass } from "@/components/ui/primitives";
+import { Button, Card, Chip, Input, Section, Text, cn, inputClass } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
 import { Screen } from "@/components/ui/screen";
 import { Check, Plus, X } from "@/components/ui/icons";
@@ -62,6 +62,7 @@ function ShareReceiptDevelopmentScreen() {
     hadImage?: string;
     ocrError?: string;
     shareSeq?: string;
+    qaFixture?: string;
   }>();
   const { db, mutate } = useDb();
   const { notify, openAdd } = usePaymentsUi();
@@ -81,6 +82,7 @@ function ShareReceiptDevelopmentScreen() {
   const [scanning, setScanning] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string>();
+  const [qaFixtures, setQaFixtures] = useState<string[]>([]);
 
   const [shopDraft, setShopDraft] = useState("");
   const [templateVersion, setTemplateVersion] = useState("generic-v1");
@@ -124,7 +126,7 @@ function ShareReceiptDevelopmentScreen() {
     }, []),
   );
 
-  const applyParsed = (parsed: ParsedReceipt) => {
+  const applyParsed = useCallback((parsed: ParsedReceipt) => {
     setShopDraft(parsed.shopName ?? "");
     setTemplateVersion(parsed.templateVersion);
     setUpiRef(parsed.upiRef);
@@ -135,11 +137,65 @@ function ShareReceiptDevelopmentScreen() {
     setSelectedPaymentId(null);
     setManualEdited(false);
     setError(undefined);
-  };
+  }, []);
+
+  const applyOcrPayload = useCallback(
+    (res: PendingSharePayload) => {
+      if (imagePathRef.current && imagePathRef.current !== res.imagePath) {
+        clearCachedShareFile(imagePathRef.current);
+      }
+      setImagePath(res.imagePath ?? "");
+      setOcrError(Boolean(res.ocrError));
+      setSourceBadge("ocr");
+      setRawText(res.text);
+      setSubmissionKey(Crypto.randomUUID());
+      submissionTimestampRef.current = null;
+      applyParsed(parseReceiptText(res.text));
+    },
+    [applyParsed],
+  );
+
+  useEffect(() => {
+    let active = true;
+    listQaOcrFixtures()
+      .then((list) => {
+        if (active && list.length > 0) setQaFixtures(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const runQaFixture = useCallback(
+    async (filename: string) => {
+      setScanning(true);
+      setError(undefined);
+      try {
+        const res = await runOcrOnQaFixture(filename);
+        if (!res) {
+          setOcrError(true);
+          setError(`QA fixture not found: ${filename}`);
+          return;
+        }
+        applyOcrPayload(res);
+      } catch {
+        setOcrError(true);
+        setError(`Couldn't run OCR on QA fixture ${filename}`);
+      } finally {
+        setScanning(false);
+      }
+    },
+    [applyOcrPayload],
+  );
 
   // Sync incoming share parameters cleanly
   useEffect(() => {
     const t = setTimeout(() => {
+      if (params.qaFixture) {
+        void runQaFixture(params.qaFixture);
+        return;
+      }
       const incoming = params.text ?? "";
       setRawText(incoming);
       setImagePath(params.imagePath ?? "");
@@ -151,8 +207,10 @@ function ShareReceiptDevelopmentScreen() {
       setSaving(false);
       applyParsed(parseReceiptText(incoming));
     }, 0);
-    return () => clearTimeout(t);
-  }, [params.text, params.imagePath, params.hadImage, params.ocrError, params.shareSeq]);
+    return () => {
+      clearTimeout(t);
+    };
+  }, [params.text, params.imagePath, params.hadImage, params.ocrError, params.shareSeq, params.qaFixture, applyParsed, runQaFixture]);
 
   const handleTextChange = (nextText: string) => {
     setRawText(nextText);
@@ -193,14 +251,7 @@ function ShareReceiptDevelopmentScreen() {
     try {
       const res = await pickImageAndOcr();
       if (!res) return;
-      if (imagePath && imagePath !== res.imagePath) clearCachedShareFile(imagePath);
-      setImagePath(res.imagePath ?? "");
-      setOcrError(Boolean(res.ocrError));
-      setSourceBadge("ocr");
-      setRawText(res.text);
-      setSubmissionKey(Crypto.randomUUID());
-      submissionTimestampRef.current = null;
-      applyParsed(parseReceiptText(res.text));
+      applyOcrPayload(res);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     } catch {
       setOcrError(true);
@@ -426,6 +477,14 @@ function ShareReceiptDevelopmentScreen() {
               </View>
             )}
           </View>
+
+          {qaFixtures.length > 0 && (
+            <View className="flex-row flex-wrap gap-2">
+              {qaFixtures.map((name) => (
+                <Chip key={name} label={name} onPress={() => void runQaFixture(name)} />
+              ))}
+            </View>
+          )}
 
           {Boolean(imagePath) && (
             <View className="gap-2">

@@ -6,6 +6,7 @@ export type DistributionFlavor = "sideload" | "play";
 
 type NativeDistribution = {
   getDistributionFlavor?: () => string;
+  getReceiptOcrEnabled?: () => boolean;
 };
 
 export function resolveDistributionFlavor(nativeFlavor?: string | null, envFlavor?: string): DistributionFlavor {
@@ -13,10 +14,23 @@ export function resolveDistributionFlavor(nativeFlavor?: string | null, envFlavo
   return candidate === "play" ? "play" : "sideload";
 }
 
+export function resolveReceiptShareOcr(nativeEnabled?: boolean | null, gateEnabled = receiptGate.enabled): boolean {
+  return Boolean(gateEnabled || nativeEnabled === true);
+}
+
 function readNativeFlavor(): string | null {
   if (Platform.OS !== "android") return null;
   try {
     return requireOptionalNativeModule<NativeDistribution>("KharchaSms")?.getDistributionFlavor?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function readNativeReceiptOcr(): boolean | null {
+  if (Platform.OS !== "android") return null;
+  try {
+    return requireOptionalNativeModule<NativeDistribution>("KharchaSms")?.getReceiptOcrEnabled?.() ?? null;
   } catch {
     return null;
   }
@@ -41,7 +55,7 @@ export const BETA_FEATURES = {
   smsCapture: IS_SIDELOAD,
   /** Gate capture independently of local insights. */
   notificationCapture: IS_SIDELOAD,
-  receiptShareOcr: receiptGate.enabled,
+  receiptShareOcr: resolveReceiptShareOcr(readNativeReceiptOcr(), receiptGate.enabled),
   csvExport: IS_SIDELOAD,
   goals: true,
   monthlyRecap: true,

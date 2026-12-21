@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -74,10 +75,11 @@ class KharchaSmsModule : Module() {
     runCatching {
       pruneOldShareCache(pendingShareImageFile)
       val id = shareCounter.incrementAndGet()
+      val mime = context.contentResolver.getType(uri)?.lowercase()
       val ext =
-        when (context.contentResolver.getType(uri)?.lowercase()) {
-          "image/png" -> "png"
-          "image/webp" -> "webp"
+        when {
+          mime == "image/png" || (mime == null && uri.path?.endsWith(".png", ignoreCase = true) == true) -> "png"
+          mime == "image/webp" || (mime == null && uri.path?.endsWith(".webp", ignoreCase = true) == true) -> "webp"
           else -> "jpg"
         }
       val dst = File(context.cacheDir, "kharcha-share-${System.currentTimeMillis()}-$id.$ext")
@@ -157,6 +159,19 @@ class KharchaSmsModule : Module() {
         .metaData?.getBoolean("kharcha.receiptOcr", false) == true
     }.getOrDefault(false)
 
+  private fun isDebuggableApp(): Boolean =
+    runCatching {
+      (context.packageManager.getApplicationInfo(context.packageName, 0).flags and
+        ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    }.getOrDefault(false)
+
+  private fun qaFixturesDir(): File? {
+    val internal = File(context.filesDir, "ocr-fixtures")
+    if (internal.isDirectory) return internal
+    val base = context.getExternalFilesDir(null) ?: return null
+    return File(base, "ocr-fixtures")
+  }
+
   private fun isCachedReceipt(file: File): Boolean =
     file.canonicalFile.parentFile == context.cacheDir.canonicalFile &&
       file.canonicalFile.name.startsWith("kharcha-share-")
@@ -180,6 +195,7 @@ class KharchaSmsModule : Module() {
     Events(EVENT_SMS, EVENT_NOTIFICATION, EVENT_TAG_ACTION, EVENT_SHARE_TEXT)
 
     Function("getDistributionFlavor") { distributionFlavor() }
+    Function("getReceiptOcrEnabled") { receiptOcrEnabled() }
 
     OnCreate {
       current = WeakReference(this@KharchaSmsModule)
@@ -235,6 +251,32 @@ class KharchaSmsModule : Module() {
       val f = File(path)
       if (!f.exists() || !isCachedReceipt(f)) return@AsyncFunction null
       encodeCachedImageForAi(f)
+    }
+
+    /** Lists pushed synthetic OCR fixtures for debug-only QA verification. */
+    AsyncFunction("listQaOcrFixtures") {
+      if (!isDebuggableApp() || !receiptOcrEnabled()) return@AsyncFunction emptyList<String>()
+      val fixturesDir = qaFixturesDir() ?: return@AsyncFunction emptyList<String>()
+      if (!fixturesDir.isDirectory) return@AsyncFunction emptyList<String>()
+      fixturesDir.listFiles { f -> f.isFile }?.map { it.name }?.sorted() ?: emptyList<String>()
+    }
+
+    /** Runs on-device ML Kit OCR on a synthetic fixture pushed to QA app files (debug-only). */
+    AsyncFunction("runOcrOnQaFixture") { filename: String ->
+      if (!isDebuggableApp() || !receiptOcrEnabled()) return@AsyncFunction null
+      val fixturesDir = qaFixturesDir()?.canonicalFile ?: return@AsyncFunction null
+      val target = File(fixturesDir, File(filename).name).canonicalFile
+      if (!target.startsWith(fixturesDir) || !target.isFile) return@AsyncFunction null
+      val srcUri = Uri.fromFile(target)
+      val cached = copyToCacheImage(srcUri)
+      val readUri = Uri.fromFile(cached ?: target)
+      val ocr = runCatching { OcrReader.readUri(context, readUri) }
+      mapOf(
+        "text" to (ocr.getOrNull() ?: ""),
+        "hadImage" to true,
+        "imagePath" to (cached?.absolutePath ?: ""),
+        "ocrError" to ocr.isFailure,
+      )
     }
 
     Function("clearCachedShareFile") { path: String ->

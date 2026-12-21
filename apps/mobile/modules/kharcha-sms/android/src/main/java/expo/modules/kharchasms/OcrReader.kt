@@ -32,13 +32,39 @@ object OcrReader {
     }
     val latinLines = latinRes.getOrElse { emptyList() }
     val devLines = devRes.getOrElse { emptyList() }
-    // Combine distinct lines when Devanagari script adds non-Latin text (e.g. Hindi receipts)
-    val combined = ArrayList(latinLines)
-    val hasDevanagari = Regex("[\\u0900-\\u097F]")
-    for (line in devLines) {
-      if (hasDevanagari.containsMatchIn(line.text)) combined.add(line)
-    }
-    return groupIntoRows(combined)
+    return groupIntoRows(mergeScriptLines(latinLines, devLines))
+  }
+
+  /**
+   * Merges Latin and Devanagari OCR results without duplicating the same line box.
+   * When a Devanagari recognizer line contains real Devanagari letters/digits (`U+0900..0963`,
+   * `U+0966..097F`), it supersedes any overlapping Latin line on that box so Latin misreads
+   * of Hindi glyphs (`"to,00"`, `"R4i QC"`) don't pollute item/discount text.
+   */
+  private fun mergeScriptLines(latinLines: List<Text.Line>, devLines: List<Text.Line>): List<Text.Line> {
+    val devLettersOrDigits = Regex("[\\u0900-\\u0963\\u0966-\\u097F]")
+    val relevantDev = devLines.filter { devLettersOrDigits.containsMatchIn(it.text) }
+    if (relevantDev.isEmpty()) return latinLines
+
+    val keptLatin =
+      latinLines.filter { lat ->
+        val lBox = lat.boundingBox ?: return@filter true
+        relevantDev.none { dev ->
+          val dBox = dev.boundingBox ?: return@none false
+          boxesOverlapSameRow(lBox, dBox)
+        }
+      }
+    return keptLatin + relevantDev
+  }
+
+  private fun boxesOverlapSameRow(a: android.graphics.Rect, b: android.graphics.Rect): Boolean {
+    val interLeft = max(a.left, b.left)
+    val interRight = kotlin.math.min(a.right, b.right)
+    val interTop = max(a.top, b.top)
+    val interBottom = kotlin.math.min(a.bottom, b.bottom)
+    if (interRight <= interLeft || interBottom <= interTop) return false
+    val minHeight = kotlin.math.min(a.height(), b.height()).coerceAtLeast(1)
+    return (interBottom - interTop).toDouble() / minHeight >= 0.45
   }
 
   private fun recognizeSync(taskProvider: () -> com.google.android.gms.tasks.Task<Text>): List<Text.Line> {

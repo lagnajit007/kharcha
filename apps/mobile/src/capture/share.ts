@@ -13,6 +13,8 @@ type NativeShare = {
   consumePendingShare?: () => Promise<PendingSharePayload | null>;
   consumePendingShareText?: () => string | null;
   pickImageAndOcr?: () => Promise<PendingSharePayload | null>;
+  listQaOcrFixtures?: () => Promise<string[]>;
+  runOcrOnQaFixture?: (filename: string) => Promise<PendingSharePayload | null>;
   readCachedImageForAi?: (path: string) => Promise<{ base64: string; mimeType: string } | null>;
   readCachedImageBase64?: (path: string) => Promise<string | null>;
   clearCachedShareFile?: (path: string) => void;
@@ -36,6 +38,18 @@ export async function pickImageAndOcr(): Promise<PendingSharePayload | null> {
   if (!BETA_FEATURES.receiptShareOcr) return null;
   if (!native?.pickImageAndOcr) return null;
   return native.pickImageAndOcr();
+}
+
+export async function listQaOcrFixtures(): Promise<string[]> {
+  if (!BETA_FEATURES.receiptShareOcr) return [];
+  if (!native?.listQaOcrFixtures) return [];
+  return native.listQaOcrFixtures();
+}
+
+export async function runOcrOnQaFixture(filename: string): Promise<PendingSharePayload | null> {
+  if (!BETA_FEATURES.receiptShareOcr) return null;
+  if (!native?.runOcrOnQaFixture) return null;
+  return native.runOcrOnQaFixture(filename);
 }
 
 export async function readCachedImageForAi(path: string): Promise<{ base64: string; mimeType: string } | null> {
