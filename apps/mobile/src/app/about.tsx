@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Linking, Pressable, ScrollView, Share, View } from "react-native";
 import { KharchaMark } from "@/components/kharcha/brand-mark";
 import { ChevronRight, Info } from "@/components/ui/icons";
-import { Button, Card, Divider, ListGroup, Section, Text } from "@/components/ui/primitives";
+import { Button, Card, Divider, ListGroup, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { SCREEN_COPY } from "@/i18n/strings";
 import {
@@ -132,7 +132,7 @@ export default function AboutScreen() {
           </Pressable>
         </ListGroup>
 
-        <View className="flex-row items-start gap-2.5 rounded-card border border-border bg-surface-muted p-4">
+        <View className="flex-row items-start gap-2.5 rounded-card bg-surface-muted p-4">
           <Info size={18} className="mt-0.5 text-neem" />
           <Text variant="caption" className="flex-1">
             Before installing a sideloaded APK update, compare its SHA-256 checksum and signing certificate above with the
@@ -140,19 +140,30 @@ export default function AboutScreen() {
           </Text>
         </View>
 
-        <Section title="Why Kharcha">
-          <Text>{details.why}</Text>
-        </Section>
-        <Section title="Your data">
-          <Text>{details.data}</Text>
-          <Text>{details.backupContents}</Text>
-          <Text>{details.passwordLimit}</Text>
-          <Text>{details.uninstallLimit}</Text>
-        </Section>
-        <Section title="This release">
-          <Text>{details.betaScope}</Text>
-          <Text>{details.network}</Text>
-        </Section>
+        <View className="gap-5 px-1 pt-2">
+          <View className="gap-1.5">
+            <Text variant="label" className="uppercase tracking-wider text-text-muted">
+              Why Kharcha
+            </Text>
+            <Text className="text-text">{details.why}</Text>
+          </View>
+          <View className="gap-1.5">
+            <Text variant="label" className="uppercase tracking-wider text-text-muted">
+              Your data
+            </Text>
+            <Text className="text-text">{details.data}</Text>
+            <Text variant="caption">{details.backupContents}</Text>
+            <Text variant="caption">{details.passwordLimit}</Text>
+            <Text variant="caption">{details.uninstallLimit}</Text>
+          </View>
+          <View className="gap-1.5">
+            <Text variant="label" className="uppercase tracking-wider text-text-muted">
+              This release
+            </Text>
+            <Text variant="caption">{details.betaScope}</Text>
+            <Text variant="caption">{details.network}</Text>
+          </View>
+        </View>
         <Button onPress={() => router.push("/feedback" as Href)}>Send feedback</Button>
         <Button variant="secondary" onPress={() => router.push("/backup")}>
           Backup and restore

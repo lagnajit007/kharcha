@@ -12,7 +12,7 @@ import {
   type BreakdownRow,
 } from "@/components/kharcha/items-overview";
 import { useState } from "react";
-import { ScrollView, View, useWindowDimensions } from "react-native";
+import { ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
 import {
@@ -34,7 +34,7 @@ import { useThemeColors } from "@/components/ui/theme";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useDelayedLoading } from "@/hooks/use-delayed-loading";
 import type { ErrorBoundaryProps } from "expo-router";
-import { Card, Chip, Empty, SearchField, Section, Text, TextButton, cn } from "@/components/ui/primitives";
+import { Card, Chip, Empty, SearchField, Section, SegmentedControl, Text, TextButton } from "@/components/ui/primitives";
 
 import { Screen } from "@/components/ui/screen";
 
@@ -46,13 +46,13 @@ const TAGGED_NEEDED = 5;
 const MAX_VISIBLE_ROWS = 5;
 
 type Tab = "item" | "category" | "shop" | "app";
-const TABS: { value: Tab; label: string }[] = [
-  { value: "item", label: "Items" },
-  { value: "category", label: "Categories" },
+const TABS: { value: Tab; label: string; weight?: number }[] = [
+  { value: "item", label: "Items", weight: 1 },
+  { value: "category", label: "Categories", weight: 1.45 },
   ...(BETA_FEATURES.itemExtraTabs
     ? ([
-        { value: "shop", label: "Shops" },
-        { value: "app", label: "Apps" },
+        { value: "shop", label: "Shops", weight: 1 },
+        { value: "app", label: "Apps", weight: 1 },
       ] as const)
     : []),
 ];
@@ -66,8 +66,6 @@ export default function Items() {
   const { mutate } = useDb();
   const now = useNow();
   const colors = useThemeColors();
-
-  const { fontScale, width } = useWindowDimensions();
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
   const paddingBottom = useDockPadding();
@@ -179,7 +177,6 @@ export default function Items() {
   const label = TABS.find((t) => t.value === tab)!.label.toLowerCase();
   const expand = () => setShowAllRows((v) => !v);
   const more = filtered.length > MAX_VISIBLE_ROWS;
-  const wrap = width < 360 || fontScale > 1.1;
 
   const month = monthName(now, monthOffset);
   return (
@@ -225,40 +222,15 @@ export default function Items() {
                 remaining={remaining}
                 fees={data.deliveryHandlingPaise}
               />
-              <View
-                accessibilityRole="tablist"
-                style={{ padding: 4, borderRadius: wrap ? 24 : 999 }}
-                className="flex-row flex-wrap bg-surface-muted"
-              >
-                {TABS.map((t) => {
-                  const selected = t.value === tab;
-                  return (
-                    <PressableSpring
-                      key={t.value}
-                      accessibilityRole="tab"
-                      testID={`breakdown-${t.value}`}
-                      accessibilityLabel={t.label}
-                      accessibilityState={{ selected }}
-                      onPress={() => {
-                        if (!selected) {
-                          setTab(t.value);
-                          setShowAllRows(false);
-                          setQuery("");
-                        }
-                      }}
-                      style={[
-                        { minHeight: 48, borderColor: selected ? colors.itemsBorder : "transparent" },
-                        wrap ? { width: "50%" } : { flex: t.value === "category" ? 1.45 : 1 },
-                      ]}
-                      className={cn("items-center justify-center rounded-full border", selected && "bg-surface")}
-                    >
-                      <Text variant="label" className={cn("text-center", !selected && "text-text-muted")}>
-                        {t.label}
-                      </Text>
-                    </PressableSpring>
-                  );
-                })}
-              </View>
+              <SegmentedControl
+                options={TABS}
+                value={tab}
+                onChange={(next) => {
+                  setTab(next);
+                  setShowAllRows(false);
+                  setQuery("");
+                }}
+              />
               {searching && (
                 <Reveal>
                   <SearchField placeholder={`Search ${label}`} value={query} onChangeText={setQuery} />

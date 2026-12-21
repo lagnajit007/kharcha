@@ -7,8 +7,8 @@
 
 | Build | File | Size (bytes) | SHA-256 Checksum |
 | --- | --- | ---: | --- |
-| **Android Sideload** (recommended for GitHub installs; includes optional local SMS & notification capture + CSV export) | `app-sideload-release.apk` | `87,806,379` | `884ec4dd2ea0f00d4ccf68815dfc37235b96b8274606328b1aa2878e34e59d1c` |
-| **Google Play Flavor** (SMS permissions, `SmsReceiver`, and `UpiNotificationListener` stripped from manifest) | `app-play-release.apk` | `87,789,727` | `dbc04adaa76c0241e10c27deb8f836ec8a6f12b6df9dbb3033025f4d35c515ba` |
+| **Android Sideload** (recommended for GitHub installs; includes optional local SMS & notification capture + CSV export) | `app-sideload-release.apk` | `87,808,015` | `2485da42540da447f46d73ed33a6d51de71e2f5b26e731a3f07cf84866661484` |
+| **Google Play Flavor** (SMS permissions, `SmsReceiver`, and `UpiNotificationListener` stripped from manifest) | `app-play-release.apk` | `87,791,363` | `3d8e0fb5399588178f17d72fdff05237397e9d197912f20950ed5677a75ddc7a` |
 
 **Signing Certificate (APK Signature Scheme v2):**
 - **Package ID:** `app.kharcha.android` · **`versionCode`:** `7` · **`minSdk`:** `24` · **`targetSdk`:** `36` · **ABIs:** `arm64-v8a`, `armeabi-v7a`
@@ -18,7 +18,7 @@
 Verify before installing (Windows PowerShell):
 ```powershell
 Get-FileHash app-sideload-release.apk -Algorithm SHA256
-# Expect: 884ec4dd2ea0f00d4ccf68815dfc37235b96b8274606328b1aa2878e34e59d1c
+# Expect: 2485da42540da447f46d73ed33a6d51de71e2f5b26e731a3f07cf84866661484
 ```
 
 ## What's New Since `1.0.0-beta.3`

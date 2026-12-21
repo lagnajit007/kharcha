@@ -242,14 +242,13 @@ export default function Settings() {
         </Card>
 
         <SettingsGroup title="Appearance">
-          <View className="flex-row items-center gap-3 px-4 pb-3 pt-4">
+          <View className="flex-row items-center gap-3 px-4 pb-1 pt-4">
             <Palette size={20} className="text-neem" />
             <View className="flex-1 gap-0.5">
               <Text variant="body-strong">Theme</Text>
               <Text variant="caption">Choose how Kharcha looks on your device.</Text>
             </View>
           </View>
-          <Divider className="ml-12 mr-4" />
           {([
             ["system", "System default", "Follows your device settings."],
             ["light", "Light", "Always use the light appearance."],

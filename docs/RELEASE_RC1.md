@@ -8,8 +8,8 @@
 
 | Flavor | Path | Size (bytes) | SHA-256 Checksum |
 | --- | --- | ---: | --- |
-| **Sideload (`sideloadRelease`)** | `apps/mobile/android/app/build/outputs/apk/sideload/release/app-sideload-release.apk` | `87,806,379` | `884ec4dd2ea0f00d4ccf68815dfc37235b96b8274606328b1aa2878e34e59d1c` |
-| **Google Play (`playRelease`)** | `apps/mobile/android/app/build/outputs/apk/play/release/app-play-release.apk` | `87,789,727` | `dbc04adaa76c0241e10c27deb8f836ec8a6f12b6df9dbb3033025f4d35c515ba` |
+| **Sideload (`sideloadRelease`)** | `apps/mobile/android/app/build/outputs/apk/sideload/release/app-sideload-release.apk` | `87,808,015` | `2485da42540da447f46d73ed33a6d51de71e2f5b26e731a3f07cf84866661484` |
+| **Google Play (`playRelease`)** | `apps/mobile/android/app/build/outputs/apk/play/release/app-play-release.apk` | `87,791,363` | `3d8e0fb5399588178f17d72fdff05237397e9d197912f20950ed5677a75ddc7a` |
 
 **Verified APK Signature Scheme v2 Signing Certificate:**
 - **DN:** `CN=Kharcha, O=Kharcha, C=IN`
@@ -34,7 +34,7 @@
 ## Upgrade & Installation Instructions (from `1.0.0-beta.3`)
 
 1. **Back up first:** Open Kharcha `1.0.0-beta.3` → **Settings → Backup & Restore → Back up now** and store your `.kharcha` file safely alongside your 12-word recovery phrase or password.
-2. **Verify checksum:** Run `Get-FileHash app-sideload-release.apk -Algorithm SHA256` (must match `884ec4dd2ea0f00d4ccf68815dfc37235b96b8274606328b1aa2878e34e59d1c`).
+2. **Verify checksum:** Run `Get-FileHash app-sideload-release.apk -Algorithm SHA256` (must match `2485da42540da447f46d73ed33a6d51de71e2f5b26e731a3f07cf84866661484`).
 3. **Install over `beta.3`:** Transfer `app-sideload-release.apk` to the phone and install in place (`adb install -r app-sideload-release.apk` or tap the APK on-device). Both packages share `app.kharcha.android`, signing cert `abd702...06b9`, and increment `versionCode` `6 → 7`.
 
 ## Release Verification & Smoke Checklist

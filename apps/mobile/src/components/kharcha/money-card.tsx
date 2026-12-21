@@ -6,10 +6,10 @@ import { monthRange } from "@/lib/days";
 import { formatINR } from "@/lib/money";
 import { useNow } from "@/hooks/use-now";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
-import { Eye, EyeOff } from "@/components/ui/icons";
+import { ChevronDown, Eye, EyeOff } from "@/components/ui/icons";
 import { Money } from "@/components/ui/money";
 import { MOTION, STAGE_MOTION } from "@/components/ui/motion";
-import { MonthPill, Text, cn } from "@/components/ui/primitives";
+import { Text, cn } from "@/components/ui/primitives";
 import { useMotion } from "@/theme/motion";
 
 const DAY_MS = 86_400_000;
@@ -27,6 +27,9 @@ export function MoneyCard({
   refundPaise = 0,
   hasHistoryBeforePrevious = false,
   refundsExceedSpend = false,
+  owedTotalPaise = 0,
+  owedCount = 0,
+  onPressOwed,
   onPress,
   onPressMonth,
   currentMonth = false,
@@ -42,6 +45,9 @@ export function MoneyCard({
   refundPaise?: number;
   hasHistoryBeforePrevious?: boolean;
   refundsExceedSpend?: boolean;
+  owedTotalPaise?: number;
+  owedCount?: number;
+  onPressOwed?: () => void;
   onPress?: () => void;
   onPressMonth?: () => void;
   currentMonth?: boolean;
@@ -57,7 +63,6 @@ export function MoneyCard({
   const effectiveNow = now ?? clockNow;
   const periodLabel = `Spent in ${monthLabel}`;
   const shortPrev = lastMonthLabel.slice(0, 3);
-  const shortCurrent = monthLabel.slice(0, 3);
 
   const range = monthRange(effectiveNow, 0);
   const daysInMonth = Math.max(28, Math.round((range.to - range.from) / DAY_MS));
@@ -65,6 +70,7 @@ export function MoneyCard({
     ? Math.min(daysInMonth, Math.max(1, Math.floor((effectiveNow - range.from) / DAY_MS) + 1))
     : daysInMonth;
   const elapsedRatio = Math.min(1, Math.max(0.05, dayOfMonth / daysInMonth));
+  const dailyAvgPaise = Math.round(thisMonthPaise / Math.max(1, dayOfMonth));
 
   const prevOffsetRef = useRef(monthOffset);
   const prevKeyRef = useRef(`${monthLabel}-${thisMonthPaise}`);
@@ -125,75 +131,126 @@ export function MoneyCard({
   const summary = (
     <>
       <Animated.View style={amountAnimStyle}>
-        <Money paise={thisMonthPaise} size="hero" colorClass="text-on-hero" masked={hidden} />
+        <Money paise={thisMonthPaise} size="hero" colorClass="text-text" masked={hidden} />
       </Animated.View>
 
-      <View className="gap-2.5">
+      <View className="flex-row flex-wrap items-center justify-between gap-2">
         <View className="flex-row flex-wrap items-center gap-2">
           <View
             className={cn(
               "self-start rounded-full px-3 py-1",
-              deltaTone === "down" ? "bg-lime-soft" : deltaTone === "up" ? "bg-haldi-soft" : "bg-lime",
+              deltaTone === "down" ? "bg-lime-soft" : deltaTone === "up" ? "bg-haldi-soft" : "bg-surface-muted",
             )}
           >
             <Text
               variant="caption"
-              className={cn("font-sans-bold", deltaTone === "neutral" ? "text-on-lime" : "text-neem")}
+              className={cn("font-sans-bold", deltaTone === "neutral" ? "text-text-muted" : "text-neem")}
               style={{ fontVariant: ["tabular-nums"] }}
             >
               {pillText}
             </Text>
           </View>
           {refundPaise > 0 && (
-            <Text variant="caption" className="text-on-hero/80">
+            <Text variant="caption" className="text-text-muted">
               {hidden ? "Includes refunds" : `Includes ${formatINR(refundPaise)} refunds`}
             </Text>
           )}
           {refundsExceedSpend && (
-            <Text variant="caption" className="text-on-hero/80">
+            <Text variant="caption" className="text-text-muted">
               Refunds exceed spending
             </Text>
           )}
         </View>
-        <View className="h-[3px] w-full overflow-hidden rounded-full bg-white/20">
-          <Animated.View
-            className="h-full w-full rounded-full bg-lime"
-            style={[{ transformOrigin: "left center" }, barAnimStyle]}
-          />
+        {onPressMonth ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Choose month, ${monthLabel}`}
+            hitSlop={6}
+            onPress={(e) => {
+              e.stopPropagation?.();
+              onPressMonth();
+            }}
+            className="min-h-10 flex-row items-center gap-1 rounded-full px-2 active:bg-surface-muted"
+          >
+            <Text variant="label" className="text-text-muted">
+              {monthLabel}
+            </Text>
+            <ChevronDown size={16} className="text-text-muted" />
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
+        <Animated.View
+          className="h-full w-full rounded-full bg-neem"
+          style={[{ transformOrigin: "left center" }, barAnimStyle]}
+        />
+      </View>
+
+      <View className="flex-row items-start border-t border-border pt-3.5">
+        <View className="flex-1 gap-0.5 pr-3">
+          <Text variant="caption" className="text-text-muted">
+            Daily avg
+          </Text>
+          <Text variant="body-strong" className="text-text" style={{ fontVariant: ["tabular-nums"] }}>
+            {hidden ? "₹••••" : `${formatINR(dailyAvgPaise)} / day`}
+          </Text>
+          <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
+            {dayOfMonth} of {daysInMonth} days
+          </Text>
         </View>
+        <View className="h-full w-px bg-border" />
+        <Pressable
+          accessibilityRole={onPressOwed ? "button" : "text"}
+          accessibilityLabel={
+            owedCount > 0
+              ? `Owed to you: ${hidden ? "amount hidden" : formatINR(owedTotalPaise)}, ${owedCount} pending`
+              : "Owed to you: all settled"
+          }
+          disabled={!onPressOwed}
+          onPress={(e) => {
+            e.stopPropagation?.();
+            onPressOwed?.();
+          }}
+          className="flex-1 gap-0.5 pl-3 active:opacity-75"
+        >
+          <Text variant="caption" className="text-text-muted">
+            Owed to you
+          </Text>
+          <Text
+            variant="body-strong"
+            className={owedTotalPaise > 0 ? "text-credit" : "text-text"}
+            style={{ fontVariant: ["tabular-nums"] }}
+          >
+            {hidden ? "₹••••" : owedTotalPaise > 0 ? `+${formatINR(owedTotalPaise)}` : "₹0"}
+          </Text>
+          <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
+            {owedCount > 0 ? `${owedCount} pending ${owedCount === 1 ? "split" : "splits"}` : "All settled"}
+          </Text>
+        </Pressable>
       </View>
     </>
   );
 
   return (
-    <View className="gap-3.5 rounded-card bg-hero p-5">
-      <View className="flex-row flex-wrap items-center justify-between gap-2">
-        <Text variant="label" className="min-w-[120px] flex-1 text-on-hero/75">
+    <View className="gap-3.5 rounded-card border border-border bg-surface p-5">
+      <View className="flex-row items-center justify-between gap-2">
+        <Text variant="caption" className="min-w-[120px] flex-1 text-text-muted">
           {periodLabel}
         </Text>
-        <View className="flex-row items-center gap-1.5 shrink-0">
-          {onPressMonth ? (
-            <MonthPill
-              tone="on-hero"
-              label={shortCurrent}
-              accessibilityLabel={`Choose month, ${monthLabel}`}
-              onPress={onPressMonth}
-            />
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={hidden ? "Show amounts" : "Hide amounts"}
-            accessibilityState={{ checked: hidden }}
-            hitSlop={4}
-            onPress={(e) => {
-              e.stopPropagation?.();
-              toggleHidden();
-            }}
-            className="h-12 w-12 items-center justify-center rounded-full bg-white/15 active:bg-white/25"
-          >
-            {hidden ? <EyeOff size={18} className="text-on-hero" /> : <Eye size={18} className="text-on-hero" />}
-          </Pressable>
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={hidden ? "Show amounts" : "Hide amounts"}
+          accessibilityState={{ checked: hidden }}
+          hitSlop={4}
+          onPress={(e) => {
+            e.stopPropagation?.();
+            toggleHidden();
+          }}
+          className="-my-2 -mr-2 h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
+        >
+          {hidden ? <EyeOff size={20} className="text-text-muted" /> : <Eye size={20} className="text-text-muted" />}
+        </Pressable>
       </View>
 
       {onPress ? (
@@ -205,7 +262,7 @@ export function MoneyCard({
             Haptics.selectionAsync()?.catch?.(() => {});
             onPress();
           }}
-          className="gap-3.5 active:opacity-80"
+          className="gap-3.5 active:opacity-85"
         >
           {summary}
         </Pressable>

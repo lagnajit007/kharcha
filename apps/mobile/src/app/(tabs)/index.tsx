@@ -53,7 +53,7 @@ import { TransactionRow } from "@/components/kharcha/transaction-row";
 import { MoneyCard } from "@/components/kharcha/money-card";
 import { InboxCard } from "@/components/kharcha/inbox-card";
 import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
-import { Button, Card, DashedDivider, Divider, Empty, IconButton, Text, TextButton, cn } from "@/components/ui/primitives";
+import { Button, Card, DashedDivider, Empty, IconButton, Text, TextButton, cn } from "@/components/ui/primitives";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { Screen } from "@/components/ui/screen";
 import { PressableSpring } from "@/components/ui/PressableSpring";
@@ -250,6 +250,9 @@ export default function Home() {
           hasHistoryBeforePrevious={s.hasHistoryBeforePrevious}
           refundPaise={s.refundPaise}
           refundsExceedSpend={s.refundsExceedSpend}
+          owedTotalPaise={owed.totalPaise}
+          owedCount={owedRows.length}
+          onPressOwed={() => router.push("/owed" as never)}
           currentMonth={monthOffset === 0}
           now={now}
           onPressMonth={openMonthPicker}
@@ -340,7 +343,7 @@ export default function Home() {
         )}
 
         {activeNotice === "smsGap" && (
-          <View className="flex-row items-center justify-between gap-2 rounded-card border border-border bg-surface px-4 py-2.5">
+          <View className="flex-row items-center justify-between gap-2 rounded-card bg-surface-muted px-4 py-2.5">
             <Text variant="caption" className="flex-1 text-text-muted">
               No bank SMS captured lately. Add payments yourself anytime.
             </Text>
@@ -447,11 +450,9 @@ export default function Home() {
                       {amountsHidden ? "₹••••" : formatINRCompact(topCat.totalPaise)}
                     </Text>
                     {catDelta && !amountsHidden ? (
-                      <View className="rounded-full bg-surface-muted px-2 py-0.5">
-                        <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
-                          {catDelta}
-                        </Text>
-                      </View>
+                      <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
+                        {catDelta}
+                      </Text>
                     ) : null}
                   </View>
                 </View>
@@ -484,11 +485,9 @@ export default function Home() {
                         {countTimesLabel(topItem.qty > topItem.count ? topItem.qty : topItem.count)}
                       </Text>
                       {itemDelta && !amountsHidden ? (
-                        <View className="rounded-full bg-surface-muted px-1.5 py-0.5">
-                          <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
-                            {itemDelta}
-                          </Text>
-                        </View>
+                        <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
+                          {itemDelta}
+                        </Text>
                       ) : null}
                     </View>
                   </View>
@@ -499,23 +498,25 @@ export default function Home() {
         )}
 
         {owedRows.length > 0 && (
-          <Card className="gap-2" onLayout={(event) => { owedOffset.current = event.nativeEvent.layout.y; }}>
-            <View className="flex-row flex-wrap items-center justify-between gap-2">
-              <Text variant="heading">Owed to me</Text>
-              <View className="flex-row items-center gap-2">
-                <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
-                  {amountsHidden ? "₹••••" : formatINR(owed.totalPaise)}
+          <Card className="gap-1" onLayout={(event) => { owedOffset.current = event.nativeEvent.layout.y; }}>
+            <View className="flex-row items-center justify-between gap-2 pb-1">
+              <View className="gap-0.5">
+                <Text variant="heading">Owed to me</Text>
+                <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
+                  {amountsHidden ? "₹•••• pending" : `${formatINR(owed.totalPaise)} pending`}
                 </Text>
-                <TextButton chevron accessibilityLabel="View all owed splits" onPress={() => router.push("/owed" as never)}>
-                  View all
-                </TextButton>
               </View>
+              <TextButton chevron accessibilityLabel="View all owed splits" onPress={() => router.push("/owed" as never)}>
+                View all
+              </TextButton>
             </View>
             {(showAllOwed ? owedRows : owedRows.slice(0, 3)).map((o, i, arr) => (
-              <View key={o.id}>
-                <TransactionRow payment={o} onPress={setTimelineOwed} />
-                {i < arr.length - 1 && <Divider className="mx-2" />}
-              </View>
+              <TransactionRow
+                key={o.id}
+                payment={o}
+                onPress={setTimelineOwed}
+                showDivider={i < arr.length - 1}
+              />
             ))}
             {owedRows.length > 3 ? (
               <TextButton onPress={() => setShowAllOwed((v) => !v)} className="self-start">

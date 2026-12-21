@@ -287,9 +287,9 @@ export default function Payments() {
               <Animated.View
                 key={advCount}
                 entering={motion ? FadeIn.duration(MOTION.chipSelectMs) : undefined}
-                className="min-h-6 min-w-6 items-center justify-center rounded-full bg-lime px-1"
+                className="min-h-6 min-w-6 items-center justify-center rounded-full bg-on-lime px-1.5"
               >
-                <Text variant="label" className="text-on-lime">
+                <Text variant="caption" className="font-sans-bold text-lime">
                   {advCount}
                 </Text>
               </Animated.View>
@@ -333,7 +333,7 @@ export default function Payments() {
           renderItem={({ item: e, index }) =>
             e.type === "day" ? (
               <View className="flex-row flex-wrap items-center justify-between gap-1 bg-canvas px-5 pb-2 pt-4">
-                <Text variant="label" className="font-sans-bold text-neem">
+                <Text variant="caption" className="font-sans-bold uppercase tracking-wider text-text-muted">
                   {e.label}
                 </Text>
                 <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>

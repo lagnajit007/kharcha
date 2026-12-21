@@ -79,7 +79,7 @@ export default function OwedToMe() {
         {creditMatches.map(({ credit, target }) => (
           <View
             key={target.id}
-            className="flex-row items-center justify-between gap-3 rounded-card border border-border bg-lime-soft p-4"
+            className="flex-row items-center justify-between gap-3 rounded-card bg-lime-soft p-4"
           >
             <View className="flex-row items-center gap-3 flex-1 min-w-0">
               <View className="h-11 w-11 items-center justify-center rounded-tile bg-lime">
@@ -140,9 +140,11 @@ export default function OwedToMe() {
                       </Text>
                     </View>
 
-                    <View className="ml-5 gap-2 border-l-2 border-border pl-3">
-                      {group.rows.map((row) => (
-                        <View key={row.id} className="flex-row items-center justify-between gap-2">
+                    <View className="pl-14">
+                      {group.rows.map((row, rIdx) => (
+                        <View key={row.id}>
+                          {rIdx > 0 && <Divider className="my-0.5" />}
+                          <View className="flex-row items-center justify-between gap-2">
                           <Pressable
                             accessibilityRole="button"
                             accessibilityLabel={`Open ${row.shopName ?? group.person} payment details`}
@@ -165,6 +167,7 @@ export default function OwedToMe() {
                               Settle
                             </Text>
                           </PressableSpring>
+                          </View>
                         </View>
                       ))}
                     </View>
