@@ -1,5 +1,5 @@
 export const DEFAULT_PRESELECT_STREAK = 5;
-export const AUTO_TAG_OFFER_STREAK = 5;
+export const AUTO_TAG_OFFER_STREAK = 10;
 
 export type SuggestionCandidate = {
   itemId: number;

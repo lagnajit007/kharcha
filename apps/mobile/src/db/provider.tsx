@@ -54,9 +54,10 @@ export function DatabaseProvider({
 }: {
   children: ReactNode;
   renderLoading: () => ReactNode;
-  renderError: (reason: "encryption" | "key" | "other") => ReactNode;
+  renderError: (reason: "encryption" | "key" | "other", retry: () => void) => ReactNode;
 }) {
   const [state, setState] = useState<DbState>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -72,7 +73,7 @@ export function DatabaseProvider({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   const db = state.status === "ready" ? state.db : null;
   const mutate = useCallback(
@@ -86,6 +87,14 @@ export function DatabaseProvider({
   );
 
   if (state.status === "loading") return <>{renderLoading()}</>;
-  if (state.status === "error") return <>{renderError(state.reason)}</>;
+  if (state.status === "error")
+    return (
+      <>
+        {renderError(state.reason, () => {
+          setState({ status: "loading" });
+          setAttempt((n) => n + 1);
+        })}
+      </>
+    );
   return <DbContext.Provider value={{ db: state.db, version, mutate }}>{children}</DbContext.Provider>;
 }

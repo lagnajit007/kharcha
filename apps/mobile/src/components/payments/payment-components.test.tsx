@@ -1,3 +1,4 @@
+import { HideAmountsProvider } from "../ui/hide-amounts";
 import { render, fireEvent } from "@testing-library/react-native";
 import { AmountInput } from "./amount-input";
 import { SplitProgress } from "./split-progress";
@@ -40,4 +41,21 @@ it("preserves row identity and precise values when a row is recycled", async () 
   await ui.rerender(<PaymentReceipt payment={rows[3]} now={1700000000000} />);
   expect(ui.getByText("Received from")).toBeTruthy();
   expect(ui.getByText("+₹550")).toBeTruthy();
+});
+
+it("includes the receipt date visually and for TalkBack outside a day group", async () => {
+  const payment = studioPayments(1700000000000)[0];
+  const ui = await render(<TransactionRow payment={payment} dateLabel="Tue, 14 Nov" onPress={jest.fn()} />);
+  expect(ui.getByText(/^Tue, 14 Nov · /)).toBeTruthy();
+  expect(ui.getByRole("button").props.accessibilityLabel).toContain("Tue, 14 Nov · ");
+});
+
+it("reports the remaining split and keeps masked values out of the progress bar", async () => {
+  const split = <SplitProgress target={10000} status={{ state: "left", diff: 2500 }} />;
+  const ui = await render(split);
+  expect(ui.getByText("Left to assign ₹25")).toBeTruthy();
+  expect(ui.getByRole("progressbar").props.accessibilityValue.now).toBe(7500);
+  await ui.rerender(<HideAmountsProvider value={{ hidden: true, toggle: jest.fn() }}>{split}</HideAmountsProvider>);
+  expect(ui.queryByText(/₹/)).toBeNull();
+  expect(ui.getByRole("progressbar").props.accessibilityValue).toEqual({ text: "Amount left to assign" });
 });

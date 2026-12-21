@@ -78,7 +78,7 @@ export function Money({
       <RNText style={TABULAR} className={cn("font-sans-heavy", s.symbol, color)}>
         {credit ? "+" : ""}₹
       </RNText>
-      <RNText style={TABULAR} className={cn(s.number, color)}>
+      <RNText style={TABULAR} className={cn("shrink", s.number, color)} numberOfLines={1} adjustsFontSizeToFit>
         {p.rupees}
       </RNText>
       {p.paise && (

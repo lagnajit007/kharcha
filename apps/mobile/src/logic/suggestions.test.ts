@@ -29,7 +29,7 @@ describe("Spec 03 item suggestions ranking", () => {
     expect(ranked.top3.map((c) => c.name)).toEqual(["Coffee", "Juice", "Pasta"]);
   });
 
-  it("preselects top item at 5 identical shop+amount tags and offers auto-tag rule", () => {
+  it("preselects top item at 5 identical shop+amount tags and offers a rule at 10", () => {
     const candidates: SuggestionCandidate[] = [
       {
         itemId: 7,
@@ -43,7 +43,13 @@ describe("Spec 03 item suggestions ranking", () => {
     ];
     const ranked = rankItemSuggestions({ candidates, amountPaise: 12_000, hourOfDay: 9 });
     expect(ranked.preselect?.itemId).toBe(7);
-    expect(ranked.offerAutoRule?.itemId).toBe(7);
+    expect(ranked.offerAutoRule).toBeNull();
+    const ten = rankItemSuggestions({
+      candidates: [{ ...candidates[0], shopCount: 10, shopAmountCount: 10 }],
+      amountPaise: 12_000,
+      hourOfDay: 9,
+    });
+    expect(ten.offerAutoRule?.itemId).toBe(7);
   });
 
   it("returns starter amount-band defaults when no history matches", () => {

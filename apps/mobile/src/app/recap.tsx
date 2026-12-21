@@ -4,7 +4,9 @@ import { ScrollView, Share, View } from "react-native";
 import { useQuery } from "@/db/provider";
 import { monthlyRecap } from "@/db/repo";
 import { formatINR } from "@/lib/money";
-import { isRecapWindow, monthName } from "@/lib/days";
+import { monthAtOffset, monthName, recapOffset } from "@/lib/days";
+import { useMonthPeriod } from "@/components/period/month-period";
+import { RecapStats } from "@/components/kharcha/recap-stats";
 import { appLabel, itemEmoji } from "@/lib/starter";
 import { useNow } from "@/hooks/use-now";
 import { IllustrationView } from "@/components/kharcha/illustrations";
@@ -20,18 +22,25 @@ export default function Recap() {
   const now = useNow();
   const { period } = useLocalSearchParams<{ period?: string }>();
   const { hidden, toggle } = useHideAmounts();
-  const [offset, setOffset] = useState<0 | -1>(() => (period === "previous" || isRecapWindow(now) ? -1 : 0));
+  const { monthOffset } = useMonthPeriod();
+  const initial = recapOffset(now, period, monthOffset);
+  const earlier = Math.min(-1, initial);
+  const [offset, setOffset] = useState(initial);
+  const month = (value: number) => `${monthName(now, value)} ${monthAtOffset(now, value).year}`;
   const r = useQuery((db) => monthlyRecap(db, offset, now), [offset, now]);
-  const delta = r.totalPaise - r.prevTotalPaise;
+
   const pctTagged = r.paymentCount > 0 ? Math.round((r.taggedCount / r.paymentCount) * 100) : 0;
 
   async function handleShareSummary() {
-    const title = `Kharcha — ${monthName(now, offset)} recap`;
+    const title = `Kharcha — ${month(offset)} recap`;
     const lines = [
       title,
-      `Total spent: ${formatINR(r.totalPaise)} (${r.paymentCount} payments, ${pctTagged}% tagged)`,
+      `Spent before refunds: ${formatINR(r.totalPaise)} (${r.paymentCount} payments, ${pctTagged}% tagged)`,
       r.topItems.length
-        ? `Top items: ${r.topItems.slice(0, 3).map((i) => `${i.name} (${formatINR(i.totalPaise)})`).join(", ")}`
+        ? `Top items: ${r.topItems
+            .slice(0, 3)
+            .map((i) => `${i.name} (${formatINR(i.totalPaise)})`)
+            .join(", ")}`
         : null,
       r.topShop ? `Top shop: ${r.topShop.name} (${formatINR(r.topShop.totalPaise)})` : null,
       r.topApp ? `Top UPI app: ${appLabel(r.topApp.app)} (${formatINR(r.topApp.totalPaise)})` : null,
@@ -55,40 +64,28 @@ export default function Recap() {
       <ScrollView contentContainerClassName="gap-4 px-5 pb-12">
         <SegmentedControl
           options={[
-            { value: "previous", label: monthName(now, -1) },
-            { value: "current", label: monthName(now, 0) },
+            { value: "previous", label: month(earlier) },
+            { value: "current", label: month(0) },
           ]}
-          value={offset === -1 ? "previous" : "current"}
-          onChange={(v) => setOffset(v === "previous" ? -1 : 0)}
+          value={offset < 0 ? "previous" : "current"}
+          onChange={(v) => setOffset(v === "previous" ? earlier : 0)}
         />
 
         <View className="items-center pt-1">
-          <IllustrationView id="heroCardChai" maxWidth={148} maxHeight={128} accessibilityMode="decorative" />
+          <IllustrationView id="heroCardChai" maxWidth={80} maxHeight={80} accessibilityMode="decorative" />
         </View>
+
+        <RecapStats data={r} now={now} />
 
         <View>
           <View className="gap-5 rounded-t-card bg-surface px-5 py-6">
-            <View className="gap-1">
+            <View className="gap-2">
               <Text variant="label" className="text-text-muted">
-                {monthName(now, offset)} spending
+                {r.paymentCount === 0 ? `No spending in ${monthName(now, offset)}` : "Top 3 items"}
               </Text>
-              <Money paise={r.totalPaise} size="hero" />
-              <Text variant="caption">
-                {hidden || r.prevTotalPaise === 0
-                  ? `${r.paymentCount} ${r.paymentCount === 1 ? "payment" : "payments"} · ${pctTagged}% tagged`
-                  : delta < 0
-                    ? `${formatINR(Math.abs(delta))} less than ${monthName(now, offset - 1)} · ${pctTagged}% tagged`
-                    : delta > 0
-                      ? `${formatINR(delta)} more than ${monthName(now, offset - 1)} · ${pctTagged}% tagged`
-                      : `Same as ${monthName(now, offset - 1)} · ${pctTagged}% tagged`}
-              </Text>
-            </View>
-
-            <View className="gap-2 border-t border-border pt-4">
-              <Text variant="label" className="text-text-muted">
-                Top 3 items
-              </Text>
-              {r.topItems.length === 0 ? (
+              {r.paymentCount === 0 ? (
+                <Text variant="caption">Choose another month or add a payment from Home.</Text>
+              ) : r.topItems.length === 0 ? (
                 <Text variant="caption">Tag payments to see your top items for this month.</Text>
               ) : (
                 r.topItems.map((i, idx) => (
@@ -129,7 +126,7 @@ export default function Recap() {
               </View>
             )}
 
-            {r.biggestDrop && (
+            {r.paymentCount > 0 && r.biggestDrop && (
               <View className="gap-1 rounded-input bg-lime-soft p-3.5">
                 <Text variant="label" className="text-neem">
                   Biggest drop
@@ -154,7 +151,7 @@ export default function Recap() {
 
             {r.owedCount > 0 && (
               <View className="gap-1 rounded-input bg-haldi-soft p-3.5">
-                <Text variant="label">Still owed to you</Text>
+                <Text variant="label">Still owed to you · all months</Text>
                 <Text>
                   {hidden
                     ? `Pending across ${r.owedCount} ${r.owedCount === 1 ? "payment" : "payments"}.`

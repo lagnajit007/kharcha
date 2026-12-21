@@ -18,6 +18,7 @@ export function PressableScale({
   className,
   disabled,
   haptic = false,
+  pressedScale,
   onPress,
   onPressIn,
   onPressOut,
@@ -27,6 +28,7 @@ export function PressableScale({
   children?: ReactNode;
   className?: string;
   haptic?: boolean;
+  pressedScale?: number;
 }) {
   const { reduced, pressScale, duration, easing } = useMotion();
   const scale = useSharedValue(1);
@@ -42,7 +44,7 @@ export function PressableScale({
       disabled={disabled}
       onPressIn={(e) => {
         if (!reduced && !disabled) {
-          scale.set(withTiming(pressScale, { duration: duration.press, easing }));
+          scale.set(withTiming(pressedScale ?? pressScale, { duration: duration.press, easing }));
         }
         onPressIn?.(e);
       }}

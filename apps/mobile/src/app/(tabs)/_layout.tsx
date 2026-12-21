@@ -4,7 +4,7 @@ import { Tabs, Redirect, router } from "expo-router";
 import { Dock, FilterVisibility } from "@/components/navigation/dock";
 import { dimensions } from "@/components/ui/theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import * as Haptics from "expo-haptics";
+
 import { useQuery } from "@/db/provider";
 import { getSetting } from "@/db/repo";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
@@ -42,7 +42,7 @@ export default function TabsLayout() {
               <Dock
                 active={routes.indexOf(state.routes[state.index].name as (typeof routes)[number])}
                 select={(i) => {
-                  Haptics.selectionAsync()?.catch?.(() => {});
+
                   router.navigate(paths[i]);
                 }}
                 add={() => openAdd()}

@@ -1,6 +1,6 @@
 import "../global.css";
 import { useEffect } from "react";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -23,7 +23,9 @@ import { PaymentsUiProvider } from "@/components/payments/payments-ui";
 import { CaptureProvider } from "@/capture/capture-provider";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Illustration } from "@/components/kharcha/illustrations";
-import { Spinner, Text } from "@/components/ui/primitives";
+import { MOTION, useMotionEnabled } from "@/components/ui/motion";
+import { SpringControls } from "@/components/ui/PressableSpring";
+import { Button, Spinner, Text } from "@/components/ui/primitives";
 import { useDelayedLoading } from "@/hooks/use-delayed-loading";
 import { ThemeProvider } from "@/components/ui/theme";
 import { HIDE_AMOUNTS_KEY, HideAmountsProvider } from "@/components/ui/hide-amounts";
@@ -45,26 +47,29 @@ const ERRORS = {
   },
   key: {
     title: "Your data can't be unlocked",
-    body: "The key that protects Kharcha's data on this phone is missing, so the data can't be read. Reinstall Kharcha and restore an encrypted backup.",
+    body: "The key that protects Kharcha's data on this phone is missing, so the data can't be read. Keep the app installed while you check for an encrypted backup.",
   },
   other: {
     title: "Kharcha couldn't start",
-    body: "Something went wrong opening your data. Close Kharcha and open it again.",
+    body: "Something went wrong opening your data. Try again. Your data has not been reset.",
   },
 } as const;
 
-function ErrorScreen({ reason }: { reason: keyof typeof ERRORS }) {
+function ErrorScreen({ reason, retry }: { reason: keyof typeof ERRORS; retry: () => void }) {
   return (
-    <View className="flex-1 items-center justify-center gap-3 bg-canvas px-8">
-      <HideSplash />
-      <Illustration name="genericError" size={120} />
-      <Text variant="title" className="text-center">
-        {ERRORS[reason].title}
-      </Text>
-      <Text variant="caption" className="text-center">
-        {ERRORS[reason].body}
-      </Text>
-    </View>
+    <SafeAreaView className="flex-1 bg-canvas">
+      <ScrollView contentContainerClassName="grow items-center justify-center gap-3 px-5 py-6">
+        <HideSplash />
+        <Illustration name="genericError" size={120} />
+        <Text variant="title" className="text-center">
+          {ERRORS[reason].title}
+        </Text>
+        <Text variant="caption" className="text-center">
+          {ERRORS[reason].body}
+        </Text>
+        <Button onPress={retry}>Try again</Button>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
@@ -104,20 +109,37 @@ function DbHideAmounts({ children }: { children: React.ReactNode }) {
 
 function ThemedApplication() {
   const { db } = useDb();
+  const motion = useMotionEnabled();
   return (
     <ThemeProvider db={db}>
       <DbHideAmounts>
         <HideSplash />
         <LockProvider>
           <CaptureProvider>
-            <BottomSheetModalProvider>
-              <MonthPeriodProvider>
-                <PaymentsUiProvider>
-                  <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }} />
-                  <PortalHost />
-                </PaymentsUiProvider>
-              </MonthPeriodProvider>
-            </BottomSheetModalProvider>
+            <SpringControls.Provider value>
+              <BottomSheetModalProvider>
+                <MonthPeriodProvider>
+                  <PaymentsUiProvider>
+                    <Stack
+                      screenOptions={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: "transparent" },
+                        animation: motion ? "slide_from_right" : "none",
+                        animationDuration: motion ? MOTION.entranceMs : 0,
+                      }}
+                    >
+                      <Stack.Screen name="(tabs)" options={{ animation: "none" }} />
+                      <Stack.Screen name="welcome" options={{ animation: motion ? "fade" : "none" }} />
+                      <Stack.Screen name="recap" options={{ animation: motion ? "fade_from_bottom" : "none" }} />
+                      <Stack.Screen name="share" options={{ animation: motion ? "fade_from_bottom" : "none" }} />
+                      <Stack.Screen name="lock-setup" options={{ animation: motion ? "fade_from_bottom" : "none" }} />
+                      <Stack.Screen name="backup" options={{ animation: motion ? "fade_from_bottom" : "none" }} />
+                    </Stack>
+                    <PortalHost />
+                  </PaymentsUiProvider>
+                </MonthPeriodProvider>
+              </BottomSheetModalProvider>
+            </SpringControls.Provider>
           </CaptureProvider>
         </LockProvider>
       </DbHideAmounts>
@@ -139,7 +161,10 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView className="flex-1">
       <StatusBar style="auto" />
-      <DatabaseProvider renderLoading={() => <LoadingScreen />} renderError={(reason) => <ErrorScreen reason={reason} />}>
+      <DatabaseProvider
+        renderLoading={() => <LoadingScreen />}
+        renderError={(reason, retry) => <ErrorScreen reason={reason} retry={retry} />}
+      >
         <ThemedApplication />
       </DatabaseProvider>
     </GestureHandlerRootView>

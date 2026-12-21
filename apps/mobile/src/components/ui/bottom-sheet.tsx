@@ -1,4 +1,4 @@
-import {STAGE_MOTION} from "./motion";
+import { STAGE_MOTION, useMotionEnabled } from "./motion";
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, View } from "react-native";
 import {
@@ -25,6 +25,7 @@ const handle = () => (
 /** Shared modal surface, drag handle, and Android system-back dismissal for all branded Kharcha sheets. */
 export const AppBottomSheetModal = forwardRef<BottomSheetModal, BottomSheetModalProps>(
   ({ onChange, ...props }, ref) => {
+    const motion = useMotionEnabled();
     const innerRef = useRef<BottomSheetModal>(null);
     const [open, setOpen] = useState(false);
 
@@ -55,7 +56,8 @@ export const AppBottomSheetModal = forwardRef<BottomSheetModal, BottomSheetModal
     }, [open]);
 
     return (
-      <BottomSheetModal animationConfigs={STAGE_MOTION.sheetSpring}
+      <BottomSheetModal
+        animationConfigs={motion ? STAGE_MOTION.sheetSpring : { duration: 1 }}
         {...props}
         ref={assignRef}
         onChange={handleChange}

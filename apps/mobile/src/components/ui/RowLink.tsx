@@ -49,7 +49,7 @@ export function RowLink({
       <View className="flex-1 flex-row items-center gap-3">
         {icon ? <View className="shrink-0">{icon}</View> : null}
         <View className="flex-1 gap-0.5">
-          <Text variant="card-title" className={danger ? "text-sindoor" : undefined} numberOfLines={1}>
+          <Text variant="card-title" className={danger ? "text-sindoor" : undefined}>
             {label}
           </Text>
           {subtitle ? (

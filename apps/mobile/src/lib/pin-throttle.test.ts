@@ -1,4 +1,5 @@
 import {
+  pinCooldownLabel,
   failureDelayMs,
   nextThrottleState,
   parseThrottleState,
@@ -70,4 +71,11 @@ describe("persisted PIN throttling", () => {
   it("returns no delay for failures before the threshold", () => {
     expect(failureDelayMs(4)).toBe(0);
   });
+});
+
+it("shows the remaining PIN delay without rounding down or leaving a stale warning", () => {
+  expect(pinCooldownLabel(900000)).toBe("Try again in 15:00");
+  expect(pinCooldownLabel(30000)).toBe("Try again in 0:30");
+  expect(pinCooldownLabel(1)).toBe("Try again in 0:01");
+  expect(pinCooldownLabel(0)).toBe("");
 });

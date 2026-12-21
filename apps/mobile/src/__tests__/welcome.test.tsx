@@ -64,6 +64,16 @@ describe("Spec 02 onboarding navigation", () => {
     expect(getByText("Track what your UPI payments bought")).toBeTruthy();
   });
 
+  it("keeps restore available from the opening page and the last step", async () => {
+    const ui = await render(<Welcome />);
+    expect(ui.getByRole("button", { name: "Restore from backup" })).toBeTruthy();
+    await fireEvent.press(ui.getByRole("button", { name: "Next" }));
+    await fireEvent.press(ui.getByRole("button", { name: "Next" }));
+    expect(ui.getByRole("button", { name: "Set PIN" })).toBeTruthy();
+    await fireEvent.press(ui.getByRole("button", { name: "Restore from backup" }));
+    expect(router.push).toHaveBeenCalledWith("/backup");
+  });
+
   it("returns to previous screen when replayed from Settings and closed/skipped cleanly", async () => {
     (useLocalSearchParams as jest.Mock).mockReturnValue({ replay: "1" });
     const { getByRole } = await render(<Welcome />);

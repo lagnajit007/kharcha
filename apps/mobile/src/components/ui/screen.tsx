@@ -10,6 +10,8 @@ export function Screen({
   title,
   children,
   showSettings = true,
+  showBack = !showSettings,
+  headerInset, headerVertical,
   settingsAlertDot = false,
   headerCenter, headerRight, subtitle,
   headerBrand,
@@ -19,6 +21,8 @@ export function Screen({
   title: string;
   children: ReactNode;
   showSettings?: boolean;
+  showBack?: boolean;
+  headerInset?: number; headerVertical?:number;
   settingsAlertDot?: boolean;
   headerCenter?: ReactNode;headerRight?:ReactNode;subtitle?:string;
   headerBrand?: ReactNode;
@@ -31,8 +35,8 @@ export function Screen({
   const separate = !!headerCenter && width < 380 + 100 * fontScale;
   return (
     <SafeAreaView edges={bottomInset ? ["top", "bottom"] : ["top"]} className="flex-1 bg-canvas">
-      <View className="min-h-14 flex-row items-center justify-between gap-2 px-5">
-        {!showSettings && canGoBack && (
+      <View className="min-h-14 flex-row items-center justify-between gap-2 px-5" style={headerInset === undefined ? undefined : { paddingHorizontal: headerInset, paddingVertical:headerVertical }}>
+        {showBack && canGoBack && (
           <IconButton outlined label="Go back" onPress={() => router.back()}>
             <ChevronLeft size={24} className="text-text" />
           </IconButton>

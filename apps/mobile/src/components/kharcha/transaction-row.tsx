@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { formatSpokenRupees } from "@/lib/split-math";
 import { formatINR } from "@/lib/money";
 import { Pressable, View, useWindowDimensions } from "react-native";
 import type { PaymentRow } from "@/db/repo";
@@ -32,12 +33,14 @@ export function TransactionRow({
   payment: p,
   onPress,
   actions,
+  dateLabel,
   showDivider = false,
   className,
 }: {
   payment: PaymentRow;
   onPress: (p: PaymentRow) => void;
   actions?: ReactNode;
+  dateLabel?: string;
   showDivider?: boolean;
   className?: string;
 }) {
@@ -46,16 +49,18 @@ export function TransactionRow({
   const credit = p.direction === "credit";
   const untagged = p.status === "untagged" && !credit && p.kind === "spend";
   const where = p.upiApp ? appLabel(p.upiApp) : p.accountLabel;
-  const amount = hidden ? "amount hidden" : formatINR(p.amountPaise);
+  const amount = hidden ? "amount hidden" : formatSpokenRupees(p.amountPaise);
   const amountTextLen = hidden ? 5 : formatINR(p.amountPaise).length;
   const stacked = (width - (actions ? 48 : 0) - 112) / fontScale < 108 + (amountTextLen + Number(credit)) * 10;
   const summary = detail(p);
+  const time = formatTime(p.occurredAt);
+  const when = dateLabel ? `${dateLabel} · ${time}` : time;
   return (
     <View>
       <View className={cn("flex-row items-center gap-1", className)}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${p.shopName ?? "Payment"}, ${credit ? "received" : "paid"} ${amount}, ${summary}, ${formatTime(p.occurredAt)}`}
+          accessibilityLabel={`${p.shopName ?? "Payment"}, ${credit ? "received" : "paid"} ${amount}, ${summary}, ${when}`}
           accessibilityHint={untagged ? "Opens What was it" : "Opens payment details"}
           onPress={() => onPress(p)}
           className="min-h-[72px] flex-1 flex-row items-center gap-3 rounded-tile px-1 py-3 active:bg-surface-muted"
@@ -87,10 +92,9 @@ export function TransactionRow({
                 {summary}
                 {where ? ` \u00b7 ${where}` : ""}
               </Text>
-              <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
-                {formatTime(p.occurredAt)}
-              </Text>
+              {!dateLabel && <Text variant="caption">{time}</Text>}
             </View>
+            {dateLabel && <Text variant="caption">{when}</Text>}
           </View>
         </Pressable>
         {actions}

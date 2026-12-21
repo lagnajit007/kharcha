@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-rc1] - 2026-12-21
+
+### Step 9 — Local release candidate & motion polish
+- Configured `1.0.0-rc1` (`versionCode` 7) in `apps/mobile/app.json` (`RELEASING.md`, `scripts/verify-release-manifests.ps1`, `scripts/android-release-cert.sha256`).
+- Applied reduced-motion-aware StageShow navigation & sheet polish across `apps/mobile` (`SpringControls.Provider` and `useMotionEnabled()` Stack transitions in `src/app/_layout.tsx`, `AppBottomSheetModal` reduced-motion guards in `src/components/ui/bottom-sheet.tsx`, and animated `GoalCard` fill bar in `src/components/kharcha/goal-card.tsx`) alongside Step 9 RC1 UX/asset additions (`@2x` transparent WebPs, `PressableSpring`, `item-trend`, `items-overview`, `recap-stats`, `goal-editor`, centered back-chevron `PaymentForm`, `use-purge-messages`).
+- Built and verified both locally signed release APKs (`app-sideload-release.apk` and `app-play-release.apk`): verified APK Signature Scheme v2 certificates against `abd702fcfb931c020a1f3bae91f65d575c1f8b6332155fb9192eca21a2ce06b9`, verified merged manifests (`allowBackup="false"`, `usesCleartextTraffic="false"`, `kharcha.receiptOcr="false"`, and Play stripping of `READ_SMS`/`RECEIVE_SMS`/`SmsReceiver`/`UpiNotificationListener`), and verified signature-compatible `1.0.0-beta.3` (`versionCode` 6) → `1.0.0-rc1` (`versionCode` 7) PackageManager upgrade on disposable `emulator-5554`.
+- Recorded release notes, APK checksums, privacy documentation, and manual smoke checklist in `docs/RELEASE_RC1.md`, updated `docs/audits/security.md`, `docs/FEATURE_STATUS.md`, `docs/QA_ACCEPTANCE.md`, and `docs/BLOCKED.md`, and created local annotated tag `v1.0.0-rc1`.
+
 ## [Unreleased] - 2026-12-13
 
 ### Step 1 — Touch & consistency

@@ -1,17 +1,18 @@
 # QA & Acceptance Baseline
 
 ## Automated Gate (per step)
-Run from `D:\Kbeta\apps\mobile` (with temp/cache redirected if `C:` space is low):
+Run from `D:\Kharcha\apps\mobile` (with temp/cache redirected if `C:` space is low):
 ```powershell
 npm run typecheck
 npm run lint
-node .\node_modules\jest\bin\jest.js --runInBand
+node .\node_modules\jest\bin\jest.js --maxWorkers=2
+npx expo-doctor
 ```
-Latest verified mobile gate (on `feat/step1-touch-consistency` after all Step 1 code & asset updates):
+Latest verified mobile gate (on `feat/step9-release-candidate` for `1.0.0-rc1`):
 - `tsc --noEmit`: passed (`0` errors)
 - `eslint .`: passed (`0` errors, `0` warnings)
-- Jest (`--runInBand`): **`54/54` suites passed (`289/289` tests passed)** including `home-feed.test.ts` (`pickHomeNotice`) and `foundation.test.tsx` (`IconButton`, `MonthPill`).
-- Note: `npx expo-doctor` ran cleanly (`19/20` — 1 upstream SDK 58 patch-version notice only, zero dependency errors).
+- Jest (`--maxWorkers=2`): **`64/64` suites passed (`338/338` tests passed)** including `perf.test.ts` (`[BENCH 5K] { homeMs: 35, searchMs: 23, receiptMs: 8, sms1000Ms: 3359 }`, `[BENCH 20K] { home20kMs: 30, search20kMs: 62 }`), `ui-lint.test.ts`, and `android-config-plugin.test.ts`.
+- `npx expo-doctor`: **`20/20` checks passed** (zero issues detected).
 
 ## Step-Level Acceptance Criteria
 
@@ -24,8 +25,8 @@ Latest verified mobile gate (on `feat/step1-touch-consistency` after all Step 1 
 | Step 5 — Complete UI & interaction system | Consolidated `IconButton`/`SegmentedControl`/`QuantityStepper` in `primitives.tsx`; 0 ESLint warnings; persisted `privacy.hideAmounts`; Hero eye toggle, delta chips, flat `bg-hero` Home notices, 5-block Home cap, 1-tap quick-tag chip, in-app 3×4 pill keypad, Settings vault card + icons, `ui-lint.test.ts`. | **PASS** (`56/56` suites, `308/308` tests, `3b8cc55`). |
 | Step 6 — Branding & assets | All 10 transparent 3D clay WebP illustrations + `@2x` variants wired with `onError` fallback; dark splash `#0C110E`; branded `ic_kharcha_notification.png` in `TagPromptNotifier.kt`; unused Expo template assets removed. | **PASS** (`4adcf99`). |
 | Step 7 — Accessibility & performance | Debug `gfxinfo` tab-switch jank improved from 16.4% -> 10.57% (50th pct 14 ms across 227 frames / 15 switches on `10BF7Y0ECK000SP` `sideloadDebug`); 360 dp + 200% font & light/dark verified; isolated synthetic SQLite benchmarks (`src/db/perf.test.ts`): 5K Home `39 ms`, 5K Search `31 ms`, Receipt parse+match `10 ms`, 1,000 SMS `3,668 ms`, 20K Home `33 ms`, 20K Search `56 ms`. | **PASS** (`perf.test.ts` + on-device QA). |
-| Step 8 — Security audit | Fresh audit of SQLCipher, SecureStore, Argon2id backups, raw SMS purge, `deleteAllKharchaData` cleanup, `FLAG_SECURE`, `usesCleartextTraffic="false"`, flavor manifests, and dependencies. | Next step (`feat/step8-security-audit`). |
-| Step 9 — Local release candidate | `1.0.0-rc1` (`versionCode` 7), signed `sideloadRelease` APK + `playRelease` manifest verification, checksum, isolated beta.3 upgrade check, release tag. | Pending (`feat/step9-release-candidate`). |
+| Step 8 — Security audit | Fresh audit of SQLCipher, SecureStore, Argon2id backups, raw SMS purge, `deleteAllKharchaData` cleanup, `FLAG_SECURE`, `usesCleartextTraffic="false"`, flavor manifests, and dependencies (`npm audit --omit=dev`: `0 critical, 0 high`). | **PASS** (`4ff5d7b` + Step 9 verified release manifests/APKs). |
+| Step 9 — Local release candidate | `1.0.0-rc1` (`versionCode` 7): signed `app-sideload-release.apk` (`87,759,615` B, SHA256 `fdaa437887e05a0aa16c359003e29a103bfd2507a82d38237d672e831c29bd4a`) and `app-play-release.apk` (`87,759,347` B, SHA256 `55c296ae54a9cea595ce6b518607dbec3f849744f4b4178eb962aad9e9099d67`), cert SHA256 `abd702...06b9` verified, PackageManager `beta.3 -> rc1` upgrade verified on `emulator-5554`, `docs/RELEASE_RC1.md`, local tag `v1.0.0-rc1`. | **PASS (APKs, manifests, tests, tag); PARTIAL (live ARM64 beta.3 upgrade launch + external Stitch design blocker)** (`feat/step9-release-candidate`). |
 
 ## Core Financial & Interaction Invariants
 1. **No dead taps:** Every tappable card/row/goal navigates or opens a sheet with pressed haptic feedback.

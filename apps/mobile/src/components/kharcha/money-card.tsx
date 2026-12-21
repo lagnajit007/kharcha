@@ -79,37 +79,8 @@ export function MoneyCard({
     pillText = hasHistoryBeforePrevious ? `No spend in ${shortPrev}` : `${monthLabel}`;
   }
 
-  const cardBody = (
-    <View className="gap-3.5 rounded-card bg-hero p-5">
-      <View className="flex-row flex-wrap items-center justify-between gap-2">
-        <Text variant="label" className="min-w-[120px] flex-1 text-on-hero/75" numberOfLines={2}>
-          {periodLabel}
-        </Text>
-        <View className="flex-row items-center gap-1.5 shrink-0">
-          {onPressMonth ? (
-            <MonthPill
-              tone="on-hero"
-              label={shortCurrent}
-              accessibilityLabel={`Choose month, ${monthLabel}`}
-              onPress={onPressMonth}
-            />
-          ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={hidden ? "Show amounts" : "Hide amounts"}
-            accessibilityState={{ checked: hidden }}
-            hitSlop={4}
-            onPress={(e) => {
-              e.stopPropagation?.();
-              toggleHidden();
-            }}
-            className="h-11 w-11 items-center justify-center rounded-full bg-white/15 active:bg-white/25"
-          >
-            {hidden ? <EyeOff size={18} className="text-on-hero" /> : <Eye size={18} className="text-on-hero" />}
-          </Pressable>
-        </View>
-      </View>
-
+  const summary = (
+    <>
       <Animated.View key={`${monthLabel}-${thisMonthPaise}`} entering={reduced ? undefined : FadeIn.duration(200)}>
         <Money paise={thisMonthPaise} size="hero" colorClass="text-on-hero" masked={hidden} />
       </Animated.View>
@@ -145,33 +116,56 @@ export function MoneyCard({
           <View className="h-full rounded-full bg-lime" style={{ width: `${Math.round(elapsedRatio * 100)}%` }} />
         </View>
       </View>
-    </View>
+    </>
   );
 
-  const spokenTotal = hidden ? "amount hidden" : formatINR(thisMonthPaise);
-
-  if (!onPress) {
-    return (
-      <View
-        accessible
-        accessibilityLabel={`${periodLabel}: ${spokenTotal}. ${pillText}.`}
-      >
-        {cardBody}
-      </View>
-    );
-  }
-
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${periodLabel}: ${spokenTotal}. ${pillText}. Open payments for this period`}
-      onPress={() => {
-        Haptics.selectionAsync()?.catch?.(() => {});
-        onPress();
-      }}
-      className="active:opacity-95"
-    >
-      {cardBody}
-    </Pressable>
+    <View className="gap-3.5 rounded-card bg-hero p-5">
+      <View className="flex-row flex-wrap items-center justify-between gap-2">
+        <Text variant="label" className="min-w-[120px] flex-1 text-on-hero/75">
+          {periodLabel}
+        </Text>
+        <View className="flex-row items-center gap-1.5 shrink-0">
+          {onPressMonth ? (
+            <MonthPill
+              tone="on-hero"
+              label={shortCurrent}
+              accessibilityLabel={`Choose month, ${monthLabel}`}
+              onPress={onPressMonth}
+            />
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={hidden ? "Show amounts" : "Hide amounts"}
+            accessibilityState={{ checked: hidden }}
+            hitSlop={4}
+            onPress={(e) => {
+              e.stopPropagation?.();
+              toggleHidden();
+            }}
+            className="h-12 w-12 items-center justify-center rounded-full bg-white/15 active:bg-white/25"
+          >
+            {hidden ? <EyeOff size={18} className="text-on-hero" /> : <Eye size={18} className="text-on-hero" />}
+          </Pressable>
+        </View>
+      </View>
+
+      {onPress ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${periodLabel}: ${hidden ? "amount hidden" : formatINR(thisMonthPaise)}. ${pillText}.`}
+          accessibilityHint="Open details for this month"
+          onPress={() => {
+            Haptics.selectionAsync()?.catch?.(() => {});
+            onPress();
+          }}
+          className="gap-3.5 active:opacity-80"
+        >
+          {summary}
+        </Pressable>
+      ) : (
+        <View className="gap-3.5">{summary}</View>
+      )}
+    </View>
   );
 }

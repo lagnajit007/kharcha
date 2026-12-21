@@ -39,7 +39,7 @@ export type TagActionOffer = { label: string; onPress: () => void };
 
 /**
  * Tag sheet, "What was it?" (DESIGN.md §6, UX-PRINCIPLES §2.1, PRD C2–C6). Exactly 3 suggestions +
- * More; one tap tags, with Undo (and an Auto-tag offer after 5+ repeats) in the snackbar.
+ * More; one tap tags, with Undo (and an Auto-tag offer after 10 matching payments) in the snackbar.
  */
 export function TagSheet({
   paymentId,
@@ -76,7 +76,7 @@ export function TagSheet({
       return null;
     });
     dismissTagPrompt(paymentId);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     const action: TagActionOffer | undefined = offerRule
       ? {
           label: "Auto-tag",
@@ -316,8 +316,8 @@ function MoreList({ onPick, onBack }: { onPick: (item: { id: number; name: strin
               </Text>
               <View className="flex-row flex-wrap gap-2">
                 {(open[name] ? list : list.slice(0, GROUP_SIZE)).map(chip)}
-                {list.length > GROUP_SIZE && !open[name] && (
-                  <Chip label="Show all" onPress={() => setOpen({ ...open, [name]: true })} />
+                {list.length > GROUP_SIZE && (
+                  <Chip label={open[name] ? "Show less" : `Show all (${list.length})`} onPress={() => setOpen((prev) => ({ ...prev, [name]: !prev[name] }))} />
                 )}
               </View>
             </View>

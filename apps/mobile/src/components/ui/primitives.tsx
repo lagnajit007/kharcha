@@ -1,3 +1,4 @@
+import { Control } from "./PressableSpring";
 /**
  * Shared primitives following DESIGN.md (§3 type, §4 shape, §6 components). Copy-paste components
  * on NativeWind with class-variance-authority. Colours and sizes come only from theme tokens.
@@ -138,8 +139,9 @@ export function Button({
         : variant === "secondary" || variant === "tertiary"
           ? colors.neem
           : colors.onLime;
+
   return (
-    <Pressable
+    <Control
       accessibilityRole="button"
       style={{
         transform: [{ scale: pressed && motion ? 0.98 : 1 }],
@@ -170,7 +172,7 @@ export function Button({
       ) : (
         children
       )}
-    </Pressable>
+    </Control>
   );
 }
 
@@ -275,6 +277,7 @@ export function SearchField({
 
 export function Chip({
   label,
+  icon,
   emoji,
   selected,
   suggested,
@@ -283,6 +286,7 @@ export function Chip({
   accessibilityHint,
 }: {
   label: string;
+  icon?: ReactNode;
   emoji?: string | null;
   selected?: boolean;
   suggested?: boolean;
@@ -290,8 +294,9 @@ export function Chip({
   className?: string;
   accessibilityHint?: string;
 }) {
+
   return (
-    <Pressable
+    <Control
       accessibilityRole={onPress ? "button" : "text"}
       hitSlop={{ top: 4, bottom: 4 }}
       accessibilityState={{ selected: !!selected }}
@@ -309,13 +314,14 @@ export function Chip({
         className,
       )}
     >
+      {icon}
       {emoji ? <RNText className={cn("text-label", selected ? "text-on-lime" : "text-text")}>{emoji}</RNText> : null}
       <RNText
         className={cn("shrink text-center font-sans-semibold text-label", selected ? "text-on-lime" : "text-text")}
       >
         {label}
       </RNText>
-    </Pressable>
+    </Control>
   );
 }
 
@@ -341,8 +347,8 @@ export function ListGroup({ className, ...props }: ViewProps) {
 export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <Card className="gap-3">
-      <View className="flex-row items-center justify-between">
-        <Text variant="heading">{title}</Text>
+      <View className="flex-row flex-wrap items-center justify-between gap-2">
+        <Text variant="heading" className="shrink">{title}</Text>
         {action}
       </View>
       {children}
@@ -378,7 +384,7 @@ export function Empty({
       )}
     >
       {illustration ? (
-        <IllustrationView id={illustration} />
+        <IllustrationView key={illustration} id={illustration} accessibilityMode="decorative" />
       ) : (
         icon && <View className="h-12 w-12 items-center justify-center rounded-tile bg-surface-muted">{icon}</View>
       )}
@@ -397,7 +403,7 @@ export function AppSwitch(props: SwitchProps) {
     <RNSwitch
       {...props}
       trackColor={{ false: colors.border, true: colors.neem }}
-      thumbColor={props.value ? colors.lime : colors.surface}
+      thumbColor={props.value ? colors.switchThumbOn : colors.textMuted}
       ios_backgroundColor={colors.border}
     />
   );
@@ -438,8 +444,9 @@ export function TextButton({
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
+
   return (
-    <Pressable
+    <Control
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? children}
       accessibilityState={{ disabled: !!disabled }}
@@ -456,7 +463,7 @@ export function TextButton({
         {children}
       </RNText>
       {chevron ? <ChevronRight size={16} className={disabled ? "text-text-faint" : "text-neem"} /> : null}
-    </Pressable>
+    </Control>
   );
 }
 
@@ -711,4 +718,3 @@ export function QuantityStepper({
     </View>
   );
 }
-

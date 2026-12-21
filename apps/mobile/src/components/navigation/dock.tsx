@@ -1,5 +1,6 @@
+import {PressableSpring} from "../ui/PressableSpring";
 import { createContext, useEffect, useState } from "react";
-import { Platform, ToastAndroid, Pressable, View, useWindowDimensions, I18nManager } from "react-native";
+import { Platform, ToastAndroid, View, useWindowDimensions, I18nManager } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { useSharedValue, useAnimatedStyle } from "react-native-reanimated";
 import { dimensions as d, THEME_COLORS, useThemeColors } from "../ui/theme";
@@ -8,39 +9,35 @@ import { KharchaAnimatedIcon } from "../ui/animated-icon";
 
 export const FilterVisibility = createContext<(visible: boolean) => void>(() => {});
 const labels = ["Home", "Payments", "Items"];
+const activeWeight = 1.18;
 const icons = ["House", "ReceiptText", "LayoutGrid"] as const;
 function dockHeight(fontScale: number) {
   return d.nav + Math.ceil(d.navLabelLine * Math.max(0, fontScale - 1));
 }
 export function useDockPadding() {
   const { fontScale } = useWindowDimensions();
-  return useSafeAreaInsets().bottom + d.clearance + dockHeight(fontScale) + d.section;
+  return useSafeAreaInsets().bottom + dockHeight(fontScale) + 2 * d.clearance;
 }
 const shadow = {
   elevation: 5,
   shadowColor: THEME_COLORS.light.neem,
   shadowOffset: { width: 0, height: 8 },
-  shadowOpacity: 0.16,
+  shadowOpacity: 0.12,
   shadowRadius: 24,
 };
 function Destination({ index, selected, onPress }: { index: number; selected: boolean; onPress: () => void }) {
   const colors = useThemeColors();
-  const motion = useMotionEnabled();
   const { fontScale } = useWindowDimensions();
-  const scale = useSharedValue(1);
-  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   const color = selected ? colors.onLime : colors.inactive;
   return (
-    <Pressable
+    <PressableSpring
       accessibilityRole="tab"
       accessibilityLabel={labels[index]}
       accessibilityState={{ selected }}
       onPress={onPress}
-      onPressIn={() => scale.set(causalTiming(0.98, motion, MOTION.buttonPressMs))}
-      onPressOut={() => scale.set(causalTiming(1, motion, MOTION.buttonPressMs))}
-      style={{ flex: 1, minWidth: d.target, minHeight: d.target, justifyContent: "center" }}
+      style={{ flex: selected ? activeWeight : 1, minWidth: d.target, minHeight: d.target, justifyContent: "center" }}
     >
-      <Animated.View style={[{ alignItems: "center", gap: d.navLabelGap }, pressStyle]}>
+      <Animated.View style={[{ alignItems: "center", gap: d.navLabelGap, paddingHorizontal: 5 }]}>
         <KharchaAnimatedIcon
           name={icons[index]}
           active={selected}
@@ -50,7 +47,8 @@ function Destination({ index, selected, onPress }: { index: number; selected: bo
         />
         <Animated.Text
           numberOfLines={1}
-          adjustsFontSizeToFit={fontScale > 1.2}
+          adjustsFontSizeToFit
+          maxFontSizeMultiplier={1.35}
           minimumFontScale={1 / Math.max(1, fontScale)}
           className={
             selected ? "text-center font-sans-bold text-caption" : "text-center font-sans-semibold text-caption"
@@ -60,7 +58,7 @@ function Destination({ index, selected, onPress }: { index: number; selected: bo
           {labels[index]}
         </Animated.Text>
       </Animated.View>
-    </Pressable>
+    </PressableSpring>
   );
 }
 export function Dock({ active, select, add }: { active: number; select: (index: number) => void; add: () => void }) {
@@ -70,7 +68,7 @@ export function Dock({ active, select, add }: { active: number; select: (index: 
   const [measured, measure] = useState(0);
   const w = measured || width - 2 * d.screen - d.plus - d.gap;
   const height = dockHeight(fontScale);
-  const slot = (w - 2 * d.navInset) / labels.length;
+  const slot = (w - 2 * d.navInset) / (labels.length - 1 + activeWeight);
   const [pressed, press] = useState(false);
   const dir = I18nManager.isRTL ? -1 : 1;
   const target = dir * active * slot;
@@ -88,14 +86,14 @@ export function Dock({ active, select, add }: { active: number; select: (index: 
           flexDirection: "row",
           height,
           paddingHorizontal: d.navInset,
-          borderRadius: height / 2,
-          backgroundColor: colors.dock,
+          borderRadius: d.navRadius,
+          backgroundColor: colors.surface,
         }}
       >
         <View
           pointerEvents="none"
           className="absolute inset-0 border border-border"
-          style={{ borderRadius: height / 2 }}
+          style={{ borderRadius: height / 2, borderColor:colors.itemsBorder }}
         />
         <Animated.View
           pointerEvents="none"
@@ -104,7 +102,7 @@ export function Dock({ active, select, add }: { active: number; select: (index: 
               position: "absolute",
               start: d.navInset,
               top: d.navInset,
-              width: slot,
+              width: slot * activeWeight,
               height: height - 2 * d.navInset,
               borderRadius: height / 2,
               backgroundColor: colors.lime,
@@ -123,8 +121,8 @@ export function Dock({ active, select, add }: { active: number; select: (index: 
           />
         ))}
       </View>
-      <Pressable
-        accessibilityLabel="Add payment"
+      <PressableSpring
+        feedback="medium" accessibilityLabel="Add payment"
         accessibilityHint="Opens the payment form"
         accessibilityRole="button"
         onPress={add}
@@ -144,7 +142,7 @@ export function Dock({ active, select, add }: { active: number; select: (index: 
         }}
       >
         <KharchaAnimatedIcon name="Plus" size={24} strokeWidth={2.25} active={pressed} color={colors.onLime} />
-      </Pressable>
+      </PressableSpring>
     </View>
   );
 }

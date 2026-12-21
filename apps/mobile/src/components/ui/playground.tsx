@@ -10,9 +10,21 @@ import { Modal, ScrollView, View, useColorScheme } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FlashList } from "@shopify/flash-list";
 import { vars } from "nativewind";
-import { Button, Chip, FieldMessage, IconButton, QuantityStepper, SearchField, SegmentedControl, Text } from "./primitives";
+import {
+  Button,
+  Chip,
+  FieldMessage,
+  IconButton,
+  QuantityStepper,
+  SearchField,
+  SegmentedControl,
+  Text,
+} from "./primitives";
 import { Pencil } from "./icons";
 import { TransactionRow } from "../kharcha/transaction-row";
+import { ItemTrend } from "../kharcha/item-trend";
+import { ItemStats } from "../kharcha/recap-stats";
+import { HideAmountsProvider } from "./hide-amounts";
 import { PaymentReceipt } from "../payments/payment-receipt";
 import { AmountInput } from "../payments/amount-input";
 import { SwipeEdit } from "../payments/swipe-edit";
@@ -21,10 +33,18 @@ import { studioPayments } from "./studio-data";
 import { parseRupees } from "@/lib/money";
 import { paymentHint } from "../payments/payment-hint";
 
+const trend = [4500, 9600, 0, 12000, 6500, 9120].map((totalPaise, i) => ({
+  offset: i - 5,
+  totalPaise,
+  count: totalPaise ? 2 : 0,
+  qty: totalPaise ? 2 : 0,
+}));
+const example = { thisMonth: { ...trend[5], avgPaise: 4560 }, sixMonths: trend };
+
 function palette(scheme: "light" | "dark") {
   return vars(
     Object.fromEntries(
-      Object.entries(THEME_COLORS[scheme]).map(([name, color]) => [
+      Object.entries(THEME_COLORS[scheme]).filter(([, color]) => color.startsWith("#")).map(([name, color]) => [
         "--" + name.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()),
         color
           .slice(1)
@@ -40,6 +60,7 @@ export function Playground({ onClose }: { onClose: () => void }) {
   const [scheme, setScheme] = useState<"dark" | "light">(system === "dark" ? "dark" : "light");
   const colors = useMemo(() => palette(scheme), [scheme]);
   const [reduced, setReduced] = useState(false);
+  const [masked, setMasked] = useState(false);
   const systemMotion = useMotionEnabled();
   const motion = systemMotion && !reduced;
   const [page, setPage] = useState("ledger");
@@ -69,6 +90,7 @@ export function Playground({ onClose }: { onClose: () => void }) {
     setSelected(false);
     setReceipt(rows[0]);
     setReduced(false);
+    setMasked(false);
     setScheme(system === "dark" ? "dark" : "light");
   }
   return (
@@ -108,6 +130,7 @@ export function Playground({ onClose }: { onClose: () => void }) {
                       selected={scheme === "dark"}
                       onPress={() => setScheme(scheme === "dark" ? "light" : "dark")}
                     />
+                    <Chip label="Trend" selected={page === "trend"} onPress={() => changePage("trend")} />
                     <Chip
                       label="Reduce motion"
                       selected={!motion}
@@ -122,7 +145,20 @@ export function Playground({ onClose }: { onClose: () => void }) {
                   </ScrollView>
                   <Text variant="caption">Synthetic data only · No changes are saved</Text>
                 </View>
-                {page === "ui" ? (
+                {page === "trend" ? (
+                  <HideAmountsProvider value={{ hidden: masked, toggle: () => setMasked(!masked) }}>
+                    <ScrollView contentContainerClassName="gap-3 px-5 pb-12">
+                      <View className="gap-2 rounded-card bg-surface p-4">
+                        <View className="flex-row flex-wrap items-center justify-between">
+                          <Text variant="heading">Last 6 months</Text>
+                          <Chip label="Hide amounts" selected={masked} onPress={() => setMasked(!masked)} />
+                        </View>
+                        <ItemTrend points={trend} anchor={now} />
+                      </View>
+                      <ItemStats detail={example} now={now} monthOffset={0} />
+                    </ScrollView>
+                  </HideAmountsProvider>
+                ) : page === "ui" ? (
                   <Foundations onAdd={() => changePage("entry")} />
                 ) : page === "ledger" ? (
                   <FlashList

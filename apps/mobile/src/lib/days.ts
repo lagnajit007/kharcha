@@ -117,3 +117,14 @@ export function groupByDay<T extends { occurredAt: number }>(rows: T[], now: num
 export function isRecapWindow(now: number) {
   return Number(istDayKey(now).slice(-2)) <= 7;
 }
+
+export function recapOffset(now: number, period: string | undefined, selected: number) {
+  if (period === "selected") return selected;
+  return period === "previous" || isRecapWindow(now) ? -1 : 0;
+}
+
+/** Count calendar days including today, even on days with no payments. */
+export function recapDays(now: number, offset: number) {
+  const { from, to } = monthRange(now, offset);
+  return offset === 0 ? Math.floor((now - from) / DAY_MS) + 1 : (to - from) / DAY_MS;
+}

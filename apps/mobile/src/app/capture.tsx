@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Alert, Platform, Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
-import { countUnrecognised, getSetting, purgeMessageText } from "@/db/repo";
+import { countUnrecognised, getSetting } from "@/db/repo";
 import { LAST_PROCESSED_KEY } from "@/capture/ingest";
 import { useCapture } from "@/capture/capture-provider";
 import { unregisterBackgroundCapture } from "@/capture/background";
@@ -26,6 +26,7 @@ import {
 } from "@/capture/notifications";
 import { importBankStatementCsv } from "@/capture/statement";
 import { filesAvailable, pickDocumentFile } from "@/lib/files";
+import { usePurgeMessages } from "@/hooks/use-purge-messages";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { BETA_FEATURES } from "@/lib/features";
@@ -72,6 +73,7 @@ const READ = [
 /** Automatic capture (PRD B1, B2): what gets read, the import range, then on/off and status. */
 export default function Capture() {
   const { mutate } = useDb();
+  const purge = usePurgeMessages();
   const { notify } = usePaymentsUi();
   const capture = useCapture();
   const now = useNow();
@@ -114,17 +116,6 @@ export default function Capture() {
         },
       },
     ]);
-  }
-
-  function purge() {
-    Alert.alert(
-      "Delete stored messages?",
-      "Payments stay. Kharcha keeps the text of bank SMS only so it can re-read them after an update; without it, unrecognised messages can't be fixed later.",
-      [
-        { text: "Keep them", style: "cancel" },
-        { text: "Delete", style: "destructive", onPress: () => mutate(purgeMessageText) },
-      ],
-    );
   }
 
   if (!smsAvailable()) {

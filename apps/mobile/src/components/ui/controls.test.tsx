@@ -51,9 +51,11 @@ it.each(["light", "dark"] as const)("keeps %s text legible on all neutral surfac
   }
 });
 
-it.each(["light", "dark"] as const)("keeps %s dock and delta labels readable", (mode) => {
+it.each(["light", "dark"] as const)("keeps %s dock, switches and delta labels readable", (mode) => {
   const c = THEME_COLORS[mode];
   for (const [fg, bg] of [
+    [c.switchThumbOn, c.neem],
+    [c.textMuted, c.border],
     [c.text, c.dock],
     [c.inactive, c.dock],
     [c.onLime, c.lime],

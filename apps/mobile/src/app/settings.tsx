@@ -1,4 +1,4 @@
-import { Alert, Linking, Pressable, ScrollView, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { router, type Href } from "expo-router";
 import Constants from "expo-constants";
@@ -96,6 +96,8 @@ export default function Settings() {
   const { db, mutate } = useDb();
   const purge = usePurgeMessages();
   const { notify } = usePaymentsUi();
+  const { fontScale, width } = useWindowDimensions();
+  const stackBackup = width / fontScale < 340;
   const { preference, setPreference } = useThemePreference();
   const lock = useLock();
   const capture = useCapture();
@@ -225,11 +227,13 @@ export default function Settings() {
   return (
     <Screen title={SCREEN_COPY.settings.title} subtitle={SCREEN_COPY.settings.subtitle} showSettings={false}>
       <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
-        <Card className="flex-row items-center justify-between gap-3">
-          <View className="flex-1 gap-0.5">
+        <Card className={stackBackup ? "gap-3" : "flex-row items-center justify-between gap-3"}>
+          <View className={stackBackup ? "gap-1" : "flex-1 gap-1"}>
             <Text variant="body-strong">Stored only on this phone</Text>
             <Text variant="caption">
-              {totalPayments} {totalPayments === 1 ? "payment" : "payments"} · Local encrypted vault
+              {totalPayments} {totalPayments === 1 ? "payment" : "payments"} · {lastBackupAt > 0 && Number.isFinite(lastBackupAt)
+                ? formatBackupSettingsHint(lastBackupAt, lastBackupDest, now)
+                : "No backup yet"}
             </Text>
           </View>
           <Button variant="secondary" size="md" onPress={() => router.push("/backup")}>

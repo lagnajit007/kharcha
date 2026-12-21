@@ -35,6 +35,24 @@ jest.mock("react-native-reanimated", () => {
 describe("MoneyCard", () => {
   const fixedNow = Date.parse("2026-12-07T10:00:00+05:30");
 
+  it("keeps the private summary, reveal and month actions independent", async () => {
+    const open = jest.fn();
+    const reveal = jest.fn();
+    const pick = jest.fn();
+    const screen = await render(
+      <MoneyCard monthLabel="December" lastMonthLabel="November" thisMonthPaise={123456789}
+        lastMonthPaise={100000} amountsHidden now={fixedNow} onToggleHideAmounts={reveal}
+        onPressMonth={pick} onPress={open} />,
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Show amounts" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Choose month, December" }));
+    expect(reveal).toHaveBeenCalledTimes(1);
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(open).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: /Spent in December: amount hidden/ }));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
   it("shows comparison delta pill and month picker pill when prior history exists", async () => {
     const onMonth = jest.fn();
     const screen = await render(

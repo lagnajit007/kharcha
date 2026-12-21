@@ -1,6 +1,7 @@
+import { Illustration } from "@/components/kharcha/illustrations";
 import {RowLink} from "@/components/ui/RowLink";
 import {useDockPadding} from "@/components/navigation/dock";
-import { useEffect, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { BottomSheetModal, BottomSheetView } from "@gorhom/bottom-sheet";
@@ -55,11 +56,14 @@ import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import { Button, Card, DashedDivider, Divider, Empty, IconButton, Text, TextButton, cn } from "@/components/ui/primitives";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { Screen } from "@/components/ui/screen";
-import { Check, X } from "@/components/ui/icons";
+import { PressableSpring } from "@/components/ui/PressableSpring";
+import { useMotionEnabled } from "@/components/ui/motion";
+import { ChartColumn, Check, Plus, Store, Tag, Wallet, X } from "@/components/ui/icons";
 import { useMonthPeriod } from "@/components/period/month-period";
 import { BrandLockup } from "@/components/kharcha/brand-lockup";
 
-const RECENT_ROWS = 5;
+const RECENT_ROWS = 7;
+const TO_TAG_ROWS = 3;
 
 function countTimesLabel(n: number): string {
   return n === 1 ? "1 time" : `${n} times`;
@@ -73,9 +77,12 @@ function deltaLabel(current: number, previous: number): string | null {
 
 /**
  * Home (§2.1): single-row header, Hero MoneyCard with inline month pill & progress bar,
- * To-tag row/card, 2 whole-tappable stat tiles, conditional Owed card with timeline, and Recent (max 5).
+ * To-tag row/card, 2 whole-tappable stat tiles, conditional Owed card with timeline, and Recent (max 7).
  */
 export default function Home() {
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const owedOffset = useRef(0);
+  const animate = useMotionEnabled();
   const { mutate } = useDb();
   const capture = useCapture();
   const insets = useSafeAreaInsets();
@@ -117,13 +124,17 @@ export default function Home() {
     else timelineSheetRef.current?.dismiss();
   }, [timelineOwed]);
 
-  const s = useQuery((db) => monthSummary(db, summaryAsOf(now), monthOffset), [now, monthOffset]);
+  // Reserve enough rows to exclude the payments already visible in To tag.
+  const s = useQuery(
+    (db) => monthSummary(db, summaryAsOf(now), monthOffset, RECENT_ROWS + TO_TAG_ROWS),
+    [now, monthOffset],
+  );
   const prevSummary = useQuery(
     (db) => (s.lastMonthPaise > 0 ? monthSummary(db, summaryAsOf(now), monthOffset - 1) : null),
     [now, monthOffset, s.lastMonthPaise],
   );
   const toTagCount = useQuery(countToTag);
-  const toTagRaw = useQuery((db) => listToTag(db, 3));
+  const toTagRaw = useQuery((db) => listToTag(db, TO_TAG_ROWS));
   const toTag = toTagRaw.filter((p) => !isPendingDelete(p.id));
   const tops = useQuery((db) => new Map(toTagRaw.map((p) => [p.id, tagSuggestions(db, p.id, 1)[0] ?? null])), [toTagRaw]);
   const owed = useQuery(listOwedToMe);
@@ -197,6 +208,19 @@ export default function Home() {
   const catDelta = topCat ? deltaLabel(topCat.totalPaise, prevTopCatPaise) : null;
   const itemDelta = topItem ? deltaLabel(topItem.totalPaise, prevTopItemPaise) : null;
 
+  const shortcuts = [
+    { label: "Add", hint: "Add payment", Icon: Plus, press: () => openAdd() },
+    { label: "Tag", hint: "Review payments to tag", Icon: Tag,
+      press: () => router.navigate({ pathname: "/payments", params: { status: "untagged" } }) },
+    ...(BETA_FEATURES.monthlyRecap
+      ? [{ label: "Recap", hint: "Open monthly recap", Icon: ChartColumn, press: () => router.push("/recap?period=selected") }]
+      : []),
+    owedRows.length
+      ? { label: "Owed", hint: "Show payments owed to me", Icon: Wallet,
+          press: undefined }
+      : { label: "Shops", hint: "Manage shops", Icon: Store, press: () => router.push("/shops") },
+  ];
+
   const hasInboxBlock = toTag.length > 0 || monthOffset === 0;
   const showRecapBanner = BETA_FEATURES.monthlyRecap && monthOffset === 0 && isRecapWindow(now) && !activeNotice;
   const extraBlocks =
@@ -211,6 +235,7 @@ export default function Home() {
   return (
     <Screen title="kharcha" headerBrand={<BrandLockup showBadge={false} />} bottomInset={false}>
       <ScrollView
+        ref={scroll}
         style={{ opacity: isSwitchingMonth ? 0.6 : 1 }}
         contentContainerStyle={{ paddingBottom }}
         contentContainerClassName="gap-3 px-5"
@@ -227,15 +252,35 @@ export default function Home() {
           currentMonth={monthOffset === 0}
           now={now}
           onPressMonth={openMonthPicker}
-          onPress={() => router.push((BETA_FEATURES.monthlyRecap ? "/recap" : "/payments") as never)}
+          onPress={() => router.push(BETA_FEATURES.monthlyRecap ? "/recap?period=selected" : "/payments")}
         />
+
+        <View className="flex-row items-start gap-2">
+          {shortcuts.map(({ label, hint, Icon, press }, index) => (
+            <PressableSpring
+              key={label}
+              accessibilityLabel={hint}
+              feedback={index === 0 ? "medium" : "selection"}
+              onPress={press ?? (() => scroll.current?.scrollTo({ y: owedOffset.current, animated: animate }))}
+              className="flex-1 items-center gap-1.5"
+            >
+              <View className={cn("h-14 w-14 items-center justify-center rounded-full",
+                index === 0 ? "bg-lime" : "border border-border bg-surface")}>
+                <Icon size={22} className={index === 0 ? "text-on-lime" : "text-neem"} />
+              </View>
+              <Text variant="caption" className="text-center text-text" adjustsFontSizeToFit numberOfLines={1}>
+                {label}
+              </Text>
+            </PressableSpring>
+          ))}
+        </View>
 
         {showRecapBanner && (
           <Card className="p-0 overflow-hidden">
             <RowLink
               label={`${monthName(now, -1)} recap`}
               subtitle="Top items, drops, and delivery charges"
-              onPress={() => router.push("/recap")}
+              onPress={() => router.push("/recap?period=previous")}
             />
           </Card>
         )}
@@ -311,7 +356,7 @@ export default function Home() {
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1 gap-1">
                 <Text variant="heading" className="text-on-hero">
-                  No encrypted backup yet
+                  {lastBackupAt ? "Time for a fresh backup" : "No encrypted backup yet"}
                 </Text>
                 <Text variant="caption" className="text-on-hero/75">
                   Save an encrypted copy to restore if this phone is lost or reset.
@@ -323,9 +368,9 @@ export default function Home() {
                 onPress={() => mutate((db) => setSetting(db, BACKUP_REMINDER_DISMISSED_AT_KEY, String(now)))}
               />
             </View>
+            <View className="flex-row flex-wrap items-center justify-between gap-2">
             <Button
               size="md"
-              className="self-start"
               onPress={() => {
                 mutate((db) => setSetting(db, BACKUP_REMINDED_AT_KEY, String(now)));
                 router.push("/backup");
@@ -333,6 +378,8 @@ export default function Home() {
             >
               Back up now
             </Button>
+            <Illustration name="appLockVault" size={72} />
+            </View>
           </View>
         )}
 
@@ -451,8 +498,8 @@ export default function Home() {
         )}
 
         {owedRows.length > 0 && (
-          <Card className="gap-2">
-            <View className="flex-row items-center justify-between gap-2">
+          <Card className="gap-2" onLayout={(event) => { owedOffset.current = event.nativeEvent.layout.y; }}>
+            <View className="flex-row flex-wrap items-center justify-between gap-2">
               <Text variant="heading">Owed to me</Text>
               <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
                 {amountsHidden ? "₹••••" : formatINR(owed.totalPaise)}

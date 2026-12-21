@@ -1,3 +1,4 @@
+import { AUTO_TAG_OFFER_STREAK, DEFAULT_PRESELECT_STREAK } from "../logic/suggestions";
 import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import { amountBucket, splitEvenly } from "../lib/split";
 import { comparableMonthEnd, isFuture, monthOffsetForTimestamp, monthRange } from "../lib/days";
@@ -32,7 +33,6 @@ import type { MerchantKind, MerchantLogoStatus, MerchantPresentation } from "../
 export class InputError extends Error {}
 
 const MAX_AMOUNT_PAISE = 10_00_000_00; // ₹10,00,000
-const PRESELECT_AFTER = 3; // PRD A4/C2: after 3 tags at a shop and amount, pre-select the top item
 
 const cleanName = (s: string) => s.trim().replace(/\s+/g, " ");
 
@@ -557,9 +557,31 @@ export function listShops(db: Db) {
 
 export type Suggestion = { itemId: number; name: string; timesChosen: number; preselect: boolean };
 
+/** Repeated exact totals from this shop. Never suggest transfer or refund amounts. */
+export function shopQuickAmounts(db: Db, shopId: number): number[] {
+  return db.all<{ amount: number }>(sql`
+    select amount_paise as amount from payment
+    where shop_id = ${shopId} and kind = 'spend' and direction = 'debit'
+      and status != 'ignored' and amount_paise between 1 and ${MAX_AMOUNT_PAISE}
+    group by amount_paise having count(*) >= 2
+    order by count(*) desc, max(occurred_at) desc, amount_paise
+    limit 5`).map((row) => row.amount);
+}
+
+// Nearby amounts may influence ranking, but they must never trigger a default or a rule.
+function exactPicks(db: Db, shopId: number, amountPaise: number, itemId: number) {
+  return db.get<{ n: number }>(sql`
+    select count(distinct c.payment_id) as n from shop_item_stat_credit c
+    join payment p on p.id = c.payment_id
+    where c.shop_id = ${shopId} and c.item_id = ${itemId}
+      and p.shop_id = c.shop_id and p.amount_paise = ${amountPaise}
+      and p.kind = 'spend' and p.direction = 'debit' and p.status = 'tagged'
+      and (select count(*) from item_line l where l.payment_id = p.id) = 1`)?.n ?? 0;
+}
+
 /**
  * Item chips for a shop and amount (PRD C2): ranked by picks at this amount bucket (weighted),
- * then by picks at the shop overall, then recency. The top one is pre-selected after 3 picks.
+ * then by picks at the shop overall, then recency. Preselection requires matching single-item payments.
  */
 export function suggestItems(db: Db, shopId: number, amountPaise: number | null): Suggestion[] {
   const bucket = amountPaise ? amountBucket(amountPaise) : -1;
@@ -576,8 +598,8 @@ export function suggestItems(db: Db, shopId: number, amountPaise: number | null)
     itemId: r.itemId,
     name: r.name,
     timesChosen: amountPaise ? r.atBucket : r.overall,
-    // PRD C2: after 3 tags at this shop the top suggestion is pre-selected; the amount only ranks.
-    preselect: i === 0 && r.overall >= PRESELECT_AFTER,
+    preselect: i === 0 && amountPaise !== null && r.atBucket >= DEFAULT_PRESELECT_STREAK &&
+      exactPicks(db, shopId, amountPaise, r.itemId) >= DEFAULT_PRESELECT_STREAK,
   }));
 }
 
@@ -904,7 +926,7 @@ function netSpendLines(db: Db, from?: number, to?: number, paymentIds?: number[]
 }
 
 /** Home (A6): this month vs last month, top items and categories, recent payments. */
-export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
+export function monthSummary(db: Db, now = Date.now(), monthOffset = 0, recentLimit = 5) {
   const cur = monthRange(now, monthOffset);
   const prev = monthRange(now, monthOffset - 1);
   const currentEnd = monthOffset === 0 ? now + 1 : cur.to;
@@ -1038,7 +1060,7 @@ export function monthSummary(db: Db, now = Date.now(), monthOffset = 0) {
     .leftJoin(shop, eq(shop.id, payment.shopId))
     .where(monthOffset !== 0 ? and(gte(payment.occurredAt, cur.from), lt(payment.occurredAt, cur.to)) : undefined)
     .orderBy(desc(payment.occurredAt), desc(payment.id))
-    .limit(5)
+    .limit(recentLimit)
     .all();
 
   return {
@@ -1691,7 +1713,7 @@ export function itemUsage(db: Db) {
 // Phase C: Skip (C4), Auto-tag rules (C3), Paid for someone else / Owed to me (C6)
 // ---------------------------------------------------------------------------------------------
 
-export const AUTO_RULE_THRESHOLD = 5;
+export const AUTO_RULE_THRESHOLD = AUTO_TAG_OFFER_STREAK;
 
 export function skipPayment(db: Db, id: number, now = Date.now()) {
   db.update(payment).set({ status: "ignored", updatedAt: now }).where(eq(payment.id, id)).run();
@@ -1723,7 +1745,7 @@ export function matchAutoRule(db: Db, shopId: number | null, amountPaise: number
   );
 }
 
-/** True when the same item was picked >= 5 times at this shop & amount bucket and no rule exists yet (C3). */
+/** True when the same item was picked at least 10 times at this shop and exact amount and no rule exists yet (C3). */
 export function shouldOfferAutoRule(db: Db, shopId: number | null, amountPaise: number, itemId: number): boolean {
   if (!shopId) return false;
   const existing = db
@@ -1732,18 +1754,7 @@ export function shouldOfferAutoRule(db: Db, shopId: number | null, amountPaise: 
     .where(and(eq(autoRule.shopId, shopId), eq(autoRule.amountPaise, amountPaise)))
     .get();
   if (existing) return false;
-  const stat = db
-    .select({ n: shopItemStat.timesChosen })
-    .from(shopItemStat)
-    .where(
-      and(
-        eq(shopItemStat.shopId, shopId),
-        eq(shopItemStat.itemId, itemId),
-        eq(shopItemStat.amountBucket, amountBucket(amountPaise)),
-      ),
-    )
-    .get();
-  return (stat?.n ?? 0) >= AUTO_RULE_THRESHOLD;
+  return exactPicks(db, shopId, amountPaise, itemId) >= AUTO_RULE_THRESHOLD;
 }
 
 export function createAutoRule(db: Db, shopId: number, amountPaise: number, itemId: number, now = Date.now()): number {

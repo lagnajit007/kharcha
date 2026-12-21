@@ -17,12 +17,14 @@ function parseVersion(value: string): number[] | null {
 
 export function isVersionNewer(candidate: string, current: string): boolean {
   const candidateParts = parseVersion(candidate);
-  const currentParts = parseVersion(current);
+  // Only installed builds may carry Kharcha's beta or RC suffix.
+  const installedBase = current.replace(/-(?:beta|rc)\.?[1-9]\d*$/, "");
+  const currentParts = parseVersion(installedBase);
   if (!candidateParts || !currentParts) return false;
   for (let i = 0; i < 3; i += 1) {
     if (candidateParts[i] !== currentParts[i]) return candidateParts[i] > currentParts[i];
   }
-  return false;
+  return current !== installedBase;
 }
 
 export async function checkForKharchaUpdate(): Promise<KharchaUpdate> {

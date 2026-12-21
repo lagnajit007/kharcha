@@ -1,3 +1,5 @@
+import { BETA_FEATURES } from "@/lib/features";
+import { useHideAmounts } from "@/components/ui/hide-amounts";
 import {useMonthPeriod} from "@/components/period/month-period";
 
 import { KharchaAnimatedIcon } from "@/components/ui/animated-icon";
@@ -48,7 +50,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MonthPill, Button, Chip, Empty, SearchField, SegmentedControl, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
-import { Copy, EllipsisVertical, Pencil, Search, Trash2 } from "@/components/ui/icons";
+import { Copy, EllipsisVertical, Pencil, Trash2 } from "@/components/ui/icons";
 
 type ListEntry =
   { type: "day"; key: string; label: string; total: number } | { type: "payment"; key: string; payment: Row };
@@ -64,6 +66,7 @@ const STATUS_TABS = [
  * one Filters entry point opening the FilterSheet.
  */
 export default function Payments() {
+  const { hidden } = useHideAmounts();
   const colors = useThemeColors();
   const {monthOffset,openMonthPicker}=useMonthPeriod();const setFilter = useContext(FilterVisibility);
   const [filterActive, activate] = useState(false);
@@ -139,6 +142,11 @@ export default function Payments() {
     swipes.close();
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [filterSig, swipes]);
+
+  const dayHeaders = useMemo(
+    () => entries.flatMap((entry, index) => (entry.type === "day" ? [index] : [])),
+    [entries],
+  );
 
   const advCount = activeAdvancedCount(staged);
   const hasAnyFilter = advCount > 0 || staged.status !== undefined || query.trim().length > 0;
@@ -223,13 +231,13 @@ export default function Payments() {
             layout="centered"
             illustration="emptyPaymentsLedger"
             title="No payments yet"
-            body="Your captured UPI payments will appear here. Add a payment yourself to start."
+            body="Tap Add payment to record your first payment."
             action={
-              <View className="gap-2">
+              BETA_FEATURES.smsCapture ? (
                 <Button variant="tertiary" onPress={() => router.push("/capture")}>
                   Set up SMS import (optional)
                 </Button>
-              </View>
+              ) : undefined
             }
           />
         </ScrollView>
@@ -309,6 +317,8 @@ export default function Payments() {
         <FlashList
           ref={listRef}
           data={entries}
+          stickyHeaderIndices={dayHeaders}
+          extraData={hidden}
           keyExtractor={(e) => e.key}
           getItemType={(e) => e.type}
           keyboardShouldPersistTaps="handled"
@@ -327,7 +337,7 @@ export default function Payments() {
                   {e.label}
                 </Text>
                 <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
-                  Own spend · {formatINR(e.total)}
+                  Own spend · {hidden ? "\u2022".repeat(4) : formatINR(e.total)}
                 </Text>
               </View>
             ) : (
@@ -390,13 +400,12 @@ export default function Payments() {
         >
           <Empty
             layout="centered"
-            illustration={query.trim().length > 0 ? "searchNoResults" : undefined}
-            icon={query.trim().length > 0 ? undefined : <Search size={24} className="text-text-muted" />}
-            title={hasAnyFilter ? "No payments found" : "No payments yet"}
+            illustration={hasAnyFilter ? "searchNoResults" : "emptyPaymentsLedger"}
+            title={hasAnyFilter ? "No payments found" : `No payments in ${monthName(now, monthOffset)}`}
             body={
               hasAnyFilter
                 ? "Try another shop name, item, or amount."
-                : "Add a payment yourself to start your spending history."
+                : "Choose another month to see your payments."
             }
             action={
               hasAnyFilter ? (
@@ -408,9 +417,11 @@ export default function Payments() {
                     setStaged(EMPTY_STAGED_FILTERS);
                   }}
                 >
-                  Clear
+                  Clear filters
                 </Button>
-              ) : null
+              ) : (
+                <Button variant="secondary" size="md" onPress={openMonthPicker}>Choose month</Button>
+              )
             }
           />
         </ScrollView>

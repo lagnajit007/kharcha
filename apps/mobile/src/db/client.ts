@@ -36,37 +36,41 @@ export async function openDatabase(opts: { existingOnly?: boolean } = {}): Promi
   const key = await getOrCreateKey(opts.existingOnly ?? false);
   const sqlite = openDatabaseSync(DB_NAME, { enableChangeListener: true });
 
-  // Must run before anything else touches the file. Raw-key form: no passphrase derivation needed.
-  sqlite.execSync(`PRAGMA key = "x'${key}'"`);
-  const cipher = sqlite.getFirstSync<{ cipher_version?: string }>("PRAGMA cipher_version");
-  if (!cipher?.cipher_version) {
-    sqlite.closeSync();
-    throw new EncryptionUnavailableError("SQLCipher is not available in this build");
-  }
   try {
-    // Fails with "file is not a database" if the key doesn't match an existing file.
-    sqlite.getFirstSync("select count(*) from sqlite_master");
-  } catch {
-    sqlite.closeSync();
-    throw new KeyMismatchError("The database can't be unlocked with this device's key");
-  }
-  sqlite.execSync("PRAGMA foreign_keys = ON");
+    // Must run before anything else touches the file. Raw-key form: no passphrase derivation needed.
+    sqlite.execSync(`PRAGMA key = "x'${key}'"`);
+    const cipher = sqlite.getFirstSync<{ cipher_version?: string }>("PRAGMA cipher_version");
+    if (!cipher?.cipher_version) {
+      throw new EncryptionUnavailableError("SQLCipher is not available in this build");
+    }
+    try {
+      // Fails with "file is not a database" if the key doesn't match an existing file.
+      sqlite.getFirstSync("select count(*) from sqlite_master");
+    } catch {
+      throw new KeyMismatchError("The database can't be unlocked with this device's key");
+    }
+    sqlite.execSync("PRAGMA foreign_keys = ON");
 
-  const db = drizzle(sqlite, { schema }) as unknown as Db;
-  await migrate(db as never, migrations);
-  seedStarter(db);
-  if (getSetting(db, "merchants.engine.v2", "0") !== "1") {
-    reconcileMerchants(db);
-    setSetting(db, "merchants.engine.v2", "1");
+    const db = drizzle(sqlite, { schema }) as unknown as Db;
+    await migrate(db as never, migrations);
+    seedStarter(db);
+    if (getSetting(db, "merchants.engine.v2", "0") !== "1") {
+      reconcileMerchants(db);
+      setSetting(db, "merchants.engine.v2", "1");
+    }
+    if (getSetting(db, "search.fts.v2", "0") !== "1") {
+      const ids = db
+        .select({ id: schema.payment.id })
+        .from(schema.payment)
+        .all()
+        .map((r) => r.id);
+      if (ids.length) refreshSearch(db, ids);
+      setSetting(db, "search.fts.v2", "1");
+    }
+    return { db, sqlite };
+  } catch (error) {
+    // Release the failed connection before the user retries startup.
+    sqlite.closeSync();
+    throw error;
   }
-  if (getSetting(db, "search.fts.v2", "0") !== "1") {
-    const ids = db
-      .select({ id: schema.payment.id })
-      .from(schema.payment)
-      .all()
-      .map((r) => r.id);
-    if (ids.length) refreshSearch(db, ids);
-    setSetting(db, "search.fts.v2", "1");
-  }
-  return { db, sqlite };
 }

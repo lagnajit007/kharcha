@@ -1,10 +1,9 @@
 import { Pressable, TextInput, View } from "react-native";
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
-import { Check } from "@/components/ui/icons";
+import { SplitProgress } from "@/components/payments/split-progress";
 import { Money } from "@/components/ui/money";
 import { Text, cn, inputClass } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
-import { formatINR } from "@/lib/money";
 import { sanitizeDecimalInput, type SplitState } from "@/lib/split";
 
 export type ItemTreeRow = {
@@ -140,14 +139,14 @@ export function ItemSplitTree({
 
       {editable ? (
         <View className="gap-2 pt-1">
-          <View className="flex-row flex-wrap items-center justify-between gap-3">
-            <View className="flex-row items-center gap-4">
+          <View className="gap-2">
+            <View className="flex-row flex-wrap items-center gap-x-4">
               {onSplitEqually ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Split equally"
                   onPress={onSplitEqually}
-                  className="min-h-10 justify-center active:opacity-75"
+                  className="min-h-12 justify-center active:opacity-75"
                 >
                   <Text variant="label" className="text-neem">
                     Split equally
@@ -159,7 +158,7 @@ export function ItemSplitTree({
                   accessibilityRole="button"
                   accessibilityLabel="Fill last with remainder"
                   onPress={onFillRemainder}
-                  className="min-h-10 justify-center active:opacity-75"
+                  className="min-h-12 justify-center active:opacity-75"
                 >
                   <Text variant="label" className="text-neem">
                     Fill last with remainder
@@ -168,22 +167,11 @@ export function ItemSplitTree({
               ) : null}
             </View>
 
-            <View className="flex-row items-center gap-1.5" accessibilityLiveRegion="polite">
-              {status?.state === "ok" ? <Check size={16} className="text-neem" /> : null}
-              <Text
-                variant="label"
-                className={cn(status?.state === "ok" ? "text-neem" : "text-sindoor")}
-                style={{ fontVariant: ["tabular-nums"] }}
-              >
-                {!status
-                  ? "Enter the amount first"
-                  : status.state === "ok"
-                    ? "Left to assign ₹0"
-                    : status.state === "left"
-                      ? `Left to assign ${formatINR(status.diff)}`
-                      : `Over by ${formatINR(status.diff)}`}
-              </Text>
-            </View>
+            {status && totalPaise > 0 ? (
+              <SplitProgress target={totalPaise} status={status} />
+            ) : (
+              <Text variant="label" accessibilityLiveRegion="polite">Enter the amount first</Text>
+            )}
           </View>
         </View>
       ) : null}

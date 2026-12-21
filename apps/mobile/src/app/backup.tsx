@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Alert, Linking, ScrollView, TextInput, View } from "react-native";
+import { Alert, AppState, Linking, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
 import { exportBackupSnapshot, previewBackupSnapshotCounts, replaceConfirmMessage, restoreBackupSnapshot } from "@/db/backup";
@@ -47,6 +47,9 @@ export default function BackupScreen() {
 
   const [secretMode, setSecretMode] = useState<"phrase" | "password">("phrase");
   const [phrase, setPhrase] = useState<string>(() => generateRecoveryPhrase());
+  const [showPhrase, setShowPhrase] = useState(false);
+  const { width, fontScale } = useWindowDimensions();
+  const stackWords = width / fontScale < 360;
   const [confirmIndices, setConfirmIndices] = useState<number[]>(() => pickConfirmationIndices(3, 12));
   const [confirmAnswers, setConfirmAnswers] = useState<Record<number, string>>({});
 
@@ -68,6 +71,7 @@ export default function BackupScreen() {
   const failedRestoreAttempts = useRef(0);
 
   const issueFreshPhrase = useCallback(() => {
+    setShowPhrase(false);
     setPhrase(generateRecoveryPhrase());
     setConfirmIndices(pickConfirmationIndices(3, 12));
     setConfirmAnswers({});
@@ -78,7 +82,18 @@ export default function BackupScreen() {
     useCallback(() => {
       screenSession.current += 1;
       issueFreshPhrase();
+      const conceal = () => {
+        setShowPhrase(false);
+        setHideRestoreSecret(true);
+      };
+      const blur = AppState.addEventListener("blur", conceal);
+      const change = AppState.addEventListener("change", state => {
+        if (state !== "active") conceal();
+      });
       return () => {
+        blur.remove();
+        change.remove();
+        conceal();
         screenSession.current += 1;
         setPhrase("");
         setConfirmAnswers({});
@@ -417,6 +432,7 @@ export default function BackupScreen() {
               selected={secretMode === "password"}
               onPress={() => {
                 setSecretMode("password");
+                setShowPhrase(false);
                 setExportErr(undefined);
               }}
             />
@@ -424,38 +440,36 @@ export default function BackupScreen() {
 
           {secretMode === "phrase" ? (
             <View className="gap-3">
-              <View className="flex-row items-center justify-between gap-2">
-                <Text variant="caption" className="flex-1">
-                  Write this down or save it somewhere other than this phone.
-                </Text>
-                <Button size="md" variant="tertiary" onPress={issueFreshPhrase}>
-                  New phrase
+              <Text variant="caption">Write down all 12 words in private and keep them off this phone.</Text>
+              <View className="flex-row flex-wrap items-center gap-2">
+                <Button size="md" variant="secondary" onPress={() => setShowPhrase(value => !value)}>
+                  {showPhrase ? "Hide phrase" : "Show phrase"}
                 </Button>
+                {showPhrase && (
+                  <Button size="md" variant="tertiary" onPress={issueFreshPhrase}>
+                    New phrase
+                  </Button>
+                )}
               </View>
-              <View className="flex-row flex-wrap gap-2 rounded-sm border border-border bg-surface-muted p-3">
-                {phraseWords.map((word, idx) => (
-                  <View
-                    key={`${idx}-${word}`}
-                    className="w-[48%] flex-row items-center gap-1.5 rounded-sm bg-surface px-2.5 py-1.5"
-                  >
-                    <Text variant="caption" className="w-5 text-text-faint">
-                      {idx + 1}.
-                    </Text>
-                    <Text selectable className="font-sans-semibold text-body">
-                      {word}
-                    </Text>
-                  </View>
-                ))}
-              </View>
+              {showPhrase && (
+                <View className="flex-row flex-wrap gap-2 rounded-input border border-border bg-surface-muted p-3">
+                  {phraseWords.map((word, idx) => (
+                    <View key={idx} className={stackWords ? "w-full" : "w-[48%]"}>
+                      <Text selectable variant="body-strong">{idx + 1}. {word}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
               <Text variant="label" className="text-text-muted">
                 Confirm 3 words from your phrase
               </Text>
-              <View className="flex-row gap-2">
+              <View className={stackWords ? "gap-2" : "flex-row gap-2"}>
                 {confirmIndices.map((wordIdx) => (
-                  <View key={wordIdx} className="flex-1 gap-1">
+                  <View key={wordIdx} className={stackWords ? "gap-1" : "flex-1 gap-1"}>
                     <Text variant="caption">Word {wordIdx + 1}</Text>
                     <TextInput
                       accessibilityLabel={`Confirm word ${wordIdx + 1}`}
+                      secureTextEntry={!showPhrase}
                       placeholder={`#${wordIdx + 1}`}
                       placeholderTextColor={colors.textFaint}
                       autoCapitalize="none"

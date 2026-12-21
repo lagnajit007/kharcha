@@ -165,7 +165,7 @@ export default function PromptsAndRules() {
         <Section title="Auto-tag rules">
           {rules.length === 0 ? (
             <Text variant="caption">
-              After you pick the same item 5 times at a shop and amount, Kharcha offers to auto-tag it automatically.
+              After 5 matching payments, Kharcha suggests the item as selected. After 10, you can choose to tag it automatically.
             </Text>
           ) : (
             rules.map((r) => (
