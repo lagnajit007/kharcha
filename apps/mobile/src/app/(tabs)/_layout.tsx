@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Keyboard, View } from "react-native";
 import { Tabs, Redirect, router } from "expo-router";
-import { Dock, FilterVisibility } from "@/components/navigation/dock";
+import { Dock, DockFade, FilterVisibility } from "@/components/navigation/dock";
 import { dimensions } from "@/components/ui/theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -37,16 +37,18 @@ export default function TabsLayout() {
           keyboardOpen || sheetOpen || filter ? null : (
             <View
               pointerEvents="box-none"
-              style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + dimensions.clearance }}
+              style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}
             >
-              <Dock
-                active={routes.indexOf(state.routes[state.index].name as (typeof routes)[number])}
-                select={(i) => {
-
-                  router.navigate(paths[i]);
-                }}
-                add={() => openAdd()}
-              />
+              <DockFade />
+              <View pointerEvents="box-none" style={{ paddingBottom: insets.bottom + dimensions.clearance }}>
+                <Dock
+                  active={routes.indexOf(state.routes[state.index].name as (typeof routes)[number])}
+                  select={(i) => {
+                    router.navigate(paths[i]);
+                  }}
+                  add={() => openAdd()}
+                />
+              </View>
             </View>
           )
         }

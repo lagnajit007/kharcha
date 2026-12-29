@@ -402,7 +402,6 @@ export default function Items() {
             </View>
           )}
         </ScrollView>
-        <View importantForAccessibility="no-hide-descendants" className="absolute inset-x-0 bottom-0 bg-canvas" style={{height:paddingBottom-8}} />
       </Screen>
     </SpringControls.Provider>
   );

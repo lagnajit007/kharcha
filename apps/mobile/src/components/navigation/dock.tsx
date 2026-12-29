@@ -1,6 +1,7 @@
 import {PressableSpring} from "../ui/PressableSpring";
-import { createContext, useEffect, useState } from "react";
-import { Platform, ToastAndroid, View, useWindowDimensions, I18nManager } from "react-native";
+import { createContext, useEffect, useId, useState } from "react";
+import { Platform, StyleSheet, ToastAndroid, View, useWindowDimensions, I18nManager } from "react-native";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { useSharedValue, useAnimatedStyle } from "react-native-reanimated";
 import { dimensions as d, THEME_COLORS, useThemeColors } from "../ui/theme";
@@ -17,6 +18,38 @@ function dockHeight(fontScale: number) {
 export function useDockPadding() {
   const { fontScale } = useWindowDimensions();
   return useSafeAreaInsets().bottom + dockHeight(fontScale) + 2 * d.clearance;
+}
+
+/**
+ * Smooth, zero-jank bottom fade behind the floating capsule dock so scrolling items soften
+ * gently into the canvas instead of clipping against a hard edge (light & dark aware).
+ */
+export function DockFade() {
+  const colors = useThemeColors();
+  const { fontScale } = useWindowDimensions();
+  const bottom = useSafeAreaInsets().bottom;
+  const height = bottom + dockHeight(fontScale) + 2 * d.clearance + 24;
+  const id = "dockfade" + useId().replace(/[^a-z0-9]/gi, "");
+  return (
+    <View
+      pointerEvents="none"
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={[StyleSheet.absoluteFill, { top: undefined, height }]}
+    >
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id={id} x1="0%" y1="0%" x2="0%" y2="100%">
+            <Stop offset="0%" stopColor={colors.canvas} stopOpacity={0} />
+            <Stop offset="42%" stopColor={colors.canvas} stopOpacity={0.72} />
+            <Stop offset="78%" stopColor={colors.canvas} stopOpacity={0.94} />
+            <Stop offset="100%" stopColor={colors.canvas} stopOpacity={1} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
 }
 const shadow = {
   elevation: 4,

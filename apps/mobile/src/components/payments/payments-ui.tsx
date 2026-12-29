@@ -284,6 +284,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
 
       <AppBottomSheetModal
         ref={tagRef}
+        surfaceClassName="bg-surface"
         enableDynamicSizing
         maxDynamicContentSize={MAX_SHEET_HEIGHT}
         keyboardBehavior="interactive"
