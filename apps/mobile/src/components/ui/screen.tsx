@@ -1,3 +1,4 @@
+import { OverviewWash } from "./overview-wash";
 import type { ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -7,24 +8,32 @@ import { IconButton, Text, cn } from "@/components/ui/primitives";
 
 /** Page frame: title, optional center accessory, top-right Settings action (PRD §7), consistent px-5 chrome, and safe-area edge handling. */
 export function Screen({
+  overview = false,
   title,
   children,
   showSettings = true,
   showBack = !showSettings,
-  headerInset, headerVertical,
+  headerInset,
+  headerVertical,
   settingsAlertDot = false,
-  headerCenter, headerRight, subtitle,
+  headerCenter,
+  headerRight,
+  subtitle,
   headerBrand,
   lowercaseTitle = false,
   bottomInset = true,
 }: {
+  overview?: boolean;
   title: string;
   children: ReactNode;
   showSettings?: boolean;
   showBack?: boolean;
-  headerInset?: number; headerVertical?:number;
+  headerInset?: number;
+  headerVertical?: number;
   settingsAlertDot?: boolean;
-  headerCenter?: ReactNode;headerRight?:ReactNode;subtitle?:string;
+  headerCenter?: ReactNode;
+  headerRight?: ReactNode;
+  subtitle?: string;
   headerBrand?: ReactNode;
   lowercaseTitle?: boolean;
   /** Keep true on Stack routes to clear Android 3-button / gesture navigation bars; false on tab screens & sticky-footer routes. */
@@ -35,7 +44,13 @@ export function Screen({
   const separate = !!headerCenter && width < 380 + 100 * fontScale;
   return (
     <SafeAreaView edges={bottomInset ? ["top", "bottom"] : ["top"]} className="flex-1 bg-canvas">
-      <View className="min-h-14 flex-row items-center justify-between gap-2 px-5" style={headerInset === undefined ? undefined : { paddingHorizontal: headerInset, paddingVertical:headerVertical }}>
+      {overview && <OverviewWash />}
+      <View
+        className="min-h-16 flex-row items-center justify-between gap-2 px-5"
+        style={
+          headerInset === undefined ? undefined : { paddingHorizontal: headerInset, paddingVertical: headerVertical }
+        }
+      >
         {showBack && canGoBack && (
           <IconButton outlined label="Go back" onPress={() => router.back()}>
             <ChevronLeft size={24} className="text-text" />
@@ -71,7 +86,11 @@ export function Screen({
         )}
       </View>
       {separate && <View className="min-h-16 flex-row px-5">{headerCenter}</View>}
-      {subtitle && <Text variant="caption" className="px-5 pb-2">{subtitle}</Text>}
+      {subtitle && (
+        <Text variant="caption" className="px-5 pb-3 pt-1 text-text-muted">
+          {subtitle}
+        </Text>
+      )}
       {children}
     </SafeAreaView>
   );

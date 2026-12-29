@@ -48,7 +48,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MonthPill, Button, Chip, Empty, SearchField, SegmentedControl, Text, cn } from "@/components/ui/primitives";
+import { MonthPill, Button, Chip, Empty, SearchField, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { Copy, EllipsisVertical, Pencil, Trash2 } from "@/components/ui/icons";
 
@@ -71,7 +71,7 @@ export default function Payments() {
   const {monthOffset,openMonthPicker}=useMonthPeriod();const setFilter = useContext(FilterVisibility);
   const [filterActive, activate] = useState(false);
   const paddingBottom = useDockPadding();
-  const { sheetOpen, openDetail, openEdit, openDuplicate, scheduleDelete, isPendingDelete } = usePaymentsUi();
+  const { openAdd, sheetOpen, openDetail, openEdit, openDuplicate, scheduleDelete, isPendingDelete } = usePaymentsUi();
   const motion = useMotionEnabled();
   const [swipes] = useState(createSwipeGroup);
   useFocusEffect(useCallback(() => () => swipes.close(), [swipes]));
@@ -223,56 +223,53 @@ export default function Payments() {
   }, [staged, periodLabel, categories, shops, items]);
 
   const showEmpty = !anyPayments;
-  if (showEmpty) {
-    return (
-      <Screen title="Payments" showSettings={false} showBack={false} bottomInset={false}>
-        <ScrollView contentContainerStyle={{ paddingBottom }} contentContainerClassName="flex-grow">
-          <Empty
-            layout="centered"
-            illustration="emptyPaymentsLedger"
-            title="No payments yet"
-            body="Tap Add payment to record your first payment."
-            action={
-              BETA_FEATURES.smsCapture ? (
-                <Button variant="tertiary" onPress={() => router.push("/capture")}>
-                  Set up SMS import (optional)
-                </Button>
-              ) : undefined
-            }
-          />
-        </ScrollView>
-      </Screen>
-    );
-  }
-
+  const toTagCount = useQuery((db) => countPayments(db, { ...sqlFilters, status: "untagged" }), [sqlFilters]);
+  const quickAmount = staged.minRupees === "500" && !staged.maxRupees;
+  const extraChips = activeChips.filter(c =>
+    !(c.key === "amount" && quickAmount) &&
+    !(c.key === "app" && (staged.upiApp === "gpay" || staged.upiApp === "phonepe")));
   return (
-    <Screen
+    <Screen overview
       title="Payments"
       showSettings={false}
       showBack={false}
       bottomInset={false}
       headerRight={
-        <MonthPill
-          label={staged.useGlobalMonth ? monthName(now, monthOffset) : periodLabel}
-          onPress={() => {
-            setStaged((s) => ({ ...s, useGlobalMonth: true, datePreset: "all" }));
-            openMonthPicker();
-          }}
-        />
+        showEmpty ? undefined : (
+          <MonthPill
+            label={staged.useGlobalMonth ? monthName(now, monthOffset) : periodLabel}
+            onPress={() => {
+              setStaged((s) => ({ ...s, useGlobalMonth: true, datePreset: "all" }));
+              openMonthPicker();
+            }}
+          />
+        )
       }
     >
-      <View className="gap-3 px-5 pb-2">
+      {!showEmpty && (
+      <View className="gap-3 px-5 pb-3">
         <SearchField value={query} onChangeText={setQuery} placeholder="Search merchant, item or note" />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="items-center gap-2">
+          {STATUS_TABS.slice(0,2).map(({id,label}) => {
+            const selected = id ? staged.status === id : !hasAnyFilter;
+            return <Pressable key={label} accessibilityRole="tab" accessibilityLabel={label}
+              accessibilityState={{selected}} onPress={() => {
+                if (!id) { setQuery(""); setStaged(EMPTY_STAGED_FILTERS); }
+                else setStaged(s => ({...s,status:s.status === id ? undefined : id}));
+              }}
+              className={cn("min-h-12 min-w-12 justify-center rounded-full px-4 active:opacity-75",selected ? "bg-lime" : "border border-border bg-surface")}>
+              <Text variant="label" className={selected ? "text-on-lime" : "text-text"}>{id && toTagCount ? `To tag (${toTagCount})` : label}</Text>
+            </Pressable>;
+          })}
+          {(["gpay","phonepe"] as const).map(app => <Chip key={app} label={app === "gpay" ? "GPay" : "PhonePe"}
+            selected={staged.upiApp === app} onPress={() => setStaged(s=>({...s, upiApp:s.upiApp===app ? undefined : app}))} />)}
+          <Chip label="₹500+" selected={quickAmount} onPress={()=>setStaged(s=>({...s,minRupees:quickAmount ? "" : "500",maxRupees:""}))} />
+          <Chip label="Tagged" selected={staged.status==="tagged"} onPress={()=>setStaged(s=>({...s,status:s.status==="tagged"?undefined:"tagged"}))} />
+        </ScrollView>
 
-        <SegmentedControl
-          options={STATUS_TABS}
-          value={staged.status}
-          onChange={(status) => setStaged((s) => ({ ...s, status }))}
-        />
-
-        {activeChips.length > 0 && (
+        {extraChips.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
-            {activeChips.map((c) => (
+            {extraChips.map((c) => (
               <Chip key={c.key} label={c.label} accessibilityHint="Remove filter" suggested onPress={c.clear} />
             ))}
             <Chip label="Clear all" onPress={() => setStaged(EMPTY_STAGED_FILTERS)} />
@@ -324,8 +321,18 @@ export default function Payments() {
           </Pressable>
         </View>
       </View>
+      )}
 
-      {entries.length ? (
+      {showEmpty ? (
+        <ScrollView contentContainerStyle={{paddingBottom}} contentContainerClassName="flex-grow">
+          <Empty layout="centered" illustration="emptyPaymentsLedger" title="No payments yet"
+            body={BETA_FEATURES.smsCapture ? "Payments from bank SMS or manual entries appear here." : "Payments you record appear here."}
+            action={<View className="gap-1">
+              <Button onPress={()=>openAdd()}>Add payment</Button>
+              {BETA_FEATURES.smsCapture && <Button variant="tertiary" onPress={()=>router.push("/capture")}>Set up SMS import (optional)</Button>}
+            </View>} />
+        </ScrollView>
+      ) : entries.length ? (
         <FlashList
           ref={listRef}
           data={entries}
@@ -345,7 +352,7 @@ export default function Payments() {
           renderItem={({ item: e, index }) =>
             e.type === "day" ? (
               <View className="flex-row flex-wrap items-center justify-between gap-1 bg-canvas px-5 pb-2 pt-4">
-                <Text variant="caption" className="font-sans-bold uppercase tracking-wider text-text-muted">
+                <Text variant="caption" className="font-sans-bold tracking-wide text-text-muted">
                   {e.label}
                 </Text>
                 <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>

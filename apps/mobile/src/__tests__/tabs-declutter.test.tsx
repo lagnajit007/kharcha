@@ -293,7 +293,7 @@ jest.mock("@/db/provider", () => ({
       return { manualCount: 0, latestSmsAt: 0, smsEnabledAt: 0, dismissedAt: 0 };
     }
     if (code.includes("listPayments")) {
-      if (code.includes("{}, 1")) return mockPaymentsAny ? [mockSamplePayment] : [];
+      if (code.includes("{}, 1")) return mockPaymentsAny;
       return mockPaymentsRows;
     }
     if (code.includes("listDailySpendTotals")) return { "2026-12-07": 12_000 };
@@ -342,8 +342,11 @@ describe("Main tab decluttering & deduplication contracts", () => {
     mockItemsTaggedCount = 8;
   });
 
-  it("Home removes duplicate 4-circle shortcuts, shows Recap affordance, and uses secondary surface notice CTA", async () => {
+  it("Home removes duplicate 4-circle shortcuts, shows Recap affordance, and keeps the backup action quiet", async () => {
     const ui = await render(<Home />);
+
+    // Populated Home shows the Home title (no brand lockup)
+    expect(ui.getByRole("header", { name: "Home" })).toBeTruthy();
 
     // No 4-circle duplicate shortcut strip
     expect(ui.queryByRole("button", { name: "Add" })).toBeNull();
@@ -353,17 +356,30 @@ describe("Main tab decluttering & deduplication contracts", () => {
     // MoneyCard explicit Recap affordance
     expect(ui.getByRole("button", { name: "Open monthly recap" })).toBeTruthy();
 
-    // Backup notice CTA uses secondary surface pill (not primary lime)
+    // The reminder uses a text action.
     const backupBtn = ui.getByRole("button", { name: "Back up now" });
-    expect(backupBtn.props.className).toContain("bg-surface");
+    expect(ui.getByRole("button", { name: "Dismiss backup reminder" })).toBeTruthy();
     expect(backupBtn.props.className).not.toContain("bg-lime");
   });
 
-  it("Payments hides Settings and Back on both empty and populated states and renders MonthPill + Filters", async () => {
+  it("Home empty state hides MoneyCard, month picker, and Spent this month", async () => {
+    mockHomeTotalPayments = 0;
+    const emptyUi = await render(<Home />);
+    expect(emptyUi.getByRole("header", { name: "Home" })).toBeTruthy();
+    expect(emptyUi.queryByText(/Spent this month/i)).toBeNull();
+    expect(emptyUi.queryByRole("button", { name: /Choose month/ })).toBeNull();
+    expect(emptyUi.queryByRole("button", { name: /Hide amounts/ })).toBeNull();
+    expect(emptyUi.getByText(/Add a payment manually|Add payment/)).toBeTruthy();
+  });
+
+  it("Payments hides Settings, Back, month picker, and Filters when completely empty", async () => {
     mockPaymentsAny = false;
     const emptyUi = await render(<Payments />);
     expect(emptyUi.queryByRole("button", { name: /Settings/ })).toBeNull();
     expect(emptyUi.queryByRole("button", { name: "Go back" })).toBeNull();
+    expect(emptyUi.queryByRole("button", { name: /Choose month/ })).toBeNull();
+    expect(emptyUi.queryByRole("button", { name: /Filters/ })).toBeNull();
+    expect(emptyUi.getByText("No payments yet")).toBeTruthy();
 
     mockPaymentsAny = true;
     const ui = await render(<Payments />);

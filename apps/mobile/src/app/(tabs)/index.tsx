@@ -1,4 +1,3 @@
-import { Illustration } from "@/components/kharcha/illustrations";
 import {RowLink} from "@/components/ui/RowLink";
 import {useDockPadding} from "@/components/navigation/dock";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
@@ -56,9 +55,8 @@ import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import { Button, Card, DashedDivider, Empty, IconButton, Text, TextButton, cn } from "@/components/ui/primitives";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { Screen } from "@/components/ui/screen";
-import { Check, X } from "@/components/ui/icons";
+import { Check, Eye, EyeOff, X } from "@/components/ui/icons";
 import { useMonthPeriod } from "@/components/period/month-period";
-import { BrandLockup } from "@/components/kharcha/brand-lockup";
 
 const RECENT_ROWS = 7;
 const TO_TAG_ROWS = 3;
@@ -73,10 +71,6 @@ function deltaLabel(current: number, previous: number): string | null {
   return `${diff > 0 ? "▲" : "▼"} ${formatINRCompact(Math.abs(diff))}`;
 }
 
-/**
- * Home (§2.1): single-row header, Hero MoneyCard with inline month pill & progress bar,
- * To-tag row/card, 2 whole-tappable stat tiles, conditional Owed card with timeline, and Recent (max 7).
- */
 export default function Home() {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const { mutate } = useDb();
@@ -167,30 +161,21 @@ export default function Home() {
     showSmsGapBanner,
     showBackupReminder,
   });
-  const { hidden: amountsHidden } = useHideAmounts();
+  const { hidden: amountsHidden, toggle } = useHideAmounts();
 
   if (totalPayments === 0 && !owedRows.length) {
     return (
-      <Screen title="kharcha" headerBrand={<BrandLockup showBadge={false} />} bottomInset={false}>
-        <ScrollView contentContainerStyle={{paddingBottom}} contentContainerClassName="flex-grow justify-center px-2" showsVerticalScrollIndicator={false}>
-          <Empty
-            layout="centered"
-            illustration="emptyHomeSms"
-            title="Add your first payment"
-            body={
-              BETA_FEATURES.smsCapture
-                ? "Add payments yourself, or fill them automatically from supported bank SMS."
-                : "Add payments yourself and tag what each one bought."
-            }
-            action={
-              <View className="flex-row flex-wrap items-center justify-center gap-3 pt-1">
-                {BETA_FEATURES.smsCapture && (
-                  <Button variant="secondary" onPress={() => router.push("/capture")}>
-                    Fill automatically
-                  </Button>
-                )}
-              </View>
-            }
+      <Screen overview title="Home" bottomInset={false}>
+        <ScrollView contentContainerStyle={{ paddingBottom }} contentContainerClassName="flex-grow justify-center px-5" showsVerticalScrollIndicator={false}>
+          <Empty layout="centered" illustration="emptyHomeSms"
+            title={BETA_FEATURES.smsCapture ? "See what your UPI payments bought" : "Add your first payment"}
+            body={BETA_FEATURES.smsCapture ? "Turn supported bank SMS into payments on this phone, then tag what you bought." : "Record a payment and tag what you bought."}
+            action={<View className="w-full gap-2">
+              {BETA_FEATURES.smsCapture && <Button onPress={() => router.push("/capture")}>Set up SMS capture</Button>}
+              <Button variant={BETA_FEATURES.smsCapture ? "tertiary" : "primary"} onPress={() => openAdd()}>
+                {BETA_FEATURES.smsCapture ? "Add a payment manually" : "Add payment"}
+              </Button>
+            </View>}
           />
         </ScrollView>
       </Screen>
@@ -216,12 +201,22 @@ export default function Home() {
   const showTopTiles = Boolean((topCat || topItem) && 1 + extraBlocks < 5);
 
   return (
-    <Screen title="kharcha" headerBrand={<BrandLockup showBadge={false} />} bottomInset={false}>
+    <Screen overview
+      title="Home"
+      headerRight={
+        <View className="ml-auto">
+          <IconButton outlined label={amountsHidden ? "Show amounts" : "Hide amounts"} onPress={toggle}>
+            {amountsHidden ? <EyeOff size={20} className="text-text" /> : <Eye size={20} className="text-text" />}
+          </IconButton>
+        </View>
+      }
+      bottomInset={false}
+    >
       <ScrollView
         ref={scroll}
         style={{ opacity: isSwitchingMonth ? 0.6 : 1 }}
         contentContainerStyle={{ paddingBottom }}
-        contentContainerClassName="gap-3 px-5"
+        contentContainerClassName="gap-5 px-5 pt-3"
         showsVerticalScrollIndicator={false}
       >
         <MoneyCard
@@ -231,13 +226,7 @@ export default function Home() {
           lastMonthPaise={s.lastMonthPaise}
           lastMonthLabel={monthName(now, monthOffset - 1)}
           hasHistoryBeforePrevious={s.hasHistoryBeforePrevious}
-          refundPaise={s.refundPaise}
-          refundsExceedSpend={s.refundsExceedSpend}
-          owedTotalPaise={owed.totalPaise}
-          owedCount={owedRows.length}
-          onPressOwed={() => router.push("/owed" as never)}
           currentMonth={monthOffset === 0}
-          now={now}
           onPressMonth={openMonthPicker}
           onPress={() => router.push(BETA_FEATURES.monthlyRecap ? "/recap?period=selected" : "/payments")}
         />
@@ -252,19 +241,19 @@ export default function Home() {
           </Card>
         )}
         {activeNotice === "batteryTip" && (
-          <View className="gap-3 rounded-card bg-hero p-5">
+          <View className="gap-2 rounded-input bg-surface-muted p-4">
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1 gap-1">
-                <Text variant="heading" className="text-on-hero">
+                <Text variant="body-strong">
                   Allow background SMS capture
                 </Text>
-                <Text variant="caption" className="text-on-hero/75">
+                <Text variant="caption" className="text-text-muted">
                   Android battery optimization may pause SMS capture while Kharcha is closed.
                 </Text>
               </View>
               <IconButton
                 label="Dismiss battery tip"
-                icon={<X size={18} className="text-on-hero" />}
+                icon={<X size={18} className="text-text-muted" />}
                 onPress={() => mutate((db) => setSetting(db, "capture.batteryTipDismissed", "1"))}
               />
             </View>
@@ -275,19 +264,19 @@ export default function Home() {
         )}
 
         {activeNotice === "balanceGap" && balanceGaps[0] && (
-          <View className="gap-3 rounded-card bg-hero p-5">
+          <View className="gap-2 rounded-input bg-surface-muted p-4">
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1 gap-1">
-                <Text variant="heading" className="text-on-hero">
+                <Text variant="body-strong">
                   {amountsHidden ? "Missing payment detected" : `${formatINR(balanceGaps[0].missingPaise)} left account (••${balanceGaps[0].last4})`}
                 </Text>
-                <Text variant="caption" className="text-on-hero/75">
+                <Text variant="caption" className="text-text-muted">
                   Your bank balance dropped between messages without a matching payment record.
                 </Text>
               </View>
               <IconButton
                 label="Dismiss missing payment suggestion"
-                icon={<X size={18} className="text-on-hero" />}
+                icon={<X size={18} className="text-text-muted" />}
                 onPress={() => mutate((db) => dismissBalanceGap(db, balanceGaps[0]!.id))}
               />
             </View>
@@ -320,36 +309,32 @@ export default function Home() {
         )}
 
         {activeNotice === "backupReminder" && (
-          <View className="gap-3 rounded-card bg-hero p-5">
+          <View className="rounded-input bg-surface-muted px-4 pt-3 pb-1">
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1 gap-1">
-                <Text variant="heading" className="text-on-hero">
+                <Text variant="body-strong">
                   {lastBackupAt ? "Time for a fresh backup" : "No encrypted backup yet"}
                 </Text>
-                <Text variant="caption" className="text-on-hero/75">
+                <Text variant="caption" className="text-text-muted">
                   Save an encrypted copy to restore if this phone is lost or reset.
                 </Text>
               </View>
               <IconButton
                 label="Dismiss backup reminder"
-                icon={<X size={18} className="text-on-hero" />}
+                icon={<X size={18} className="text-text-muted" />}
                 onPress={() => mutate((db) => setSetting(db, BACKUP_REMINDER_DISMISSED_AT_KEY, String(now)))}
               />
             </View>
-            <View className="flex-row flex-wrap items-center justify-between gap-2">
-            <Button
-              size="md"
-              variant="secondary"
-              className="self-start border-transparent bg-surface"
+            <TextButton
+              chevron
+              className="self-start px-0"
               onPress={() => {
                 mutate((db) => setSetting(db, BACKUP_REMINDED_AT_KEY, String(now)));
                 router.push("/backup");
               }}
             >
               Back up now
-            </Button>
-            <Illustration name="appLockVault" size={72} />
-            </View>
+            </TextButton>
           </View>
         )}
 
