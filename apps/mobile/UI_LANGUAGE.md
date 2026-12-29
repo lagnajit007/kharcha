@@ -101,7 +101,7 @@ Home centres a MonthPill, muted spending label, 44 sp hero, one optional compari
 Left `heading`, right "View all" `label` with a chevron (tertiary, 48 dp target). 24 above, 12 below.
 
 ### 5.4 Transaction row (inside one list-group card)
-Left: 44 dp circle avatar, surface-muted, merchant initials in neem `body-strong`; once tagged it shows the item emoji instead. Untagged: 6 dp haldi dot on the avatar's top-right. Middle: merchant `body-strong`; second line `caption` text-muted, either items ("Cigarettes × 1") or "Tap to tag" with a haldi dot, then time. Right: amount `body-strong` tabular; below it `caption` text-muted with the UPI app name ("GPay") or "Received". Credits `credit` with "+". Day groups: quiet `caption` header, sticky, no divider above. Use right-swipe acceptance only where an existing suggestion and undo handler support it. Preserve left-swipe Edit and its accessible menu alternative in Payments.
+Left: 44 dp circle avatar, surface-muted, merchant initials in neem `body-strong` (keep merchant monograms even after tagging; show item emoji in the subtitle instead, and real emoji on `Items` breakdown rows). Untagged: 6 dp haldi dot on the avatar's top-right. Middle: merchant `body-strong`; second line `caption` text-muted, either items ("Cigarettes × 1") or "Tap to tag" with a haldi dot, then time. Right: amount `body-strong` tabular; below it `caption` text-muted with the UPI app name ("GPay") or "Received". Credits `credit` with "+". Day groups: quiet `caption` header, sticky, no divider above. Use right-swipe acceptance only where an existing suggestion and undo handler support it. Preserve left-swipe Edit and its accessible menu alternative in Payments.
 
 ### 5.5 Chips, filters, segmented controls
 - **Filter chips**: height 40, pill, 12 side padding, 8 gap, horizontal scroll. Selected = lime fill, neem text. Unselected = surface fill, 1 px border, text.
@@ -117,7 +117,7 @@ Row: 10 dp category dot, name `body-strong`, amount right `body-strong`. Under: 
 
 ### 5.8 Charts
 - **Weekly bars**: 7 bars, radius 6, today = neem fill, other days = lime-soft, labels `caption` below, no gridlines, amount tooltip on press.
-- **Trend line**: 2 px neem (dark: lime), area fade under it from 14% of the line colour to 0, end dot 8 dp lime with neem 2 px ring. Scrub with a finger: 1 px vertical hairline, tooltip pill (neem fill, white `label`), selection haptic per data point. Months on the x-axis, 5 labels max. Dropdown pill top-right of the chart card ("Last 6 months").
+- **Trend line**: 2 px neem (dark: lime), area fade under it from 14% of the line colour to 0, end dot 8 dp lime with high-contrast ring (`onLime` / `neem` on light, dark canvas on dark). Scrub with a finger: 1 px vertical hairline, tooltip pill (lime-soft fill, neem text), selection haptic per data point. Months on the x-axis, evenly spaced, 5 labels max. Dropdown pill top-right of the chart card ("Last 6 months").
 - No pie over 4 slices. No 3D charts. Axis `caption`, text-faint.
 
 ### 5.9 Goal and habit row
@@ -127,7 +127,7 @@ Row: 10 dp category dot, name `body-strong`, amount right `body-strong`. Under: 
 Header: back circle left, overflow circle right. Centre block: 72 dp tinted tile with emoji, `hero` amount, caption line, optional progress bar with start and end values. Then "History" heading and a list-group card. Pinned bottom: up to two pills (one lime primary, one secondary outline) above the safe inset. Payment detail shows the receipt edge only here (DESIGN.md), never inside containers.
 
 ### 5.11 Bottom sheets
-Radius 32 top, grabber 36×4, close IconButton left (48) and optional help or action right, `title` or `heading` below, content, one primary at the bottom. Dim scrim 40%. Swipe down closes. The Tag sheet: caption shop and time, `hero` amount, 3 chips plus More, secondary rows for Split and Paid for someone, "Save" only after a change.
+Radius 32 top, seamless top spacer (no contrasting strip bar), close IconButton left/right (48) only when needed, `title` or `heading` below, content, one primary at the bottom. Dim scrim 40%. Swipe down and Android back close. The Tag sheet: caption shop and time, `hero` amount, 3 chips plus More, secondary rows for Split and Paid for someone; tapping an item chip commits immediately with a 5 s Undo toast (no extra Save tap needed).
 
 ### 5.12 Amount entry (Add payment, edit amount)
 Centre: caption "Enter amount", `hero` amount with ₹ prefix, thin lime caret. Row of quick-amount chips (learned amounts for this shop, else ₹10, ₹20, ₹50, ₹100, ₹200). In-app keypad: 3×4 grid, keys pill-shaped surface-muted, height 56, 8 gap, digits `heading`, backspace icon key. Full-width lime pill CTA "Save" at the bottom. New manual payments start with the keypad open and shop, items and note collapsed. Ask for a shop before saving. Keep edits and prefilled details accessible. The keypad replaces the system keyboard for amount only; every key has a TalkBack label and a selection haptic. Split amounts show a live remainder.

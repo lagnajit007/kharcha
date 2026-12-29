@@ -49,8 +49,8 @@ export default function BackupScreen() {
   const safTreeUri = useQuery((d) => getSetting(d, "backup.safTreeUri", ""));
 
   const [task, setTask] = useState<"backup" | "restore">("backup");
-  const [secretMode, setSecretMode] = useState<"phrase" | "password">("phrase");
-  const [phrase, setPhrase] = useState<string>(() => generateRecoveryPhrase());
+  const [secretMode, setSecretMode] = useState<"phrase" | "password">(() => (lastBackupAt > 0 ? "password" : "phrase"));
+  const [phrase, setPhrase] = useState<string>(() => (lastBackupAt > 0 ? "" : generateRecoveryPhrase()));
   const [showPhrase, setShowPhrase] = useState(false);
   const { width, fontScale } = useWindowDimensions();
   const stackWords = width / fontScale < 360;
@@ -85,7 +85,6 @@ export default function BackupScreen() {
   useFocusEffect(
     useCallback(() => {
       screenSession.current += 1;
-      issueFreshPhrase();
       const conceal = () => {
         setShowPhrase(false);
         setHideRestoreSecret(true);
@@ -110,7 +109,7 @@ export default function BackupScreen() {
         setImportBusy(false);
         setImportErr(undefined);
       };
-    }, [issueFreshPhrase]),
+    }, []),
   );
 
   const phraseWords = useMemo(() => (phrase ? phrase.split(" ") : []), [phrase]);

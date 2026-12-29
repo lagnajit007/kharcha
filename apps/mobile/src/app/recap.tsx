@@ -100,7 +100,7 @@ export default function Recap() {
               )}
             </View>
 
-            {(r.topShop || r.topApp) && (
+            {(r.topShop || (r.topApp && r.topApp.app !== "other")) && (
               <View className="gap-2 border-t border-border pt-4">
                 {r.topShop && (
                   <View className="flex-row items-center justify-between py-0.5">
@@ -113,7 +113,7 @@ export default function Recap() {
                     <Money paise={r.topShop.totalPaise} />
                   </View>
                 )}
-                {r.topApp && (
+                {r.topApp && r.topApp.app !== "other" && (
                   <View className="flex-row items-center justify-between py-0.5">
                     <View className="flex-1">
                       <Text variant="caption">Top UPI app</Text>

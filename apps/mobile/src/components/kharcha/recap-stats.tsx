@@ -48,8 +48,10 @@ export function RecapStats({
   const highlights: Tile[] = [
     tiles[1],
     tiles[3],
-    { label: "Top item", Icon: ChartColumn, value: top?.name ?? "—" },
-    { label: "Owed to you", Icon: Wallet, amount: data.owedUnsettledPaise, note: "All months" },
+    ...(top ? [{ label: "Top item", Icon: ChartColumn, value: top.name }] : []),
+    ...((data.owedUnsettledPaise ?? 0) > 0
+      ? [{ label: "Owed to you", Icon: Wallet, amount: data.owedUnsettledPaise, note: "All months" }]
+      : []),
   ];
   return (
     <View className="gap-4">
@@ -104,10 +106,10 @@ export function ItemStats({
 }) {
   const { totalPaise, count, qty, avgPaise } = detail.thisMonth;
   const prevTotalPaise = detail.sixMonths.at(-2)?.totalPaise ?? 0;
-  const tiles = [
+  const tiles: Tile[] = [
     { label: "Payments", Icon: ReceiptText, count, note: qty ? `${qty} bought` : undefined },
     { label: "Per unit", Icon: ChartColumn, amount: qty ? avgPaise : null },
-    { label: monthName(now, monthOffset - 1), Icon: Calendar, amount: prevTotalPaise },
+    ...(prevTotalPaise > 0 ? [{ label: monthName(now, monthOffset - 1), Icon: Calendar, amount: prevTotalPaise }] : []),
   ];
   return (
     <View className="gap-4">

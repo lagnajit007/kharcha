@@ -27,7 +27,6 @@ import { Illustration } from "@/components/kharcha/illustrations";
 import { MOTION, useMotionEnabled } from "@/components/ui/motion";
 import { SpringControls } from "@/components/ui/PressableSpring";
 import { Button, Spinner, Text } from "@/components/ui/primitives";
-import { useDelayedLoading } from "@/hooks/use-delayed-loading";
 import { ThemeProvider } from "@/components/ui/theme";
 import { HIDE_AMOUNTS_KEY, HideAmountsProvider } from "@/components/ui/hide-amounts";
 import { MonthPeriodProvider } from "@/components/period/month-period";
@@ -81,7 +80,6 @@ function ErrorScreen({ reason, retry }: { reason: keyof typeof ERRORS; retry: ()
 }
 
 function LoadingScreen() {
-  const showSkeleton = useDelayedLoading(true);
   return (
     <SafeAreaView
       edges={["top", "bottom"]}
@@ -90,7 +88,7 @@ function LoadingScreen() {
       accessibilityLabel="Opening Kharcha"
     >
       <HideSplash />
-      {showSkeleton ? <Skeleton.Home /> : null}
+      <Skeleton.Home />
     </SafeAreaView>
   );
 }

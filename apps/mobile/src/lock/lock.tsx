@@ -6,7 +6,8 @@ import * as Crypto from "expo-crypto";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as ScreenCapture from "expo-screen-capture";
 import * as SecureStore from "expo-secure-store";
-import { Delete, Fingerprint, Lock } from "@/components/ui/icons";
+import { Delete, Fingerprint } from "@/components/ui/icons";
+import { KharchaMark } from "@/components/kharcha/brand-mark";
 import { useDb, useQuery } from "@/db/provider";
 import { getSetting, setSetting } from "@/db/repo";
 import { createPinRecord, readyToCheck, verifyPin, type PinRecord } from "@/lib/pin";
@@ -148,9 +149,20 @@ const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "bio", "0", "del"] as
 
 function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () => void }) {
   const [pin, setPin] = useState("");
+  const [pinLength, setPinLength] = useState(6);
   const [error, setError] = useState<string>();
   const [showHelp, setShowHelp] = useState(false);
   const [remainingMs, setRemainingMs] = useState(0);
+
+  useEffect(() => {
+    readPin()
+      .then((record) => {
+        if (record?.length && record.length >= 4 && record.length <= 6) {
+          setPinLength(record.length);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const update = async () => {
@@ -256,13 +268,11 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
     <SafeAreaView className="absolute inset-0 bg-canvas" style={ON_TOP}>
       <ScrollView contentContainerClassName="grow items-center justify-center gap-4 px-5 py-6">
         <View className="items-center gap-3">
-          <View className="h-14 w-14 items-center justify-center rounded-full bg-hero">
-            <Lock size={26} strokeWidth={1.75} className="text-lime" />
-          </View>
+          <KharchaMark size={56} />
           <Text variant="title">Unlock Kharcha</Text>
           <Text variant="caption" className="text-center">Your spending data stays encrypted on this phone.</Text>
-          <View accessible className="flex-row gap-3" accessibilityLabel={`${pin.length} digits entered`}>
-            {Array.from({ length: 6 }, (_, i) => (
+          <View accessible className="flex-row gap-3" accessibilityLabel={`${pin.length} of ${pinLength} digits entered`}>
+            {Array.from({ length: pinLength }, (_, i) => (
               <View key={i} className={cn("h-3 w-3 rounded-full", i < pin.length ? "bg-lime" : "bg-surface-muted")} />
             ))}
           </View>
@@ -288,7 +298,7 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
                   disabled={k === "bio" || remainingMs > 0}
                   onPress={() => press(k)}
                   className={cn(
-                    "min-h-14 flex-1 items-center justify-center rounded-full bg-surface active:bg-surface-muted",
+                    "min-h-14 flex-1 items-center justify-center rounded-full bg-surface-muted active:bg-border",
                     k === "bio" && "opacity-0",
                   )}
                 >

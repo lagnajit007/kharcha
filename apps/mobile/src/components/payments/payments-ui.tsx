@@ -408,7 +408,7 @@ export function PaymentDetail({
   onNotify: (message: string, undo?: () => void) => void;
   onDeleted: (target: PaymentRow) => void;
 }) {
-  const { db, mutate } = useDb();
+  const { mutate } = useDb();
   const insets = useSafeAreaInsets();
   const now = useNow();
   const [owedMode, setOwedMode] = useState(initialOwedMode);
@@ -716,30 +716,25 @@ export function PaymentDetail({
               </View>
               <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
                 <Text variant="label" className="text-text-muted">
-                  Paid with
-                </Text>
-                <Text variant="body-strong">
-                  {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
-                </Text>
-              </View>
-              <Divider />
-              <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
-                <Text variant="label" className="text-text-muted">
                   Source
                 </Text>
                 <Text variant="body-strong">{sourceLabel}</Text>
               </View>
-              <Divider />
-              <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
-                <Text variant="label" className="text-text-muted">
-                  Status
-                </Text>
-                <View className="rounded-full bg-surface-muted px-2.5 py-1">
-                  <Text variant="caption" className="font-sans-semibold text-text">
-                    {statusLabel}
-                  </Text>
-                </View>
-              </View>
+              {(p.kind === "paid_for_other" || p.kind === "reimbursable") && (
+                <>
+                  <Divider />
+                  <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
+                    <Text variant="label" className="text-text-muted">
+                      Status
+                    </Text>
+                    <View className="rounded-full bg-surface-muted px-2.5 py-1">
+                      <Text variant="caption" className="font-sans-semibold text-text">
+                        {statusLabel}
+                      </Text>
+                    </View>
+                  </View>
+                </>
+              )}
               {p.note ? (
                 <>
                   <Divider />

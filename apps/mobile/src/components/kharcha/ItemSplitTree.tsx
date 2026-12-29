@@ -80,27 +80,25 @@ export function ItemSplitTree({
 
             <View className="ml-auto flex-row items-center gap-2">
               {editable && onChangeQty ? (
-                <View className="flex-row items-center gap-1">
+                <View className="flex-row items-center gap-1 rounded-full bg-surface-muted p-0.5">
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Decrease quantity for ${row.label}`}
-                    hitSlop={8}
                     onPress={() => onChangeQty(row.key, -1)}
-                    className="h-8 w-8 items-center justify-center rounded-full bg-surface-muted active:opacity-80"
+                    className="h-11 w-11 items-center justify-center rounded-full active:bg-border"
                   >
-                    <Text variant="label">−</Text>
+                    <Text variant="body-strong">−</Text>
                   </Pressable>
-                  <Text variant="label" className="w-5 text-center" style={{ fontVariant: ["tabular-nums"] }}>
+                  <Text variant="label" className="min-w-6 text-center" style={{ fontVariant: ["tabular-nums"] }}>
                     {row.qty}
                   </Text>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Increase quantity for ${row.label}`}
-                    hitSlop={8}
                     onPress={() => onChangeQty(row.key, 1)}
-                    className="h-8 w-8 items-center justify-center rounded-full bg-surface-muted active:opacity-80"
+                    className="h-11 w-11 items-center justify-center rounded-full active:bg-border"
                   >
-                    <Text variant="label">+</Text>
+                    <Text variant="body-strong">+</Text>
                   </Pressable>
                 </View>
               ) : null}
