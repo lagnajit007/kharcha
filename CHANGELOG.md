@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.0-rc2] - 2026-12-29
+
+### Polish & production-readiness audit (`versionCode` 8)
+- **P0 fix (`InboxCard`):** Restored opaque `bg-surface` foreground row background inside `ReanimatedSwipeable` so left/right swipe actions (`bg-lime` quick-tag, `Skip`) never bleed through rows at rest on Home.
+- **P1 fixes (`MoneyCard`, `TransactionRow`):** Locked delta pill and `Month ⌄` selector onto a single horizontal row (placing refund notes cleanly underneath), bounded the vertical hairline divider between `Daily avg` and `Owed to you` with `self-stretch`, and softened `"Tap to tag"` text in `TransactionRow` to `text-text-muted` (matching Reference 1; the haldi dot on the avatar signals untagged state).
+- **P3 fix (`About`):** Parsed `RC<N>` dynamically so `1.0.0-rc2` displays the `RC2` stage badge.
+- **Tests & Release:** Added `MoneyCard` regression test covering refund note + `Daily avg` + `Owed to you` + month picker coexistence (`66/66` suites, `344/344` tests). Built and verified signed `1.0.0-rc2` (`versionCode` 8) APKs (`app-sideload-release.apk`: `87,801,771` B, SHA-256 `73fab3d586c21b0806a3c1475c465a088e4cd38316c4dd1590eda2eca0c06c2a`; `app-play-release.apk`: `87,785,119` B, SHA-256 `59c4b70955261f52915cf9d455996209b5561151d50df0d74db86682f5b7cbdb`; `kharcha.receiptOcr=false` on both).
+- **On-device verification (`10BF7Y0ECK000SP`):** Upgraded in place over `1.0.0-rc1` (`appId=10560`, `firstInstallTime` and `READ_SMS`/`RECEIVE_SMS` grants preserved). Cold start improved **`943 ms` → `852 ms`**, tab-switch `gfxinfo` jank improved **`8.63%` (`22/255`, 99th pct `117 ms`) → `7.60%` (`19/250`, 50th pct `9 ms`, 99th pct `77 ms`)**. Saved full audit & feature matrix to `docs/audits/polish.md`.
+
 ## [1.0.0-rc1] - 2026-12-21
 
 ### Step 9 — Local release candidate & motion polish

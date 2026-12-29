@@ -8,11 +8,12 @@ npm run lint
 node .\node_modules\jest\bin\jest.js --maxWorkers=2
 npx expo-doctor
 ```
-Latest verified mobile gate (on `feat/step9-release-candidate` for `1.0.0-rc1`):
+Latest verified mobile gate (on `feat/step9-release-candidate` for `1.0.0-rc2`, `versionCode 8`):
 - `tsc --noEmit`: passed (`0` errors)
 - `eslint .`: passed (`0` errors, `0` warnings)
-- Jest (`--maxWorkers=2`): **`66/66` suites passed (`343/343` tests passed)** including `payment-sheet.test.tsx`, `recap-share.test.ts`, `owed-grouping.test.ts`, `about-content.test.ts`, `features.test.ts`, `perf.test.ts` (`[BENCH 5K] { homeMs: 51, searchMs: 30, receiptMs: 10, sms1000Ms: 3732 }`, `[BENCH 20K] { home20kMs: 35, search20kMs: 55 }`), `ui-lint.test.ts`, and `android-config-plugin.test.ts`.
-- `npx expo-doctor`: **`20/20` checks passed** (zero issues detected).
+- Jest (`--maxWorkers=2`): **`66/66` suites passed (`344/344` tests passed)** including `payment-sheet.test.tsx`, `recap-share.test.ts`, `owed-grouping.test.ts`, `about-content.test.ts`, `features.test.ts`, `money-card.test.tsx`, `perf.test.ts` (`[BENCH 5K] { homeMs: 36, searchMs: 29, receiptMs: 10, sms1000Ms: 3894 }`, `[BENCH 20K] { home20kMs: 37, search20kMs: 67 }`), `ui-lint.test.ts`, and `android-config-plugin.test.ts`.
+- `npx expo-doctor`: **`19/20` checks passed** (8 newer Expo SDK 58 patch releases since Dec 22; tested lockfile kept intact for RC2).
+- On-device (`10BF7Y0ECK000SP`, `app.kharcha.android` `1.0.0-rc2` upgraded in place over `rc1`): Cold start **`852 ms`** (`943 ms` baseline), tab-switch `gfxinfo` **`7.60%` janky (`19/250`, 50th pct `9 ms`, 99th pct `77 ms`)**. See `docs/audits/polish.md`.
 
 ## Step-Level Acceptance Criteria
 

@@ -86,7 +86,7 @@ export function TransactionRow({
             <View className="flex-row items-baseline gap-2">
               <Text
                 variant="caption"
-                className={cn("flex-1", untagged && "font-sans-semibold text-neem")}
+                className={cn("flex-1", untagged && "text-text-muted")}
                 numberOfLines={stacked ? 2 : 1}
               >
                 {summary}

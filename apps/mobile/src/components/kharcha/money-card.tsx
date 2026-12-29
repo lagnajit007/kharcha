@@ -134,50 +134,55 @@ export function MoneyCard({
         <Money paise={thisMonthPaise} size="hero" colorClass="text-text" masked={hidden} />
       </Animated.View>
 
-      <View className="flex-row flex-wrap items-center justify-between gap-2">
-        <View className="flex-row flex-wrap items-center gap-2">
+      <View className="gap-1.5">
+        <View className="flex-row items-center justify-between gap-2">
           <View
             className={cn(
-              "self-start rounded-full px-3 py-1",
+              "shrink rounded-full px-3 py-1",
               deltaTone === "down" ? "bg-lime-soft" : deltaTone === "up" ? "bg-haldi-soft" : "bg-surface-muted",
             )}
           >
             <Text
               variant="caption"
+              numberOfLines={1}
               className={cn("font-sans-bold", deltaTone === "neutral" ? "text-text-muted" : "text-neem")}
               style={{ fontVariant: ["tabular-nums"] }}
             >
               {pillText}
             </Text>
           </View>
-          {refundPaise > 0 && (
-            <Text variant="caption" className="text-text-muted">
-              {hidden ? "Includes refunds" : `Includes ${formatINR(refundPaise)} refunds`}
-            </Text>
-          )}
-          {refundsExceedSpend && (
-            <Text variant="caption" className="text-text-muted">
-              Refunds exceed spending
-            </Text>
-          )}
+          {onPressMonth ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Choose month, ${monthLabel}`}
+              hitSlop={6}
+              onPress={(e) => {
+                e.stopPropagation?.();
+                onPressMonth();
+              }}
+              className="min-h-10 shrink-0 flex-row items-center gap-1 rounded-full px-2 active:bg-surface-muted"
+            >
+              <Text variant="label" className="text-text-muted">
+                {monthLabel}
+              </Text>
+              <ChevronDown size={16} className="text-text-muted" />
+            </Pressable>
+          ) : null}
         </View>
-        {onPressMonth ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Choose month, ${monthLabel}`}
-            hitSlop={6}
-            onPress={(e) => {
-              e.stopPropagation?.();
-              onPressMonth();
-            }}
-            className="min-h-10 flex-row items-center gap-1 rounded-full px-2 active:bg-surface-muted"
-          >
-            <Text variant="label" className="text-text-muted">
-              {monthLabel}
-            </Text>
-            <ChevronDown size={16} className="text-text-muted" />
-          </Pressable>
-        ) : null}
+        {(refundPaise > 0 || refundsExceedSpend) && (
+          <View className="flex-row flex-wrap items-center gap-x-2">
+            {refundPaise > 0 && (
+              <Text variant="caption" className="text-text-muted">
+                {hidden ? "Includes refunds" : `Includes ${formatINR(refundPaise)} refunds`}
+              </Text>
+            )}
+            {refundsExceedSpend && (
+              <Text variant="caption" className="text-text-muted">
+                Refunds exceed spending
+              </Text>
+            )}
+          </View>
+        )}
       </View>
 
       <View className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
@@ -199,7 +204,7 @@ export function MoneyCard({
             {dayOfMonth} of {daysInMonth} days
           </Text>
         </View>
-        <View className="h-full w-px bg-border" />
+        <View className="w-px self-stretch bg-border" />
         <Pressable
           accessibilityRole={onPressOwed ? "button" : "text"}
           accessibilityLabel={

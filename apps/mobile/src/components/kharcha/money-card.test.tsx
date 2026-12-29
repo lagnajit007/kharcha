@@ -112,4 +112,32 @@ describe("MoneyCard", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Show amounts" }));
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps refund note, daily avg, owed strip, and month action accessible together", async () => {
+    const onOwed = jest.fn();
+    const onMonth = jest.fn();
+    const screen = await render(
+      <MoneyCard
+        monthLabel="December"
+        lastMonthLabel="November"
+        thisMonthPaise={32675}
+        lastMonthPaise={33300}
+        refundPaise={100}
+        owedTotalPaise={25000}
+        owedCount={2}
+        onPressOwed={onOwed}
+        onPressMonth={onMonth}
+        now={fixedNow}
+        currentMonth
+      />,
+    );
+
+    expect(screen.getByText("Includes ₹1 refunds")).toBeTruthy();
+    expect(screen.getByText("Daily avg")).toBeTruthy();
+    expect(screen.getByText("2 pending splits")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: /Owed to you: ₹250, 2 pending/ }));
+    expect(onOwed).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Choose month, December" }));
+    expect(onMonth).toHaveBeenCalledTimes(1);
+  });
 });

@@ -130,7 +130,7 @@ export function InboxCard({
                     : undefined
                 }
               >
-                <View className="flex-row items-center gap-2 pr-3">
+                <View className="flex-row items-center gap-2 bg-surface pr-3">
                   <View className="min-w-0 flex-1">
                     <TransactionRow payment={p} onPress={onOpen} />
                   </View>

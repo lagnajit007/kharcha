@@ -20,7 +20,8 @@ export default function AboutScreen() {
   const build = Constants.nativeBuildVersion ?? String(Constants.expoConfig?.android?.versionCode ?? "Unknown");
   const details = aboutDetails(version, build);
   const lower = version.toLowerCase();
-  const stageBadge = lower.includes("rc1") ? "RC1" : lower.includes("rc") ? "RC" : lower.includes("beta") ? "BETA" : null;
+  const rcMatch = lower.match(/rc(\d+)/);
+  const stageBadge = rcMatch ? `RC${rcMatch[1]}` : lower.includes("rc") ? "RC" : lower.includes("beta") ? "BETA" : null;
 
   const [checking, setChecking] = useState(false);
   const [updateResult, setUpdateResult] = useState<KharchaUpdate | null>(null);
