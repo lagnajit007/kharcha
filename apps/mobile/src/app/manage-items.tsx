@@ -371,7 +371,7 @@ export default function ManageItems() {
             data={filteredItems}
             keyExtractor={(i) => String(i.id)}
             keyboardShouldPersistTaps="handled"
-            contentContainerClassName="px-5 pb-12"
+            contentContainerClassName="px-5 pt-2 pb-12"
             ListFooterComponent={
               <Text variant="caption" className="px-4 pt-4 text-center">
                 Renaming or merging an item updates all past payments automatically.

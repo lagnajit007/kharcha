@@ -43,7 +43,7 @@ export default function LockSetup() {
 
   return (
     <Screen title={SCREEN_COPY.lockSetup.title} subtitle={SCREEN_COPY.lockSetup.subtitle} showSettings={false}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-4 px-5 pb-6">
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pt-2 pb-6">
         <Text variant="caption">
           Kharcha will ask for this PIN when you open it. If you forget it, use fingerprint or face unlock if enabled.
           Otherwise, reinstalling requires a backup to recover your payments. Changes since that backup will be lost.

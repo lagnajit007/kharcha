@@ -48,7 +48,7 @@ export function TransactionRow({
   const { hidden } = useHideAmounts();
   const credit = p.direction === "credit";
   const untagged = p.status === "untagged" && !credit && p.kind === "spend";
-  const where = p.upiApp ? appLabel(p.upiApp) : p.accountLabel;
+  const where = credit ? "Received" : p.upiApp ? appLabel(p.upiApp) : p.accountLabel;
   const amount = hidden ? "amount hidden" : formatSpokenRupees(p.amountPaise);
   const amountTextLen = hidden ? 5 : formatINR(p.amountPaise).length;
   const stacked = (width - (actions ? 48 : 0) - 112) / fontScale < 108 + (amountTextLen + Number(credit)) * 10;
@@ -60,13 +60,13 @@ export function TransactionRow({
       <View className={cn("flex-row items-center gap-1", className)}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${p.shopName ?? "Payment"}, ${credit ? "received" : "paid"} ${amount}, ${summary}, ${when}`}
+          accessibilityLabel={`${p.shopName ?? "Payment"}, ${credit ? "received" : "paid"} ${amount}, ${summary}, ${when}${where ? ", " + where : ""}`}
           accessibilityHint={untagged ? "Opens What was it" : "Opens payment details"}
           onPress={() => onPress(p)}
           className="min-h-[72px] flex-1 flex-row items-center gap-3 rounded-tile px-1 py-3 active:bg-surface-muted"
         >
           <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} untagged={untagged} />
-          <View className="flex-1 gap-1">
+          <View className="flex-1 gap-1.5">
             <View className="flex-row items-baseline justify-between gap-2">
               <View className="flex-1 flex-row items-center gap-1.5">
                 <Text variant="body-strong" className="shrink" numberOfLines={stacked ? 2 : 1}>
@@ -80,9 +80,9 @@ export function TransactionRow({
                   </View>
                 )}
               </View>
-              {!stacked && <Money paise={p.amountPaise} credit={credit} className="font-sans-bold" />}
+              {!stacked && <Money paise={p.amountPaise} credit={credit} className="font-sans-semibold" />}
             </View>
-            {stacked && <Money paise={p.amountPaise} credit={credit} className="font-sans-bold" />}
+            {stacked && <Money paise={p.amountPaise} credit={credit} className="font-sans-semibold" />}
             <View className="flex-row items-baseline gap-2">
               <Text
                 variant="caption"
@@ -90,9 +90,9 @@ export function TransactionRow({
                 numberOfLines={stacked ? 2 : 1}
               >
                 {summary}
-                {where ? ` \u00b7 ${where}` : ""}
+                {!dateLabel && ` · ${time}`}
               </Text>
-              {!dateLabel && <Text variant="caption">{time}</Text>}
+              {!!where && <Text variant="caption" className="max-w-[40%] text-right" numberOfLines={2}>{where}</Text>}
             </View>
             {dateLabel && <Text variant="caption">{when}</Text>}
           </View>

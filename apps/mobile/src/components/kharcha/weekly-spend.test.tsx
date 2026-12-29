@@ -1,0 +1,23 @@
+import { render, fireEvent } from "@testing-library/react-native";
+import { HideAmountsProvider } from "@/components/ui/hide-amounts";
+import { WeeklySpend } from "./weekly-spend";
+
+const now = Date.parse("2026-12-02T15:00:00+05:30");
+const chart = <WeeklySpend now={now} offset={0} totals={{ "2026-12-01": 12345 }} />;
+
+it("selects an elapsed day, including zero-spend days", async () => {
+  const ui = await render(chart);
+  expect(ui.getAllByRole("button")).toHaveLength(2);
+  expect(ui.getByText(/₹0/)).toBeTruthy();
+  await fireEvent.press(ui.getByRole("button", { name: /₹123.45/ }));
+  expect(ui.getByText(/₹123.45/)).toBeTruthy();
+});
+
+it("hides both bar heights and spoken values", async () => {
+  const ui = await render(
+    <HideAmountsProvider value={{ hidden: true, toggle: jest.fn() }}>{chart}</HideAmountsProvider>,
+  );
+  expect(ui.queryByLabelText(/₹/)).toBeNull();
+  expect(ui.queryByText(/₹/)).toBeNull();
+  expect(ui.queryByRole("button")).toBeNull();
+});

@@ -56,7 +56,7 @@ export default function ItemDetail() {
   const emoji = itemEmoji(detail.item.name, detail.item.categoryName);
 
   return (
-    <Screen title={`${emoji} ${detail.item.name}`} showSettings={false}>
+    <Screen overview title={`${emoji} ${detail.item.name}`} showSettings={false}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-3 px-5 pb-12">
         <View className="flex-row flex-wrap items-center justify-between gap-2">
           <Text variant="heading" className="shrink">{detail.item.categoryName ?? "Summary"}</Text>

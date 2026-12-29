@@ -129,7 +129,7 @@ function AiSettingsDevelopmentScreen() {
 
   return (
     <Screen title="AI receipt fallback" showSettings={false}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-3 px-5 pb-10">
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-4 px-5 pt-2 pb-10">
         <Section title="On-device first">
           <Text variant="caption">
             Kharcha always reads screenshots offline on your phone first. Gemini fallback is off by default and stays

@@ -1,6 +1,7 @@
+import { BrandLockup } from "@/components/kharcha/brand-lockup";
 import "../global.css";
 import { useEffect } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, useColorScheme, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -47,7 +48,7 @@ const ERRORS = {
   },
   key: {
     title: "Your data can't be unlocked",
-    body: "The key that protects Kharcha's data on this phone is missing, so the data can't be read. Keep the app installed while you check for an encrypted backup.",
+    body: "The key that protects Kharcha's data on this phone is missing, so the data can't be read. Check whether you have an encrypted backup.",
   },
   other: {
     title: "Kharcha couldn't start",
@@ -60,6 +61,7 @@ function ErrorScreen({ reason, retry }: { reason: keyof typeof ERRORS; retry: ()
     <SafeAreaView className="flex-1 bg-canvas">
       <ScrollView contentContainerClassName="grow items-center justify-center gap-3 px-5 py-6">
         <HideSplash />
+        <BrandLockup showBadge={false} />
         <Illustration name="genericError" size={120} />
         <Text variant="title" className="text-center">
           {ERRORS[reason].title}
@@ -67,7 +69,12 @@ function ErrorScreen({ reason, retry }: { reason: keyof typeof ERRORS; retry: ()
         <Text variant="caption" className="text-center">
           {ERRORS[reason].body}
         </Text>
-        <Button onPress={retry}>Try again</Button>
+        <View className="w-full gap-3 pt-3">
+          <Button onPress={retry}>Try again</Button>
+          <Text variant="caption" className="text-center">
+            Keep Kharcha installed and avoid clearing app storage while troubleshooting.
+          </Text>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -110,6 +117,7 @@ function DbHideAmounts({ children }: { children: React.ReactNode }) {
 function ThemedApplication() {
   const { db } = useDb();
   const motion = useMotionEnabled();
+  const dark = useColorScheme() === "dark";
   return (
     <ThemeProvider db={db}>
       <DbHideAmounts>
@@ -123,6 +131,7 @@ function ThemedApplication() {
                     <Stack
                       screenOptions={{
                         headerShown: false,
+                        statusBarStyle: dark ? "light" : "dark",
                         contentStyle: { backgroundColor: "transparent" },
                         animation: motion ? "slide_from_right" : "none",
                         animationDuration: motion ? MOTION.entranceMs : 0,

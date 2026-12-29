@@ -23,7 +23,7 @@ export const SCREEN_COPY = {
     subtitle: "Control your data",
   },
   backup: {
-    title: "Backup & restore",
+    title: "Backup & export",
     subtitle: "Encrypted local copy for switching phones",
   },
   capture: {

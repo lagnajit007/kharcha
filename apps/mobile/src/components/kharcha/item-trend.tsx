@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import Svg, { Circle, Defs, LinearGradient, Line, Polygon, Polyline, Stop } from "react-native-svg";
 import * as Haptics from "expo-haptics";
@@ -19,8 +19,10 @@ export function ItemTrend({ points, anchor }: { points: Point[]; anchor: number 
   const { fontScale } = useWindowDimensions();
   const [width, setWidth] = useState(0);
   const last = points.length - 1;
-  const [index, setIndex] = useState(last);
-  const active = useRef(last);
+  const [selected, setSelected] = useState<number | null>(null);
+  const index = Math.max(0, Math.min(selected ?? last, last));
+  const active = useRef(index);
+  useLayoutEffect(() => { active.current = index; }, [index]);
   const start = useRef<{ x: number; y: number } | null>(null);
   if (!points.some((p) => p.totalPaise > 0)) {
     return <Text variant="caption">No spending on this item in these six months.</Text>;
@@ -39,7 +41,7 @@ export function ItemTrend({ points, anchor }: { points: Point[]; anchor: number 
     const valid = Math.max(0, Math.min(next, last));
     if (active.current === valid) return;
     active.current = valid;
-    setIndex(valid);
+    setSelected(valid);
     Haptics.selectionAsync().catch(() => {});
   }
   function selectPosition(x: number) {
@@ -47,8 +49,8 @@ export function ItemTrend({ points, anchor }: { points: Point[]; anchor: number 
   }
   return (
     <View className="gap-2">
-      <View className="self-start rounded-full bg-hero px-4 py-2" importantForAccessibility="no-hide-descendants">
-        <Text variant="label" className="text-on-hero" style={{ fontVariant: ["tabular-nums"] }}>
+      <View className="self-start rounded-full bg-lime-soft px-4 py-2" importantForAccessibility="no-hide-descendants">
+        <Text variant="label" className="text-neem" style={{ fontVariant: ["tabular-nums"] }}>
           {month} · {hidden ? "••••" : formatINR(current.totalPaise)}
         </Text>
       </View>
@@ -97,13 +99,13 @@ export function ItemTrend({ points, anchor }: { points: Point[]; anchor: number 
                 x2={coords[index].x}
                 y1={0}
                 y2={HEIGHT}
-                stroke={colors.textMuted}
+                stroke={colors.border}
                 strokeWidth={1}
               />
               <Circle
                 cx={coords[index].x}
                 cy={coords[index].y}
-                r={4}
+                r={5}
                 fill={colors.lime}
                 stroke={colors.neem}
                 strokeWidth={2}

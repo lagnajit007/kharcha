@@ -47,18 +47,18 @@ export function InboxCard({
         accessibilityLabel="Nothing to tag"
         className="flex-row items-center justify-between gap-2.5 rounded-card border border-border bg-surface px-4 py-3.5"
       >
-        <View className="flex-row items-center gap-2.5">
+        <View className="flex-1 flex-row items-center gap-2.5">
           <View className="h-8 w-8 shrink-0 items-center justify-center rounded-full bg-lime-soft">
             <CircleCheck size={18} className="text-neem" />
           </View>
-          <Text variant="body-strong">Nothing to tag</Text>
+          <Text variant="body-strong" className="shrink">
+            Nothing to tag
+          </Text>
         </View>
-        <Text variant="caption" className="text-text-muted">
-          All caught up
-        </Text>
       </Animated.View>
     );
   }
+  const canSuggest = showHint && rows.some((row) => !!topSuggestion(row.id));
   return (
     <View className="gap-2">
       <View className="flex-row flex-wrap items-center justify-between gap-2 px-1">
@@ -72,11 +72,13 @@ export function InboxCard({
         )}
       </View>
       <View className="overflow-hidden rounded-card border border-border bg-surface">
-        {showHint && (
+        {showHint && (canSuggest || onSkip) && (
           <Text variant="caption" className="px-4 pb-1 pt-3 text-text-muted">
-            {onSkip
-              ? "Swipe right to tag, left to skip, or tap to choose."
-              : "Swipe right to accept the suggestion, or tap to choose."}
+            {!canSuggest
+              ? "Tap to tag or swipe left to skip."
+              : onSkip
+                ? "Swipe right to tag, left to skip, or tap to choose."
+                : "Swipe right to accept the suggestion, or tap to choose."}
           </Text>
         )}
         {rows.map((p, idx) => {
@@ -124,7 +126,7 @@ export function InboxCard({
                 }
               >
                 <View className="bg-surface">
-                  <TransactionRow payment={p} onPress={onOpen} />
+                  <TransactionRow payment={p} onPress={onOpen} className="px-3" />
                 </View>
               </ReanimatedSwipeable>
             </Animated.View>

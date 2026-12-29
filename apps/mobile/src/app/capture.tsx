@@ -170,7 +170,7 @@ export default function Capture() {
 
   return (
     <Screen title={SCREEN_COPY.capture.title} subtitle={SCREEN_COPY.capture.subtitle} showSettings={false}>
-      <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
+      <ScrollView contentContainerClassName="gap-5 px-5 pt-2 pb-10">
         {(capture.enabled || capture.notificationsEnabled) && (
           <Section title="Capture status">
             <View className="flex-row items-center justify-between gap-3">

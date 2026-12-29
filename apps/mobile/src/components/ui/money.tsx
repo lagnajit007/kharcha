@@ -6,7 +6,7 @@ import { cn } from "./primitives";
 /** Tabular numbers for every amount (DESIGN.md §3). */
 const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
-type Size = "hero" | "title" | "row";
+type Size = "overview" | "hero" | "title" | "row";
 
 const big = {
   hero: {
@@ -48,6 +48,20 @@ export function Money({
   const masked = allowHide && (maskedOverride ?? hidden);
   const color = colorClass ?? (credit ? "text-credit" : "text-text");
   const spoken = masked ? (credit ? "received amount hidden" : "amount hidden") : `${credit ? "received " : ""}${formatINR(paise)}`;
+  // Keep the whole overview figure on one baseline, scaling it as a unit.
+  if (size === "overview") {
+    return (
+      <RNText
+        style={TABULAR}
+        accessibilityLabel={spoken}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        className={cn("max-w-full text-center font-sans-bold text-hero", color, className)}
+      >
+        {masked ? "••••" : `${credit ? "+" : ""}${formatINR(paise)}`}
+      </RNText>
+    );
+  }
   if (size === "row") {
     return (
       <RNText

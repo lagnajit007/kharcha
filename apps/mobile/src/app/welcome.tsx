@@ -1,3 +1,4 @@
+import { OverviewWash } from "@/components/ui/overview-wash";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { BackHandler, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -15,7 +16,7 @@ import { OnboardingIllustration } from "@/components/kharcha/onboarding-illustra
 
 const STEPS = [
   {
-    title: "Track what your UPI payments bought",
+    title: "Know what your UPI payments actually bought",
     body: BETA_FEATURES.smsCapture
       ? "Add a payment, then tag what you bought. Bank SMS capture is optional."
       : "Add payments yourself and tag what each one bought.",
@@ -105,6 +106,7 @@ export default function Welcome() {
 
   return (
     <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-canvas px-5">
+      <OverviewWash />
       <View className="flex-row items-center justify-between pt-3">
         <View className="h-12 flex-1 items-start justify-center">
           {step > 0 ? (

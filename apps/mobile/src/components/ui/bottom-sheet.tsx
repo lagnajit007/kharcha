@@ -18,7 +18,7 @@ const surface = ({ style }: BottomSheetBackgroundProps) => (
 
 const handle = () => (
   <View className="items-center rounded-t-sheet bg-surface-raised py-3">
-    <View className="h-1 w-10 rounded-full bg-border" />
+    <View className="h-1 w-10 rounded-full bg-text-faint/40" />
   </View>
 );
 

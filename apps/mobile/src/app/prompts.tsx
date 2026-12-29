@@ -48,7 +48,7 @@ export default function PromptsAndRules() {
 
   return (
     <Screen title={SCREEN_COPY.prompts.title} subtitle={SCREEN_COPY.prompts.subtitle} showSettings={false}>
-      <ScrollView contentContainerClassName="gap-3 px-5 pb-10">
+      <ScrollView contentContainerClassName="gap-4 px-5 pt-2 pb-10">
         {!notifAllowed && (
           <Section title="Notifications off">
             <Text variant="caption">

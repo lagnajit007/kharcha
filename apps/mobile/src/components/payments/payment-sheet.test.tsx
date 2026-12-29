@@ -1,4 +1,5 @@
-import { fireEvent, render } from "@testing-library/react-native";
+import { BackHandler } from "react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
 import { PaymentForm } from "./payment-sheet";
 
 jest.mock("expo-crypto", () => ({ randomUUID: () => "test-draft" }));
@@ -27,16 +28,15 @@ it("keeps the selected UPI app when switching to cash and back", async () => {
   const ui = await render(<PaymentForm onDone={jest.fn()} />);
   await fireEvent.press(ui.getByLabelText("PhonePe"));
   await fireEvent.press(ui.getByLabelText("Cash"));
-  expect(ui.queryByLabelText("PhonePe")).toBeNull();
-  await fireEvent.press(ui.getByLabelText("UPI"));
+  expect(ui.getByLabelText("Cash").props.accessibilityState.selected).toBe(true);
+  await fireEvent.press(ui.getByLabelText("PhonePe"));
   expect(ui.getByLabelText("PhonePe").props.accessibilityState.selected).toBe(true);
 });
 
 it("keeps the draft while opening and closing the keypad", async () => {
   const done = jest.fn();
   const ui = await render(<PaymentForm onDone={done} />);
-  expect(ui.queryByLabelText("Backspace")).toBeNull();
-  await fireEvent.press(ui.getByLabelText("Amount 0 rupees"));
+  expect(ui.getByLabelText("Backspace")).toBeTruthy();
   await fireEvent.press(ui.getByLabelText("4"));
   await fireEvent.press(ui.getByLabelText("0"));
   await fireEvent.press(ui.getByLabelText("Amount 40 rupees"));
@@ -47,6 +47,7 @@ it("keeps the draft while opening and closing the keypad", async () => {
 
 it("supports inline note entry and exposes Date and Split items controls", async () => {
   const ui = await render(<PaymentForm onDone={jest.fn()} />);
+  await fireEvent.press(ui.getByLabelText("Payment details"));
   const noteInput = ui.getByLabelText("Note");
   await fireEvent.changeText(noteInput, "Chai with friends");
   expect(ui.getByDisplayValue("Chai with friends")).toBeTruthy();
@@ -54,28 +55,40 @@ it("supports inline note entry and exposes Date and Split items controls", async
   expect(ui.getByLabelText("Split into multiple items")).toBeTruthy();
 });
 
-it("renders Close button, item emojis, and >=48dp bg-lime Paid via / UPI app pills", async () => {
+it("opens required details before saving, preserves entered data and offers accessible methods", async () => {
   const onCancel = jest.fn();
   const ui = await render(<PaymentForm onDone={jest.fn()} onCancel={onCancel} />);
-
-  await fireEvent.press(ui.getByRole("button", { name: "Close" }));
-  expect(onCancel).toHaveBeenCalledTimes(1);
-
+  expect(ui.queryByLabelText("Paid to")).toBeNull();
+  const gpay = ui.getByRole("button", {name: "GPay"});
+  expect(gpay.props.accessibilityState.selected).toBe(true);
+  expect(gpay.props.className).toContain("min-h-12");
+  await fireEvent.press(ui.getByLabelText("4"));
+  await fireEvent.press(ui.getByText("Add shop to continue"));
+  expect(ui.queryByLabelText("Backspace")).toBeNull();
+  await fireEvent.changeText(ui.getByLabelText("Paid to"), "Market");
   expect(ui.getByText("Chai")).toBeTruthy();
-  expect(ui.getByText("☕")).toBeTruthy();
+  await fireEvent.press(ui.getByLabelText("Payment details"));
+  expect(ui.getByText("Market")).toBeTruthy();
+  await fireEvent.press(ui.getByLabelText("Payment details"));
+  expect(ui.getByDisplayValue("Market")).toBeTruthy();
+  await fireEvent.press(ui.getByLabelText("Close"));
+  expect(onCancel).toHaveBeenCalledTimes(1);
+});
 
-  const upiTab = ui.getByRole("tab", { name: "UPI" });
-  expect(upiTab.props.accessibilityState.selected).toBe(true);
-  expect(upiTab.props.className).toContain("bg-lime");
-  expect(upiTab.props.className).toContain("min-h-10");
-  expect(upiTab.props.className).toContain("min-w-12");
-  expect(upiTab.props.hitSlop).toEqual({ top: 4, bottom: 4 });
-
-  const gpayBtn = ui.getByRole("button", { name: "GPay" });
-  expect(gpayBtn.props.accessibilityState.selected).toBe(true);
-  expect(gpayBtn.props.className).toContain("bg-lime");
-  expect(gpayBtn.props.hitSlop).toEqual({ top: 4, bottom: 4 });
-
-  await fireEvent.press(ui.getByRole("button", { name: "PhonePe" }));
-  expect(ui.getByRole("button", { name: "PhonePe" }).props.className).toContain("bg-lime");
+it("consumes Android Back only while the keypad is open and keeps the draft", async () => {
+  const subscribe = jest.spyOn(BackHandler, "addEventListener");
+  try {
+    const cancel = jest.fn();
+    const ui = await render(<PaymentForm onDone={jest.fn()} onCancel={cancel} />);
+    await fireEvent.press(ui.getByLabelText("4"));
+    const back = subscribe.mock.calls.at(-1)![1];
+    await act(async () => {
+      expect(back({ type: "hardwareBackPress", timeStamp: 1 })).toBe(true);
+    });
+    expect(ui.queryByLabelText("Backspace")).toBeNull();
+    expect(ui.getByLabelText("Amount 4 rupees").props.accessibilityState.expanded).toBe(false);
+    expect(cancel).not.toHaveBeenCalled();
+  } finally {
+    subscribe.mockRestore();
+  }
 });

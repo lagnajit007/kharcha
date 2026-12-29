@@ -1,4 +1,4 @@
-import { recapDays, recapOffset, summaryAsOf } from "./days";
+import { recapWeek, recapDays, recapOffset, summaryAsOf } from "./days";
 
 it("keeps the selected month separate from previous-month notifications", () => {
   const now = Date.parse("2026-01-01T00:00:00+05:30");
@@ -24,4 +24,12 @@ describe("summary as-of time", () => {
   it("does not move backward when the display clock is newer", () => {
     expect(summaryAsOf(2_000, 1_000)).toBe(2_000);
   });
+});
+
+it("clips the recap week at IST month boundaries and includes leap day", () => {
+  const now = Date.parse("2024-02-29T18:30:00Z");
+  expect(recapWeek(now,0).dates).toEqual([{key:"2024-03-01", weekday:"Fri",day:1}]);
+  expect(recapWeek(now,-1).dates.map(d=>d.day)).toEqual([23,24,25,26,27,28,29]);
+  expect(recapWeek(now,-1).to).toBe(now);
+  expect(recapWeek(now,0).to).toBe(now+1);
 });

@@ -128,3 +128,19 @@ export function recapDays(now: number, offset: number) {
   const { from, to } = monthRange(now, offset);
   return offset === 0 ? Math.floor((now - from) / DAY_MS) + 1 : (to - from) / DAY_MS;
 }
+
+/** Last seven elapsed IST dates, clipped to the selected month. */
+export function recapWeek(now: number, offset: number) {
+  const {from, to} = monthRange(now, offset);
+  const end = offset === 0 ? Math.min(now + 1, to) : to;
+  const days = recapDays(now, offset);
+  const length = Math.min(7, days);
+  const start = from + (days - length) * DAY_MS;
+  const dates = Array.from({length}, (_, i) => {
+    const time = start + i * DAY_MS;
+    const key = istDayKey(time);
+    const weekday = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(time + IST_OFFSET_MS).getUTCDay()];
+    return {key, weekday, day: Number(key.slice(-2))};
+  });
+  return {from:start, to:end, dates};
+}

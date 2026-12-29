@@ -1,17 +1,17 @@
+import { WeeklySpend } from "@/components/kharcha/weekly-spend";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ScrollView, Share, View } from "react-native";
 import { useQuery } from "@/db/provider";
-import { monthlyRecap } from "@/db/repo";
+import { listDailySpendTotals, monthlyRecap, monthSummary } from "@/db/repo";
 import { formatINR } from "@/lib/money";
-import { monthAtOffset, monthName, recapOffset } from "@/lib/days";
+import { recapWeek, monthAtOffset, monthName, recapOffset } from "@/lib/days";
 import { buildRecapImagePayload, buildRecapShareText } from "@/lib/recap-share";
 import { shareRecapImage, shareRecapImageAvailable } from "@/lib/files";
 import { useMonthPeriod } from "@/components/period/month-period";
 import { RecapStats } from "@/components/kharcha/recap-stats";
 import { appLabel, itemEmoji } from "@/lib/starter";
 import { useNow } from "@/hooks/use-now";
-import { IllustrationView } from "@/components/kharcha/illustrations";
 import { ReceiptEdge } from "@/components/kharcha/receipt-edge";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { Eye, EyeOff, Share2 } from "@/components/ui/icons";
@@ -31,6 +31,10 @@ export default function Recap() {
   const month = (value: number) => `${monthName(now, value)} ${monthAtOffset(now, value).year}`;
   const r = useQuery((db) => monthlyRecap(db, offset, now), [offset, now]);
 
+  const week = recapWeek(now, offset);
+  const dailyTotals = useQuery((db) => listDailySpendTotals(db, { from: week.from, to: week.to }), [week.from, week.to]);
+  const spending = useQuery((db) => monthSummary(db, now, offset, 0), [offset, now]);
+
   async function handleShareSummary() {
     await Share.share({ message: buildRecapShareText(r, month(offset)) }).catch(() => {});
   }
@@ -49,7 +53,7 @@ export default function Recap() {
   }
 
   return (
-    <Screen
+    <Screen overview
       title="Monthly recap"
       showSettings={false}
       headerRight={
@@ -71,11 +75,8 @@ export default function Recap() {
           onChange={(v) => setOffset(v === "previous" ? earlier : 0)}
         />
 
-        <View className="items-center pt-1">
-          <IllustrationView id="heroCardChai" maxWidth={80} maxHeight={80} accessibilityMode="decorative" />
-        </View>
-
-        <RecapStats data={r} now={now} />
+        <RecapStats data={r} now={now} spending={spending} />
+        {r.paymentCount > 0 && <WeeklySpend key={offset} now={now} offset={offset} totals={dailyTotals} />}
 
         <View>
           <View className="gap-5 rounded-t-card bg-surface px-5 py-6">

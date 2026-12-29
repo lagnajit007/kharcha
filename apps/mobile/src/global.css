@@ -8,10 +8,10 @@
  */
 :root {
   /* Neutrals (§2.2) */
-  --canvas: 244 246 239;
+  --canvas: 250 252 248;
   --surface-raised: 255 255 255;
   --surface: 255 255 255;
-  --surface-muted: 236 239 230;
+  --surface-muted: 242 245 241;
   --border: 231 235 234; /* neem at 10% over white, made opaque */
   --text: 16 21 17;
   --text-muted: 91 101 94;

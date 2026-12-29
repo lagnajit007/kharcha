@@ -67,3 +67,13 @@ it.each(["light", "dark"] as const)("keeps %s dock, switches and delta labels re
     expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(4.5);
   }
 });
+
+it.each(["light", "dark"] as const)("keeps %s overview text legible across the gradient", (mode) => {
+  const c = THEME_COLORS[mode];
+  for (const fg of [c.text, c.textMuted, c.neem, c.credit]) {
+    for (const bg of [c.overviewStart, c.overviewMiddle, c.canvas]) {
+      const a = luminance(fg), b = luminance(bg);
+      expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+});

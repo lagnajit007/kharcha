@@ -206,7 +206,7 @@ export default function Shops() {
           )
         }
         renderItem={({ item: s }) => (
-          <View className={cn("border-b border-border py-2.5", openId === s.id && "gap-3 pb-3")}>
+          <View className={cn("border-b border-border py-3", openId === s.id && "gap-3 pb-3")}>
             <View className="flex-row items-center gap-1">
               <Pressable
                 accessibilityRole="button"
@@ -226,7 +226,7 @@ export default function Shops() {
                     userConfirmed: s.userConfirmed,
                   }}
                 />
-                <View className="flex-1 gap-0.5">
+                <View className="flex-1 gap-1">
                   <View className="flex-row justify-between gap-2">
                     <Text className="flex-1 font-sans-semibold" numberOfLines={1}>
                       {s.displayName}

@@ -457,7 +457,7 @@ function ShareReceiptDevelopmentScreen() {
 
   return (
     <Screen title="Read receipt" showSettings={false} bottomInset={false}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-3 px-5 pb-8">
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-4 px-5 pt-2 pb-8">
         <Section title="Screenshot or order text">
           <View className="flex-row items-center justify-between gap-2">
             {shareOcrAvailable() ? (

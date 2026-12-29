@@ -256,10 +256,11 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
     <SafeAreaView className="absolute inset-0 bg-canvas" style={ON_TOP}>
       <ScrollView contentContainerClassName="grow items-center justify-center gap-4 px-5 py-6">
         <View className="items-center gap-3">
-          <View className="h-14 w-14 items-center justify-center rounded-tile bg-hero">
+          <View className="h-14 w-14 items-center justify-center rounded-full bg-hero">
             <Lock size={26} strokeWidth={1.75} className="text-lime" />
           </View>
-          <Text variant="heading">Unlock Kharcha</Text>
+          <Text variant="title">Unlock Kharcha</Text>
+          <Text variant="caption" className="text-center">Your spending data stays encrypted on this phone.</Text>
           <View accessible className="flex-row gap-3" accessibilityLabel={`${pin.length} digits entered`}>
             {Array.from({ length: 6 }, (_, i) => (
               <View key={i} className={cn("h-3 w-3 rounded-full", i < pin.length ? "bg-lime" : "bg-surface-muted")} />

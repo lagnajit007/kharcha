@@ -19,11 +19,11 @@ export function useDockPadding() {
   return useSafeAreaInsets().bottom + dockHeight(fontScale) + 2 * d.clearance;
 }
 const shadow = {
-  elevation: 5,
+  elevation: 4,
   shadowColor: THEME_COLORS.light.neem,
-  shadowOffset: { width: 0, height: 8 },
-  shadowOpacity: 0.12,
-  shadowRadius: 24,
+  shadowOffset: { width: 0, height: 5 },
+  shadowOpacity: 0.09,
+  shadowRadius: 16,
 };
 function Destination({ index, selected, onPress }: { index: number; selected: boolean; onPress: () => void }) {
   const colors = useThemeColors();

@@ -148,7 +148,7 @@ export default function FeedbackScreen() {
   return (
     <Screen title="Send feedback" showSettings={false}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-4 px-5 pb-10">
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pt-2 pb-10">
           <View className="gap-2">
             <Text variant="label">Category</Text>
             <View className="flex-row flex-wrap gap-2">

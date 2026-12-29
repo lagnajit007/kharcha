@@ -456,28 +456,25 @@ export function PaymentDetail({
       >
         <View className="gap-3 pt-1">
           <View className="flex-row items-center gap-3">
-            <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={48} />
-            <View className="flex-1 gap-0.5">
-              <Text variant="body-strong" numberOfLines={1}>
-                {p.shopName ?? "Payment"}
-              </Text>
-              <Text variant="caption" numberOfLines={1}>
-                {dayLabel(istDayKey(p.occurredAt), now)} · {formatTime(p.occurredAt)} ·{" "}
-                {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
-              </Text>
-            </View>
+            <Text variant="heading" className="flex-1">Payment details</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Payment actions"
               hitSlop={6}
               onPress={() => setMenuOpen(true)}
-              className="-mr-2 h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
+              className="h-12 w-12 items-center justify-center rounded-full bg-surface-muted active:opacity-70"
             >
               <EllipsisVertical size={20} className="text-text" />
             </Pressable>
           </View>
-          <View className="flex-row items-center justify-between gap-2">
-            <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
+          <View className="items-center gap-3 py-3">
+            <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={56} />
+            <Text variant="body-strong" className="text-center">{p.shopName ?? "Payment"}</Text>
+            <Money paise={p.amountPaise} size="overview" credit={p.direction === "credit"} />
+            <Text variant="caption" className="text-center">
+              {dayLabel(istDayKey(p.occurredAt), now)} · {formatTime(p.occurredAt)} ·{" "}
+              {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
+            </Text>
             <View
               className={cn(
                 "rounded-full px-3 py-1",

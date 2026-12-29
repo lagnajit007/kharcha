@@ -1,13 +1,13 @@
+import { savePaymentsCsv } from "@/lib/save-payments-csv";
+import { DeleteDataSheet } from "@/components/kharcha/delete-data-sheet";
 import { Alert, Pressable, ScrollView, View } from "react-native";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { router, type Href } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
-import { deleteEverything, exportPaymentsCsv } from "@/db/backup";
+import { deleteEverything } from "@/db/backup";
 import { getSetting } from "@/db/repo";
-import { istDayKey } from "@/lib/days";
 import { formatBackupSettingsHint } from "@/lib/backup-record";
 import { BETA_FEATURES } from "@/lib/features";
-import { filesAvailable, saveDocumentFile } from "@/lib/files";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { TIMEOUT_CHOICES, useLock } from "@/lock/lock";
 import { AI_RECEIPT_ENABLED_KEY, deleteGeminiApiKey } from "@/lib/ai-receipt";
@@ -64,8 +64,8 @@ function Row({
       onPress={onPress}
       className="min-h-[64px] flex-row items-center gap-3 px-4 py-3 active:bg-surface-muted/60"
     >
-      {icon ? <View className="shrink-0">{icon}</View> : null}
-      <View className="flex-1 gap-0.5">
+      {icon ? <View className="size-10 shrink-0 items-center justify-center rounded-full bg-surface-muted">{icon}</View> : null}
+      <View className="flex-1 gap-1">
         <Text className={destructive ? "font-sans-medium text-sindoor" : "font-sans-medium"}>{label}</Text>
         {hint && <Text variant="caption">{hint}</Text>}
       </View>
@@ -76,7 +76,7 @@ function Row({
 
 function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View className="gap-1.5">
+    <View className="gap-2">
       <Text variant="label" className="px-1 text-text-muted">
         {title}
       </Text>
@@ -98,21 +98,6 @@ export default function Settings() {
   const lastBackupAt = useQuery((db) => Number(getSetting(db, "backup.lastAt", "0")));
   const lastBackupDest = useQuery((db) => getSetting(db, "backup.lastDestination", ""));
   const now = useNow();
-
-  async function handleExportCsv() {
-    if (!filesAvailable()) {
-      Alert.alert("Unavailable here", "CSV export requires the Android native build.");
-      return;
-    }
-    try {
-      const csv = exportPaymentsCsv(db);
-      const saved = await saveDocumentFile(`kharcha-payments-${istDayKey(Date.now())}.csv`, "text/csv", csv);
-      if (saved) notify("Saved CSV export");
-      else Alert.alert("CSV not saved", "No CSV file was saved. The save may have been cancelled; choose a location and try again.");
-    } catch {
-      Alert.alert("Could not save CSV", "Check storage permissions or free space and try again.");
-    }
-  }
 
   async function deleteAllKharchaData() {
     capture.stopCapture();
@@ -165,20 +150,7 @@ export default function Settings() {
     notify("All Kharcha data erased");
   }
 
-  function confirmDeleteAll() {
-    Alert.alert(
-      "Delete everything?",
-      "All Kharcha payments, shops, rules, goals, and captured messages on this phone will be erased. Save an encrypted backup first if you want a copy. Files you exported separately will not be deleted.",
-      [
-        { text: "Keep my data", style: "cancel" },
-        {
-          text: "Delete everything",
-          style: "destructive",
-          onPress: () => void deleteAllKharchaData(),
-        },
-      ],
-    );
-  }
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const toggleLock = (on: boolean) => {
     if (on) return router.push("/lock-setup");
@@ -190,26 +162,49 @@ export default function Settings() {
 
   return (
     <Screen title={SCREEN_COPY.settings.title} subtitle={SCREEN_COPY.settings.subtitle} showSettings={false}>
-      <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
-        <SettingsGroup title="Appearance">
-          <View className="gap-3 px-4 py-3.5">
-            <View className="flex-row items-center gap-3">
-              <Palette size={20} className="text-neem" />
-              <Text variant="body-strong">Theme</Text>
-            </View>
-            <SegmentedControl
-              options={[
-                { value: "system", label: "System" },
-                { value: "light", label: "Light" },
-                { value: "dark", label: "Dark" },
-              ]}
-              value={preference}
-              onChange={setPreference}
+      <ScrollView contentContainerClassName="gap-5 px-5 pt-2 pb-10">
+        <SettingsGroup title="Capture">
+          {BETA_FEATURES.smsCapture ? (
+            <Row
+              icon={<Smartphone size={20} className="text-neem" />}
+              label="Bank SMS capture"
+              hint={
+                !capture.enabled
+                  ? "Off · tap to read supported bank SMS on this phone"
+                  : hasSmsPermission()
+                    ? "On · reading supported bank SMS locally"
+                    : "Permission missing · tap to fix or add manually"
+              }
+              onPress={() => router.push("/capture")}
             />
-          </View>
+          ) : (
+            <Row
+              icon={<Smartphone size={20} className="text-neem" />}
+              label="Bank SMS capture"
+              hint="Not in this build. Add payments manually."
+            />
+          )}
+          <Divider className="ml-16 mr-4" />
+          <Row
+            icon={<Bell size={20} className="text-neem" />}
+            label="Prompts & auto-tag rules"
+            hint="Tag notifications, quiet hours, and repeat rules"
+            onPress={() => router.push("/prompts")}
+          />
+          {BETA_FEATURES.aiReceiptLookup && (
+            <>
+              <Divider className="ml-16 mr-4" />
+              <Row
+                icon={<Sparkles size={20} className="text-neem" />}
+                label="AI receipt fallback"
+                hint={aiEnabled ? "On: opt-in only when tapped, own key" : "Off: screenshots read only on this phone"}
+                onPress={() => router.push("/ai-settings")}
+              />
+            </>
+          )}
         </SettingsGroup>
 
-        <SettingsGroup title="App lock">
+        <SettingsGroup title="Privacy & security">
           <Row
             icon={<Lock size={20} className="text-neem" />}
             label="Lock Kharcha"
@@ -220,7 +215,7 @@ export default function Settings() {
           />
           {lock.settings.enabled && (
             <>
-              <Divider className="ml-12 mr-4" />
+              <Divider className="ml-16 mr-4" />
               <Row
                 label="Fingerprint or face"
                 right={
@@ -249,47 +244,31 @@ export default function Settings() {
               </View>
             </>
           )}
+          <Divider className="ml-16 mr-4" />
+          <Row
+            icon={<ShieldCheck size={20} className="text-neem" />}
+            label="Backup and restore"
+            hint={formatBackupSettingsHint(lastBackupAt, lastBackupDest, now)}
+            onPress={() => router.push("/backup")}
+          />
         </SettingsGroup>
 
-        <SettingsGroup title="Capture">
-          {BETA_FEATURES.smsCapture ? (
-            <Row
-              icon={<Smartphone size={20} className="text-neem" />}
-              label="Bank SMS capture"
-              hint={
-                !capture.enabled
-                  ? "Off · tap to read supported bank SMS on this phone"
-                  : hasSmsPermission()
-                    ? "On · reading supported bank SMS locally"
-                    : "Permission missing · tap to fix or add manually"
-              }
-              onPress={() => router.push("/capture")}
+        <SettingsGroup title="Appearance">
+          <View className="gap-3 px-4 py-3.5">
+            <View className="flex-row items-center gap-3">
+              <Palette size={20} className="text-neem" />
+              <Text variant="body-strong">Theme</Text>
+            </View>
+            <SegmentedControl
+              options={[
+                { value: "system", label: "System" },
+                { value: "light", label: "Light" },
+                { value: "dark", label: "Dark" },
+              ]}
+              value={preference}
+              onChange={setPreference}
             />
-          ) : (
-            <Row
-              icon={<Smartphone size={20} className="text-neem" />}
-              label="Bank SMS capture"
-              hint="Not in this build. Add payments manually."
-            />
-          )}
-          <Divider className="ml-12 mr-4" />
-          <Row
-            icon={<Bell size={20} className="text-neem" />}
-            label="Prompts & auto-tag rules"
-            hint="Tag notifications, quiet hours, and repeat rules"
-            onPress={() => router.push("/prompts")}
-          />
-          {BETA_FEATURES.aiReceiptLookup && (
-            <>
-              <Divider className="ml-12 mr-4" />
-              <Row
-                icon={<Sparkles size={20} className="text-neem" />}
-                label="AI receipt fallback"
-                hint={aiEnabled ? "On: opt-in only when tapped, own key" : "Off: screenshots read only on this phone"}
-                onPress={() => router.push("/ai-settings")}
-              />
-            </>
-          )}
+          </View>
         </SettingsGroup>
 
         <SettingsGroup title="Your data">
@@ -299,28 +278,21 @@ export default function Settings() {
             hint="Rename shops or merge duplicates"
             onPress={() => router.push("/shops")}
           />
-          <Divider className="ml-12 mr-4" />
+          <Divider className="ml-16 mr-4" />
           <Row
             icon={<LayoutGrid size={20} className="text-neem" />}
             label="Categories and items"
             hint="Add, rename, merge or archive"
             onPress={() => router.push("/manage-items")}
           />
-          <Divider className="ml-12 mr-4" />
-          <Row
-            icon={<ShieldCheck size={20} className="text-neem" />}
-            label="Backup and restore"
-            hint={formatBackupSettingsHint(lastBackupAt, lastBackupDest, now)}
-            onPress={() => router.push("/backup")}
-          />
           {BETA_FEATURES.csvExport && (
             <>
-              <Divider className="ml-12 mr-4" />
+              <Divider className="ml-16 mr-4" />
               <Row
                 icon={<Download size={20} className="text-neem" />}
                 label="Export to CSV"
                 hint="Spreadsheet copy of every payment"
-                onPress={handleExportCsv}
+                onPress={() => void savePaymentsCsv(db, notify)}
               />
             </>
           )}
@@ -333,14 +305,14 @@ export default function Settings() {
             hint="App scope, data storage and backup limits"
             onPress={() => router.push("/about" as Href)}
           />
-          <Divider className="ml-12 mr-4" />
+          <Divider className="ml-16 mr-4" />
           <Row
             icon={<Share2 size={20} className="text-neem" />}
             label="Send feedback"
             hint="Report an issue or share an idea"
             onPress={() => router.push("/feedback" as Href)}
           />
-          <Divider className="ml-12 mr-4" />
+          <Divider className="ml-16 mr-4" />
           <Row
             icon={<House size={20} className="text-neem" />}
             label={COMMON_COPY.replayIntro}
@@ -368,18 +340,27 @@ export default function Settings() {
                 : "Kharcha keeps all payment records in an encrypted database on this phone, and exported files stay where you save them."}
             </Text>
           </View>
-          <Divider className="ml-12 mr-4" />
+          <Divider className="ml-16 mr-4" />
           <Row icon={<ShieldCheck size={20} className="text-neem" />} label="Delete stored messages" hint="Remove saved message text and keep payments" onPress={purge} />
-          <Divider className="ml-12 mr-4" />
+          <Divider className="ml-16 mr-4" />
           <Row
             icon={<Trash2 size={20} className="text-sindoor" />}
             label="Delete everything"
             hint="Erase all payments and reset this phone's copy"
             destructive
-            onPress={confirmDeleteAll}
+            onPress={() => setConfirmingDelete(true)}
           />
         </SettingsGroup>
       </ScrollView>
+      {confirmingDelete && (
+        <DeleteDataSheet
+          onCancel={() => setConfirmingDelete(false)}
+          onConfirm={() => {
+            setConfirmingDelete(false);
+            void deleteAllKharchaData();
+          }}
+        />
+      )}
     </Screen>
   );
 }

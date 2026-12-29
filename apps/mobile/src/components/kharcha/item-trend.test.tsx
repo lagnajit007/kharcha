@@ -38,3 +38,12 @@ it("omits the chart for an empty six-month period", async () => {
   expect(ui.queryByRole("adjustable")).toBeNull();
   expect(ui.getByText(/No spending/)).toBeTruthy();
 });
+
+it("selects the latest point when an empty series loads and stays in range when it shrinks", async () => {
+  const ui = await render(<ItemTrend points={[]} anchor={anchor} />);
+  await ui.rerender(<ItemTrend points={points} anchor={anchor} />);
+  expect(ui.getByRole("adjustable").props.accessibilityValue.now).toBe(5);
+  await fireEvent(ui.getByRole("adjustable"), "accessibilityAction", { nativeEvent: { actionName: "decrement" } });
+  await ui.rerender(<ItemTrend points={points.slice(0, 2)} anchor={anchor} />);
+  expect(ui.getByRole("adjustable").props.accessibilityValue.now).toBe(1);
+});

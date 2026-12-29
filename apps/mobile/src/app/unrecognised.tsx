@@ -24,7 +24,7 @@ export default function Unrecognised() {
       <FlatList
         data={rows}
         keyExtractor={(r) => String(r.id)}
-        contentContainerClassName="flex-grow gap-3 px-5 pb-28"
+        contentContainerClassName="flex-grow gap-4 px-5 pt-2 pb-28"
         ListHeaderComponent={
           rows.length ? (
             <Text variant="caption" className="pb-1">

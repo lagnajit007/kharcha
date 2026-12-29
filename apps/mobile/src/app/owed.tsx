@@ -60,14 +60,14 @@ export default function OwedToMe() {
   }
 
   return (
-    <Screen title="Owed to me" showSettings={false}>
+    <Screen overview title="Owed to me" showSettings={false}>
       <ScrollView contentContainerClassName="gap-4 px-5 pb-12" showsVerticalScrollIndicator={false}>
         {groups.length > 0 ? (
-          <View className="gap-1 pt-1">
+          <View className="gap-2 items-center py-5">
             <Text variant="caption" className="text-text-muted">
               {groups.length} {groups.length === 1 ? "person owes you" : "people owe you"}
             </Text>
-            <Money paise={totalPaise} size="hero" />
+            <Money paise={totalPaise} size="overview" />
           </View>
         ) : null}
 

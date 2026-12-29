@@ -36,6 +36,11 @@ it("shows the selected month and comparison and opens the month picker", async (
     </>,
   );
   expect(ui.getByText("+12% vs Nov")).toBeTruthy();
+  expect(ui.queryByText(/fees/)).toBeNull();
+  await fireEvent.press(ui.getByText("View details"));
+  expect(ui.getByText("6 items · ₹245 fees")).toBeTruthy();
+  await fireEvent.press(ui.getByText("Hide details"));
+  expect(ui.queryByText(/fees/)).toBeNull();
   expect(ui.getByText("Tagged spend · 42 txns")).toBeTruthy();
   expect(ui.getByLabelText("₹6,420.50")).toBeTruthy();
   expect(ui.queryByText(/Opens payments to tag/)).toBeNull();
@@ -54,6 +59,8 @@ it("masks the summary and goal and suppresses monetary comparisons", async () =>
   );
   expect(ui.queryByText(/6,420|1,440|1,500|vs Nov/)).toBeNull();
   expect(ui.queryByLabelText(/1,440|1,500|6,420/)).toBeNull();
+  await fireEvent.press(ui.getByText("View details"));
+  expect(ui.queryByText(/245/)).toBeNull();
   await fireEvent.press(ui.getByLabelText("Show amounts"));
   expect(toggle).toHaveBeenCalledTimes(1);
 });

@@ -78,12 +78,12 @@ export function PickerSheet<T extends string = string>({
             <View className="flex-row items-center gap-2">
               <Text variant="heading" accessibilityRole="header" className="flex-1">{title}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel={`Close ${title}`}
-                onPress={handleClose} className="h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted">
+                onPress={handleClose} className="h-12 w-12 items-center justify-center rounded-full bg-surface-muted active:opacity-70">
                 <X size={20} className="text-text" />
               </Pressable>
             </View>
             {showSearch && (
-              <View className="min-h-12 flex-row items-center gap-2 rounded-input bg-surface-muted px-3">
+              <View className="min-h-12 flex-row items-center gap-2 rounded-full bg-surface-muted px-4">
                 <Search size={18} className="text-text-muted" />
                 <TextInput
                   accessibilityLabel={`${COMMON_COPY.search} ${title}`}

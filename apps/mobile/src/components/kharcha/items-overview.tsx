@@ -1,12 +1,10 @@
-import { Children, type ReactNode } from "react";
-import { View, useWindowDimensions } from "react-native";
+import { Children, useState, type ReactNode } from "react";
+import { Pressable, View, useWindowDimensions } from "react-native";
 import { Card, MonthPill, Text, cn } from "@/components/ui/primitives";
 import { Money } from "@/components/ui/money";
 import { PressableSpring } from "@/components/ui/PressableSpring";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import {
-  ArrowDown,
-  ArrowUp,
   Bus,
   ChartColumn,
   ChevronRight,
@@ -47,12 +45,14 @@ type Summary = { total: number; count: number; previous: number };
 export function TaggedSpend({
   summary,
   prior,
+  coverage,
   open,
   fees,
   items,
 }: {
   summary: Summary;
   prior: string;
+  coverage?: number;
   open: Action;
   fees: number;
   items: number;
@@ -61,49 +61,44 @@ export function TaggedSpend({
   const { hidden, toggle } = useHideAmounts();
   const { total, count, previous } = summary;
   const delta = previous ? Math.round((100 * (total - previous)) / previous) : null;
-  const Arrow = delta && delta < 0 ? ArrowDown : ArrowUp;
-  const colors = useThemeColors();
+  const [expanded, setExpanded] = useState(false);
   return (
-    <Card className="border-transparent bg-hero" style={{ padding: 20 }}>
-      <View className="flex-row items-center" style={{ marginTop: -10 }}>
+    <View className="items-center pb-2">
+      <View className="w-full flex-row items-center">
+        <View className="w-12" />
         <PressableSpring
           accessibilityLabel={`View tagged spend, ${count} transactions`}
           onPress={open}
-          className="flex-1 justify-center"
-          style={{ minHeight: 48 }}
+          className="min-h-12 flex-1 flex-row items-center justify-center gap-1"
         >
-          <Text
-            variant="caption"
-            className="text-on-hero opacity-70"
-          >{`Tagged spend · ${count} ${count === 1 ? "txn" : "txns"}`}</Text>
+          <Text variant="label" className="shrink text-center text-text-muted">
+            {`Tagged spend · ${count} ${count === 1 ? "txn" : "txns"}`}
+          </Text>
+          <ChevronRight size={16} className="text-text-muted" />
         </PressableSpring>
         <PressableSpring
           accessibilityLabel={hidden ? "Show amounts" : "Hide amounts"}
           onPress={toggle}
-          className="items-center justify-center"
-          style={{ width: 48, height: 48, marginRight: -10 }}
+          className="size-12 items-center justify-center rounded-full bg-surface"
         >
-          {hidden ? <EyeOff size={20} className="text-on-hero" /> : <Eye size={20} className="text-on-hero" />}
+          {hidden ? <EyeOff size={20} className="text-text" /> : <Eye size={20} className="text-text" />}
         </PressableSpring>
       </View>
-      <Money paise={total} size="hero" colorClass="text-on-hero" />
-      {!hidden && delta !== null && (
-        <View className="mt-3 flex-row items-center gap-1 self-start rounded-full bg-lime-soft px-3 py-1.5">
-          {delta !== 0 && <Arrow size={14} className="text-neem" />}
-          <Text
-            variant="caption"
-            className="font-sans-semibold text-neem"
-          >{`${delta > 0 ? "+" : ""}${delta}% vs ${prior}`}</Text>
-        </View>
+      <Money paise={total} size="overview" />
+      {!hidden && (coverage !== undefined || delta !== null) && (
+        <Text variant="label" className="mt-2 text-text-muted">
+          {coverage !== undefined ? `${coverage}% of spending tagged` : `${(delta ?? 0) > 0 ? "+" : ""}${delta}% vs ${prior}`}
+        </Text>
       )}
-      <View style={{ height: 1, backgroundColor: colors.onHero, opacity: 0.2, marginTop: 16 }} />
-      <View className="pt-3">
-        <Text
-          variant="caption"
-          className="text-on-hero opacity-85"
-        >{`${count} tagged  ·  ${items} ${items === 1 ? "item" : "items"}  ·  ${hidden ? "••••" : formatINR(fees)}\u00a0fees`}</Text>
-      </View>
-    </Card>
+      <Pressable accessibilityRole="button" accessibilityState={{expanded}} onPress={() => setExpanded(!expanded)}
+        className="min-h-12 justify-center px-4 active:opacity-60">
+        <Text variant="label" className="text-neem">{expanded ? "Hide details" : "View details"}</Text>
+      </Pressable>
+      {expanded && coverage !== undefined && !hidden && delta !== null && <Text variant="caption">{`${delta > 0 ? "+" : ""}${delta}% vs ${prior}`}</Text>}
+      {expanded && <Text variant="label" className="text-center text-text-muted">
+        {`${items} ${items === 1 ? "item" : "items"} · ${hidden ? "••••" : formatINR(fees)} fees`}
+      </Text>}
+    </View>
   );
 }
 

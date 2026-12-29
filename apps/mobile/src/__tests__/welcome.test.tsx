@@ -49,7 +49,7 @@ describe("Spec 02 onboarding navigation", () => {
 
   it("offers Skip on step 1 and navigates immediately to Home with defaults", async () => {
     const { getByRole, getByText } = await render(<Welcome />);
-    expect(getByText("Track what your UPI payments bought")).toBeTruthy();
+    expect(getByText("Know what your UPI payments actually bought")).toBeTruthy();
     await fireEvent.press(getByRole("button", { name: "Skip" }));
     expect(mockMutate).toHaveBeenCalledTimes(1);
     expect(router.replace).toHaveBeenCalledWith("/");
@@ -61,7 +61,7 @@ describe("Spec 02 onboarding navigation", () => {
     await fireEvent.press(getByRole("button", { name: "Next" }));
     expect(getByText("Your data stays on this phone")).toBeTruthy();
     await fireEvent.press(getByRole("button", { name: "Go back" }));
-    expect(getByText("Track what your UPI payments bought")).toBeTruthy();
+    expect(getByText("Know what your UPI payments actually bought")).toBeTruthy();
   });
 
   it("keeps restore available from the opening page and the last step", async () => {

@@ -132,7 +132,7 @@ export function TagSheet({
             </Text>
           </View>
         </View>
-        <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
+        <View className="items-center py-3"><Money paise={p.amountPaise} size="overview" credit={p.direction === "credit"} /></View>
         <DashedDivider className="mt-1" />
       </View>
 
@@ -162,7 +162,7 @@ export function TagSheet({
 
       {mode === "main" && p.direction !== "credit" && (
         <>
-          <Text variant="heading">What was this payment for?</Text>
+          <Text variant="heading">What did you buy?</Text>
           <View className="flex-row flex-wrap gap-2">
             {suggestions.map((s) => (
               <Chip

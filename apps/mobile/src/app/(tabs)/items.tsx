@@ -179,7 +179,7 @@ export default function Items() {
   const month = monthName(now, monthOffset);
   return (
     <SpringControls.Provider value>
-      <Screen
+      <Screen overview
         title="Items"
         showSettings={false}
         showBack={false}
@@ -207,6 +207,7 @@ export default function Items() {
             <>
               <TaggedSpend
                 summary={summary}
+                coverage={data.totalSpendPaise > 0 ? Math.round(100 * summary.total / data.totalSpendPaise) : undefined}
                 prior={monthName(now, monthOffset - 1).slice(0, 3)}
                 items={data.byItem.length}
                 fees={data.deliveryHandlingPaise}

@@ -154,6 +154,6 @@ describe("InboxCard decluttering & swipe actions", () => {
       />,
     );
     expect(ui.getByText("Nothing to tag")).toBeTruthy();
-    expect(ui.getByText("All caught up")).toBeTruthy();
+    expect(ui.queryByText("All caught up")).toBeNull();
   });
 });

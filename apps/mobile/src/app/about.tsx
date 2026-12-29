@@ -47,7 +47,7 @@ export default function AboutScreen() {
 
   return (
     <Screen title={SCREEN_COPY.about.title} subtitle={SCREEN_COPY.about.subtitle} showSettings={false}>
-      <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
+      <ScrollView contentContainerClassName="gap-5 px-5 pt-2 pb-10">
         <Card className="flex-row items-center gap-3.5">
           <KharchaMark size={56} />
           <View className="min-w-0 flex-1 gap-0.5">
