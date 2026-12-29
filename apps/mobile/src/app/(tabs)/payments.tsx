@@ -146,11 +146,6 @@ export default function Payments() {
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [filterSig, swipes]);
 
-  const dayHeaders = useMemo(
-    () => entries.flatMap((entry, index) => (entry.type === "day" ? [index] : [])),
-    [entries],
-  );
-
   const advCount = activeAdvancedCount(staged);
   const hasAnyFilter = advCount > 0 || staged.status !== undefined || query.trim().length > 0;
   const periodLabel = DATE_PRESETS.find((p) => p.id === staged.datePreset)?.label ?? "All time";
@@ -321,7 +316,6 @@ export default function Payments() {
         <FlashList
           ref={listRef}
           data={entries}
-          stickyHeaderIndices={dayHeaders}
           extraData={hidden}
           keyExtractor={(e) => e.key}
           getItemType={(e) => e.type}
@@ -336,7 +330,7 @@ export default function Payments() {
           }}
           renderItem={({ item: e }) =>
             e.type === "day" ? (
-              <View className="flex-row flex-wrap items-center justify-between gap-1 bg-canvas px-5 pb-2 pt-4">
+              <View className="flex-row flex-wrap items-center justify-between gap-1 bg-transparent px-5 pb-2 pt-4">
                 <Text variant="caption" className="font-sans-bold tracking-wide text-text-muted">
                   {e.label}
                 </Text>

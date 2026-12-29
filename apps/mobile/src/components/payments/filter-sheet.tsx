@@ -228,7 +228,12 @@ export function FilterSheet({onClose,
               Categories{draft.categoryIds.length ? ` (${draft.categoryIds.length} selected)` : ""}
             </Text>
             {categories.length > 6 && (
-              <SearchField value={catSearch} onChangeText={setCatSearch} placeholder="Search categories" />
+              <SearchField
+                value={catSearch}
+                onChangeText={setCatSearch}
+                placeholder="Search categories"
+                className="border border-border bg-surface"
+              />
             )}
             <View className="flex-row flex-wrap gap-2">
               {filteredCats.map((c) => (
@@ -246,7 +251,12 @@ export function FilterSheet({onClose,
             <View className="gap-2">
               <Text variant="label">Merchant</Text>
               {shops.length > 6 && (
-                <SearchField value={shopSearch} onChangeText={setShopSearch} placeholder="Search merchants" />
+                <SearchField
+                  value={shopSearch}
+                  onChangeText={setShopSearch}
+                  placeholder="Search merchants"
+                  className="border border-border bg-surface"
+                />
               )}
               <View className="flex-row flex-wrap gap-2">
                 {filteredShops.map((s) => (
@@ -284,7 +294,7 @@ export function FilterSheet({onClose,
                 keyboardType="numeric"
                 value={draft.minRupees}
                 onChangeText={(v) => setDraft((d) => ({ ...d, minRupees: v }))}
-                className="min-h-12 flex-1 rounded-input bg-surface-muted px-4 font-sans text-body text-text"
+                className="min-h-12 flex-1 rounded-input border border-border bg-surface px-4 font-sans text-body text-text"
               />
               <BottomSheetTextInput
                 accessibilityLabel="Maximum amount"
@@ -293,7 +303,7 @@ export function FilterSheet({onClose,
                 keyboardType="numeric"
                 value={draft.maxRupees}
                 onChangeText={(v) => setDraft((d) => ({ ...d, maxRupees: v }))}
-                className="min-h-12 flex-1 rounded-input bg-surface-muted px-4 font-sans text-body text-text"
+                className="min-h-12 flex-1 rounded-input border border-border bg-surface px-4 font-sans text-body text-text"
               />
             </View>
             {amountError && (

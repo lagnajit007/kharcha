@@ -44,19 +44,27 @@ export function WeeklySpend({ now, offset, totals }: { now: number; offset: numb
         </Text>
       </View>
 
+      {!hidden && weekTotal === 0 ? (
+        <Text variant="caption" className="text-text-muted">
+          No spending in {rangeLabel}.
+        </Text>
+      ) : null}
+
       {!hidden && (
         <View className="flex-row items-end gap-2">
-          <View className="h-32 justify-between pb-1 pr-1">
-            <Text variant="caption" className="text-text-faint" style={{ fontVariant: ["tabular-nums"] }}>
-              {formatINRCompact(peak)}
-            </Text>
-            <Text variant="caption" className="text-text-faint" style={{ fontVariant: ["tabular-nums"] }}>
-              {formatINRCompact(midTick)}
-            </Text>
-            <Text variant="caption" className="text-text-faint" style={{ fontVariant: ["tabular-nums"] }}>
-              {formatINRCompact(0)}
-            </Text>
-          </View>
+          {weekTotal > 0 && (
+            <View className="mb-[26px] h-32 justify-between pr-1">
+              <Text variant="caption" className="text-text-faint" style={{ fontVariant: ["tabular-nums"] }}>
+                {formatINRCompact(peak)}
+              </Text>
+              <Text variant="caption" className="text-text-faint" style={{ fontVariant: ["tabular-nums"] }}>
+                {formatINRCompact(midTick)}
+              </Text>
+              <Text variant="caption" className="text-text-faint" style={{ fontVariant: ["tabular-nums"] }}>
+                {formatINRCompact(0)}
+              </Text>
+            </View>
+          )}
 
           <ScrollView
             horizontal

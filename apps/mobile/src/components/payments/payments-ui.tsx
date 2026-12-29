@@ -254,6 +254,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
 
       <AppBottomSheetModal
         ref={formRef}
+        surfaceClassName="bg-canvas"
         snapPoints={["92%"]}
         enableDynamicSizing={false}
         onChange={(idx) => setFormOpen(idx >= 0)}
