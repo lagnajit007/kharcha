@@ -182,6 +182,7 @@ const tiles = {
 export type BreakdownRow = {
   key: string | number;
   label: string;
+  emoji?: string;
   fill: string;
   totalPaise: number;
   countLabel: string;
@@ -208,10 +209,12 @@ export function BreakdownLine({ row }: { row: BreakdownRow }) {
     : row.countLabel;
   const values = (
     <View className={stacked ? "flex-row flex-wrap items-center gap-2" : "items-end gap-1"}>
-      <Text variant="body-strong" className="text-neem">
+      <Text variant="body-strong" className="text-text" style={{ fontVariant: ["tabular-nums"] }}>
         {amount}
       </Text>
-      <Text variant="caption">{sharePct}%</Text>
+      <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
+        {sharePct}%
+      </Text>
     </View>
   );
   return (
@@ -232,7 +235,13 @@ export function BreakdownLine({ row }: { row: BreakdownRow }) {
           className={cn("absolute inset-0", row.fill.startsWith("bg-") ? row.fill : "bg-neem")}
           style={{ opacity: 0.18 }}
         />
-        <Icon size={20} className={tint} />
+        {row.emoji ? (
+          <Text style={{ fontSize: 20 }} maxFontSizeMultiplier={1.2}>
+            {row.emoji}
+          </Text>
+        ) : (
+          <Icon size={20} className={tint} />
+        )}
       </View>
       <View className="flex-1 gap-1">
         <View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-1">
@@ -248,7 +257,7 @@ export function BreakdownLine({ row }: { row: BreakdownRow }) {
           )}
         </View>
         <Text variant="caption">{detail}</Text>
-        {goal && (
+        {goal ? (
           <View className="overflow-hidden rounded-full bg-surface-muted" style={{ height: 6 }}>
             <View
               style={{
@@ -256,6 +265,13 @@ export function BreakdownLine({ row }: { row: BreakdownRow }) {
                 width: `${Math.min(100, pct)}%`,
                 backgroundColor: ratio >= 1 ? colors.sindoor : ratio >= 0.8 ? colors.haldi : colors.lime,
               }}
+            />
+          </View>
+        ) : (
+          <View className="overflow-hidden rounded-full bg-surface-muted" style={{ height: 6 }}>
+            <View
+              className={cn("rounded-full", row.fill.startsWith("bg-") ? row.fill : "bg-neem")}
+              style={{ height: 6, width: `${Math.min(100, Math.max(2, sharePct))}%` }}
             />
           </View>
         )}

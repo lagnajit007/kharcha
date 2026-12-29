@@ -183,6 +183,11 @@ export function FilterSheet({onClose,
           <View className="gap-2">
             <Text variant="label">Date range</Text>
             <View className="flex-row flex-wrap gap-2">
+              <Chip
+                label={globalMonthLabel}
+                selected={draft.useGlobalMonth}
+                onPress={() => setDraft((d) => ({ ...d, useGlobalMonth: true, datePreset: "all" }))}
+              />
               {DATE_PRESETS.map((p) => (
                 <Chip
                   key={p.id}
@@ -192,15 +197,6 @@ export function FilterSheet({onClose,
                 />
               ))}
             </View>
-            {!draft.useGlobalMonth && (
-              <Button
-                variant="tertiary"
-                size="md"
-                onPress={() => setDraft((d) => ({ ...d, useGlobalMonth: true, datePreset: "all" }))}
-              >
-                Back to {globalMonthLabel}
-              </Button>
-            )}
           </View>
 
           <View className="gap-2">
@@ -227,7 +223,7 @@ export function FilterSheet({onClose,
             <Text variant="label">
               Categories{draft.categoryIds.length ? ` (${draft.categoryIds.length} selected)` : ""}
             </Text>
-            {categories.length > 6 && (
+            {categories.length > 15 && (
               <SearchField
                 value={catSearch}
                 onChangeText={setCatSearch}

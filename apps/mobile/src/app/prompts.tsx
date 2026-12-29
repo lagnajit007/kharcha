@@ -110,9 +110,11 @@ export default function PromptsAndRules() {
                 ))}
               </View>
               {eveningInQuietHours && (
-                <Text variant="caption" className="text-haldi">
-                  Your quiet hours cover this time, so the reminder won&apos;t fire until quiet hours end.
-                </Text>
+                <View className="rounded-input bg-haldi-soft px-3 py-2">
+                  <Text variant="caption" className="text-neem">
+                    Your quiet hours cover this time, so the reminder won&apos;t fire until quiet hours end.
+                  </Text>
+                </View>
               )}
             </>
           )}

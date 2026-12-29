@@ -122,6 +122,7 @@ export default function Items() {
       ? data.byItem.map((i) => ({
           key: i.id,
           label: i.name,
+          emoji: itemEmoji(i.name, i.categoryName),
           totalPaise: i.totalPaise,
           countLabel: itemCaption(i.id, i.qty || i.count, i.totalPaise),
           sharePct: Math.max(1, Math.round((i.totalPaise / denominator) * 100)),
