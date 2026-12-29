@@ -57,6 +57,7 @@ export function toPaymentFilters(s: StagedFilters, query: string, now: number, m
 
 export function activeAdvancedCount(s: StagedFilters): number {
   let n = 0;
+  if (s.status !== undefined) n++;
   if (!s.useGlobalMonth) n++;
   if (s.direction) n++;
   if (s.categoryIds.length) n++;
@@ -143,20 +144,40 @@ export function FilterSheet({onClose,
       }}
     >
       <View className="flex-1">
-        <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pb-6">
+        <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pb-6 pt-2">
           <View className="flex-row items-center justify-between">
-            <Text variant="title">Filters</Text>
+            <Text variant="screen-title">Filters</Text>
             <Button
               variant="tertiary"
               size="md"
               onPress={() => {
-                setDraft({ ...EMPTY_STAGED_FILTERS, status: applied.status });
+                setDraft({ ...EMPTY_STAGED_FILTERS });
                 setCatSearch("");
                 setShopSearch("");
               }}
             >
               Reset
             </Button>
+          </View>
+
+          <View className="gap-2">
+            <Text variant="label">Status</Text>
+            <View className="flex-row flex-wrap gap-2">
+              {(
+                [
+                  [undefined, "All"],
+                  ["untagged", "To tag"],
+                  ["tagged", "Tagged"],
+                ] as const
+              ).map(([val, label]) => (
+                <Chip
+                  key={label}
+                  label={label}
+                  selected={draft.status === val}
+                  onPress={() => setDraft((d) => ({ ...d, status: val }))}
+                />
+              ))}
+            </View>
           </View>
 
           <View className="gap-2">
@@ -242,6 +263,19 @@ export function FilterSheet({onClose,
 
           <View className="gap-2">
             <Text variant="label">Amount (₹)</Text>
+            <View className="flex-row flex-wrap gap-2">
+              <Chip
+                label="₹500+"
+                selected={draft.minRupees === "500" && !draft.maxRupees.trim()}
+                onPress={() =>
+                  setDraft((d) =>
+                    d.minRupees === "500" && !d.maxRupees.trim()
+                      ? { ...d, minRupees: "", maxRupees: "" }
+                      : { ...d, minRupees: "500", maxRupees: "" },
+                  )
+                }
+              />
+            </View>
             <View className="flex-row gap-3">
               <BottomSheetTextInput
                 accessibilityLabel="Minimum amount"

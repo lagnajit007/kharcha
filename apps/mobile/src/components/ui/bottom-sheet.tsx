@@ -13,16 +13,13 @@ const backdrop = (props: React.ComponentProps<typeof BottomSheetBackdrop>) => (
 );
 
 const surface = ({ style }: BottomSheetBackgroundProps) => (
-  <View accessibilityViewIsModal style={style} className="rounded-t-sheet border-t border-border bg-surface-raised" />
+  <View accessibilityViewIsModal style={style} className="overflow-hidden rounded-t-sheet bg-surface-raised" />
 );
 
-const handle = () => (
-  <View className="items-center rounded-t-sheet bg-surface-raised py-3">
-    <View className="h-1 w-10 rounded-full bg-text-faint/40" />
-  </View>
-);
+/** Seamless top spacer without a contrasting strip or thin divider bar. */
+const seamlessHandle = () => <View className="h-3" />;
 
-/** Shared modal surface, drag handle, and Android system-back dismissal for all branded Kharcha sheets. */
+/** Shared modal surface and Android system-back dismissal for all branded Kharcha sheets. */
 export const AppBottomSheetModal = forwardRef<BottomSheetModal, BottomSheetModalProps>(
   ({ onChange, ...props }, ref) => {
     const motion = useMotionEnabled();
@@ -63,7 +60,7 @@ export const AppBottomSheetModal = forwardRef<BottomSheetModal, BottomSheetModal
         onChange={handleChange}
         backdropComponent={backdrop}
         backgroundComponent={surface}
-        handleComponent={handle}
+        handleComponent={seamlessHandle}
       />
     );
   },

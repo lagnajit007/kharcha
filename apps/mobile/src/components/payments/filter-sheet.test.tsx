@@ -56,12 +56,12 @@ jest.mock("@/db/provider", () => ({
   },
 }));
 
-describe("FilterSheet deduplication", () => {
+describe("FilterSheet consolidated sections", () => {
   beforeEach(() => {
     mockDismiss.mockReset();
   });
 
-  it("omits duplicate Status chip group and preserves applied.status on Reset", async () => {
+  it("includes section-wise Status and ₹500+ quick filter, and Reset clears all staged filters", async () => {
     const sheetRef = createRef<BottomSheetModal>() as React.MutableRefObject<BottomSheetModal | null>;
     sheetRef.current = { dismiss: mockDismiss } as unknown as BottomSheetModal;
 
@@ -78,17 +78,15 @@ describe("FilterSheet deduplication", () => {
       <FilterSheet sheetRef={sheetRef} applied={applied} query="" onApply={onApply} />,
     );
 
-    expect(ui.queryByText("Status")).toBeNull();
-    expect(ui.queryByText("To tag")).toBeNull();
-    expect(ui.queryByText("Tagged")).toBeNull();
+    expect(ui.getByText("Status")).toBeTruthy();
+    expect(ui.getByText("To tag")).toBeTruthy();
+    expect(ui.getByText("Tagged")).toBeTruthy();
+    expect(ui.getByText("₹500+")).toBeTruthy();
 
     await fireEvent.press(ui.getByRole("button", { name: "Reset" }));
     await fireEvent.press(ui.getByRole("button", { name: /Show 5 payments/ }));
 
-    expect(onApply).toHaveBeenCalledWith({
-      ...EMPTY_STAGED_FILTERS,
-      status: "untagged",
-    });
+    expect(onApply).toHaveBeenCalledWith(EMPTY_STAGED_FILTERS);
     expect(mockDismiss).toHaveBeenCalledTimes(1);
   });
 });

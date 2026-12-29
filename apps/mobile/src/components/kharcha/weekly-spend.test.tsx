@@ -8,9 +8,9 @@ const chart = <WeeklySpend now={now} offset={0} totals={{ "2026-12-01": 12345 }}
 it("selects an elapsed day, including zero-spend days", async () => {
   const ui = await render(chart);
   expect(ui.getAllByRole("button")).toHaveLength(2);
-  expect(ui.getByText(/₹0/)).toBeTruthy();
+  expect(ui.getByText(/· ₹0$/)).toBeTruthy();
   await fireEvent.press(ui.getByRole("button", { name: /₹123.45/ }));
-  expect(ui.getByText(/₹123.45/)).toBeTruthy();
+  expect(ui.getByText(/· ₹123.45$/)).toBeTruthy();
 });
 
 it("hides both bar heights and spoken values", async () => {

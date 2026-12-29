@@ -41,7 +41,8 @@ import { GoalCard } from "@/components/kharcha/goal-card";
 
 import { useMonthPeriod } from "@/components/period/month-period";
 
-const TAGGED_NEEDED = 5;
+const TAGGED_NEEDED = 1;
+const TRENDS_HINT_AT = 5;
 const MAX_VISIBLE_ROWS = 5;
 
 type Tab = "item" | "category" | "shop" | "app";
@@ -83,6 +84,7 @@ export default function Items() {
   const allCategories = useQuery(listCategories);
 
   const left = Math.max(TAGGED_NEEDED - tagged, 0);
+  const moreForTrends = Math.max(TRENDS_HINT_AT - tagged, 0);
   const denominator = Math.max(data.totalSpendPaise, 1);
 
   const current = monthRange(now, monthOffset);
@@ -213,6 +215,11 @@ export default function Items() {
                 fees={data.deliveryHandlingPaise}
                 open={() => router.navigate({ pathname: "/payments", params: { status: "tagged" } })}
               />
+              {moreForTrends > 0 && (
+                <Text variant="caption" className="text-center text-text-muted">
+                  Tag {moreForTrends} more {moreForTrends === 1 ? "payment" : "payments"} for fuller trends
+                </Text>
+              )}
               <SegmentedControl
                 options={TABS}
                 value={tab}

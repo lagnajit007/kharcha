@@ -53,13 +53,8 @@ import { Screen } from "@/components/ui/screen";
 import { Copy, EllipsisVertical, Pencil, Trash2 } from "@/components/ui/icons";
 
 type ListEntry =
-  { type: "day"; key: string; label: string; total: number } | { type: "payment"; key: string; payment: Row };
-
-const STATUS_TABS = [
-  { id: undefined, label: "All" },
-  { id: "untagged", label: "To tag" },
-  { id: "tagged", label: "Tagged" },
-] as const;
+  | { type: "day"; key: string; label: string; total: number }
+  | { type: "payment"; key: string; payment: Row; isFirstInDay: boolean; isLastInDay: boolean };
 
 /**
  * Payments (DESIGN_RULES §6–§7): search, status segments, compact date-period control, and
@@ -133,7 +128,15 @@ export default function Payments() {
     for (const g of groupByDay(rows, now)) {
       const total = dailyTotals[g.key] ?? 0;
       out.push({ type: "day", key: `d${g.key}`, label: g.label, total });
-      for (const p of g.items) out.push({ type: "payment", key: `p${p.id}`, payment: p });
+      g.items.forEach((p, idx) =>
+        out.push({
+          type: "payment",
+          key: `p${p.id}`,
+          payment: p,
+          isFirstInDay: idx === 0,
+          isLastInDay: idx === g.items.length - 1,
+        }),
+      );
     }
     return out;
   }, [rows, now, dailyTotals]);
@@ -154,6 +157,13 @@ export default function Payments() {
 
   const activeChips = useMemo(() => {
     const list: { key: string; label: string; clear: () => void }[] = [];
+    if (staged.status) {
+      list.push({
+        key: "status",
+        label: `${staged.status === "untagged" ? "To tag" : "Tagged"} ×`,
+        clear: () => setStaged((s) => ({ ...s, status: undefined })),
+      });
+    }
     if (!staged.useGlobalMonth) {
       list.push({
         key: "date",
@@ -223,11 +233,6 @@ export default function Payments() {
   }, [staged, periodLabel, categories, shops, items]);
 
   const showEmpty = !anyPayments;
-  const toTagCount = useQuery((db) => countPayments(db, { ...sqlFilters, status: "untagged" }), [sqlFilters]);
-  const quickAmount = staged.minRupees === "500" && !staged.maxRupees;
-  const extraChips = activeChips.filter(c =>
-    !(c.key === "amount" && quickAmount) &&
-    !(c.key === "app" && (staged.upiApp === "gpay" || staged.upiApp === "phonepe")));
   return (
     <Screen overview
       title="Payments"
@@ -248,44 +253,12 @@ export default function Payments() {
     >
       {!showEmpty && (
       <View className="gap-3 px-5 pb-3">
-        <SearchField value={query} onChangeText={setQuery} placeholder="Search merchant, item or note" />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="items-center gap-2">
-          {STATUS_TABS.slice(0,2).map(({id,label}) => {
-            const selected = id ? staged.status === id : !hasAnyFilter;
-            return <Pressable key={label} accessibilityRole="tab" accessibilityLabel={label}
-              accessibilityState={{selected}} onPress={() => {
-                if (!id) { setQuery(""); setStaged(EMPTY_STAGED_FILTERS); }
-                else setStaged(s => ({...s,status:s.status === id ? undefined : id}));
-              }}
-              className={cn("min-h-12 min-w-12 justify-center rounded-full px-4 active:opacity-75",selected ? "bg-lime" : "border border-border bg-surface")}>
-              <Text variant="label" className={selected ? "text-on-lime" : "text-text"}>{id && toTagCount ? `To tag (${toTagCount})` : label}</Text>
-            </Pressable>;
-          })}
-          {(["gpay","phonepe"] as const).map(app => <Chip key={app} label={app === "gpay" ? "GPay" : "PhonePe"}
-            selected={staged.upiApp === app} onPress={() => setStaged(s=>({...s, upiApp:s.upiApp===app ? undefined : app}))} />)}
-          <Chip label="₹500+" selected={quickAmount} onPress={()=>setStaged(s=>({...s,minRupees:quickAmount ? "" : "500",maxRupees:""}))} />
-          <Chip label="Tagged" selected={staged.status==="tagged"} onPress={()=>setStaged(s=>({...s,status:s.status==="tagged"?undefined:"tagged"}))} />
-        </ScrollView>
-
-        {extraChips.length > 0 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
-            {extraChips.map((c) => (
-              <Chip key={c.key} label={c.label} accessibilityHint="Remove filter" suggested onPress={c.clear} />
-            ))}
-            <Chip label="Clear all" onPress={() => setStaged(EMPTY_STAGED_FILTERS)} />
-          </ScrollView>
-        )}
-
-        <View className="flex-row items-center justify-between gap-2">
-          <Text accessibilityLiveRegion="polite" variant="caption" testID="results-summary" className="shrink">
-            {rows.length < totalCount
-              ? `Showing ${rows.length} of ${totalCount} payments`
-              : `${totalCount} ${totalCount === 1 ? "payment" : "payments"}`}
-          </Text>
-
+        <View className="flex-row items-center gap-2">
+          <View className="flex-1">
+            <SearchField value={query} onChangeText={setQuery} placeholder="Search merchant, item or note" />
+          </View>
           <Pressable
             accessibilityRole="button"
-            hitSlop={{ top: 4, bottom: 4 }}
             accessibilityLabel={advCount ? `Filters, ${advCount} active` : "Filters"}
             onPress={() => {
               swipes.close();
@@ -294,32 +267,44 @@ export default function Payments() {
               filterSheetRef.current?.present();
             }}
             className={cn(
-              "my-1 min-h-compact flex-row items-center gap-1.5 rounded-full border border-transparent px-3 active:opacity-75",
-              advCount > 0 ? "bg-lime" : "border-border bg-surface",
+              "relative h-12 w-12 shrink-0 items-center justify-center rounded-full border active:opacity-75",
+              advCount > 0 ? "border-transparent bg-lime" : "border-border bg-surface",
             )}
           >
             <KharchaAnimatedIcon
               name="SlidersHorizontal"
               active={filterActive}
               size={20}
-              color={advCount ? colors.onLime : colors.textMuted}
+              color={advCount ? colors.onLime : colors.text}
             />
-            <Text variant="label" className={advCount > 0 ? "text-on-lime" : "text-text"}>
-              Filters
-            </Text>
             {advCount > 0 && (
               <Animated.View
                 key={advCount}
                 entering={motion ? FadeIn.duration(MOTION.chipSelectMs) : undefined}
-                className="min-h-6 min-w-6 items-center justify-center rounded-full bg-on-lime px-1.5"
+                className="absolute -right-0.5 -top-0.5 min-h-5 min-w-5 items-center justify-center rounded-full bg-on-lime px-1"
               >
-                <Text variant="caption" className="font-sans-bold text-lime">
+                <Text variant="caption" className="font-sans-bold text-lime" maxFontSizeMultiplier={1}>
                   {advCount}
                 </Text>
               </Animated.View>
             )}
           </Pressable>
         </View>
+
+        {activeChips.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+            {activeChips.map((c) => (
+              <Chip key={c.key} label={c.label} accessibilityHint="Remove filter" suggested onPress={c.clear} />
+            ))}
+            <Chip label="Clear all" onPress={() => setStaged(EMPTY_STAGED_FILTERS)} />
+          </ScrollView>
+        )}
+
+        <Text accessibilityLiveRegion="polite" variant="caption" testID="results-summary" className="px-1">
+          {rows.length < totalCount
+            ? `Showing ${rows.length} of ${totalCount} payments`
+            : `${totalCount} ${totalCount === 1 ? "payment" : "payments"}`}
+        </Text>
       </View>
       )}
 
@@ -349,7 +334,7 @@ export default function Payments() {
               setPaging({ sig: filterSig, limit: limit + 150 });
             }
           }}
-          renderItem={({ item: e, index }) =>
+          renderItem={({ item: e }) =>
             e.type === "day" ? (
               <View className="flex-row flex-wrap items-center justify-between gap-1 bg-canvas px-5 pb-2 pt-4">
                 <Text variant="caption" className="font-sans-bold tracking-wide text-text-muted">
@@ -360,12 +345,18 @@ export default function Payments() {
                 </Text>
               </View>
             ) : (
-              <View className="px-5">
+              <View
+                className={cn(
+                  "mx-5 overflow-hidden border-x border-border bg-surface",
+                  e.isFirstInDay && "rounded-t-card border-t",
+                  e.isLastInDay && "rounded-b-card border-b",
+                )}
+              >
                 <SwipeEdit group={swipes} identity={e.key} onEdit={() => openEdit(e.payment)}>
                   <TransactionRow
                     payment={e.payment}
                     onPress={openDetail}
-                    showDivider={entries[index + 1]?.type === "payment"}
+                    showDivider={!e.isLastInDay}
                     actions={
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>

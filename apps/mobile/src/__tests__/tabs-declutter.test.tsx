@@ -386,18 +386,24 @@ describe("Main tab decluttering & deduplication contracts", () => {
     expect(ui.queryByRole("button", { name: /Settings/ })).toBeNull();
     expect(ui.queryByRole("button", { name: "Go back" })).toBeNull();
     expect(ui.getByRole("button", { name: "Choose month, December" })).toBeTruthy();
-    expect(ui.getByRole("tab", { name: "To tag" })).toBeTruthy();
+    expect(ui.queryByRole("tab", { name: "To tag" })).toBeNull();
     expect(ui.getByRole("button", { name: "Filters" })).toBeTruthy();
   });
 
-  it("Items omits RecapGroup and bottom Manage items/Prompts clutter, keeps MonthPill and header search", async () => {
+  it("Items unlocks at 1 tagged payment with a quiet hint until 5, and omits RecapGroup clutter", async () => {
+    mockItemsTaggedCount = 0;
+    const emptyUi = await render(<Items />);
+    expect(emptyUi.queryByRole("button", { name: /Choose month/ })).toBeNull();
+
     mockItemsTaggedCount = 2;
-    const gatedUi = await render(<Items />);
-    expect(gatedUi.queryByRole("button", { name: /Choose month/ })).toBeNull();
+    const earlyUi = await render(<Items />);
+    expect(earlyUi.getByRole("button", { name: "Choose month, December" })).toBeTruthy();
+    expect(earlyUi.getByText(/Tag 3 more payments for fuller trends/)).toBeTruthy();
 
     mockItemsTaggedCount = 8;
     const ui = await render(<Items />);
     expect(ui.getByRole("button", { name: "Choose month, December" })).toBeTruthy();
+    expect(ui.queryByText(/for fuller trends/)).toBeNull();
     expect(ui.queryByText("Monthly recap")).toBeNull();
     expect(ui.queryByText(/Tag .* more/)).toBeNull();
     expect(ui.queryByText("Manage items")).toBeNull();
