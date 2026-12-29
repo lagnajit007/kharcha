@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import {RowLink} from "@/components/ui/RowLink";
+import {useDockPadding} from "@/components/navigation/dock";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { BottomSheetModal, BottomSheetView } from "@gorhom/bottom-sheet";
@@ -25,7 +27,7 @@ import {
   type PaymentRow,
 } from "@/db/repo";
 import { formatINR, formatINRCompact } from "@/lib/money";
-import { dayLabel, formatTime, istDayKey, monthName, summaryAsOf } from "@/lib/days";
+import { isRecapWindow,dayLabel, formatTime, istDayKey, monthName, summaryAsOf } from "@/lib/days";
 import { BETA_FEATURES } from "@/lib/features";
 import {
   BACKUP_REMINDER_DISMISSED_AT_KEY,
@@ -38,6 +40,7 @@ import { dismissBalanceGap, listPendingBalanceGaps } from "@/capture/balance-gap
 import { batteryRestricted, hasSmsPermission, openBatterySettings } from "@/capture/sms";
 import {
   excludeToTagFromRecent,
+  pickHomeNotice,
   shouldShowSmsGapBanner,
   shouldShowSwipeHint,
   SMS_GAP_DISMISSED_AT_KEY,
@@ -49,13 +52,14 @@ import { TransactionRow } from "@/components/kharcha/transaction-row";
 import { MoneyCard } from "@/components/kharcha/money-card";
 import { InboxCard } from "@/components/kharcha/inbox-card";
 import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
-import { Button, Card, DashedDivider, Divider, Empty, Text, TextButton, cn } from "@/components/ui/primitives";
+import { Button, Card, DashedDivider, Empty, IconButton, Text, TextButton, cn } from "@/components/ui/primitives";
+import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { Screen } from "@/components/ui/screen";
-import { Check, X } from "@/components/ui/icons";
+import { Check, Eye, EyeOff, X } from "@/components/ui/icons";
 import { useMonthPeriod } from "@/components/period/month-period";
-import { BrandLockup } from "@/components/kharcha/brand-lockup";
 
-const RECENT_ROWS = 5;
+const RECENT_ROWS = 7;
+const TO_TAG_ROWS = 3;
 
 function countTimesLabel(n: number): string {
   return n === 1 ? "1 time" : `${n} times`;
@@ -67,18 +71,16 @@ function deltaLabel(current: number, previous: number): string | null {
   return `${diff > 0 ? "▲" : "▼"} ${formatINRCompact(Math.abs(diff))}`;
 }
 
-/**
- * Home (§2.1): single-row header, Hero MoneyCard with inline month pill & progress bar,
- * To-tag row/card, 2 whole-tappable stat tiles, conditional Owed card with timeline, and Recent (max 5).
- */
 export default function Home() {
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const { mutate } = useDb();
   const capture = useCapture();
   const insets = useSafeAreaInsets();
   const { openAdd, openDetail, notify, isPendingDelete } = usePaymentsUi();
   const now = useNow();
-  const { monthOffset, isSwitchingMonth, openMonthPicker } = useMonthPeriod();
+  const paddingBottom=useDockPadding(); const { monthOffset, isSwitchingMonth, openMonthPicker } = useMonthPeriod();
   const [timelineOwed, setTimelineOwed] = useState<PaymentRow | null>(null);
+  const [showAllOwed, setShowAllOwed] = useState(false);
   const timelineSheetRef = useRef<BottomSheetModal>(null);
 
   const totalPayments = useQuery((db) => countPayments(db));
@@ -112,13 +114,17 @@ export default function Home() {
     else timelineSheetRef.current?.dismiss();
   }, [timelineOwed]);
 
-  const s = useQuery((db) => monthSummary(db, summaryAsOf(now), monthOffset), [now, monthOffset]);
+  // Reserve enough rows to exclude the payments already visible in To tag.
+  const s = useQuery(
+    (db) => monthSummary(db, summaryAsOf(now), monthOffset, RECENT_ROWS + TO_TAG_ROWS),
+    [now, monthOffset],
+  );
   const prevSummary = useQuery(
     (db) => (s.lastMonthPaise > 0 ? monthSummary(db, summaryAsOf(now), monthOffset - 1) : null),
     [now, monthOffset, s.lastMonthPaise],
   );
   const toTagCount = useQuery(countToTag);
-  const toTagRaw = useQuery((db) => listToTag(db, 3));
+  const toTagRaw = useQuery((db) => listToTag(db, TO_TAG_ROWS));
   const toTag = toTagRaw.filter((p) => !isPendingDelete(p.id));
   const tops = useQuery((db) => new Map(toTagRaw.map((p) => [p.id, tagSuggestions(db, p.id, 1)[0] ?? null])), [toTagRaw]);
   const owed = useQuery(listOwedToMe);
@@ -149,29 +155,27 @@ export default function Home() {
     }
   }, [hasSwiped, mutate, swipeHintSessions, toTag.length]);
 
+  const activeNotice = pickHomeNotice({
+    hasBalanceGap: Boolean(balanceGaps[0]),
+    showBatteryTip,
+    showSmsGapBanner,
+    showBackupReminder,
+  });
+  const { hidden: amountsHidden, toggle } = useHideAmounts();
+
   if (totalPayments === 0 && !owedRows.length) {
     return (
-      <Screen title="kharcha" headerBrand={<BrandLockup showBadge={false} />} bottomInset={false}>
-        <ScrollView contentContainerClassName="flex-grow justify-center px-2 pb-24" showsVerticalScrollIndicator={false}>
-          <Empty
-            layout="centered"
-            illustration="emptyHomeSms"
-            title="Add your first payment"
-            body={
-              BETA_FEATURES.smsCapture
-                ? "Add payments yourself, or fill them automatically from supported bank SMS."
-                : "Add payments yourself and tag what each one bought."
-            }
-            action={
-              <View className="flex-row flex-wrap items-center justify-center gap-3 pt-1">
-                <Button onPress={() => openAdd()}>Add payment</Button>
-                {BETA_FEATURES.smsCapture && (
-                  <Button variant="secondary" onPress={() => router.push("/capture")}>
-                    Fill automatically
-                  </Button>
-                )}
-              </View>
-            }
+      <Screen overview title="Home" bottomInset={false}>
+        <ScrollView contentContainerStyle={{ paddingBottom }} contentContainerClassName="flex-grow justify-center px-5" showsVerticalScrollIndicator={false}>
+          <Empty layout="centered" illustration="emptyHomeSms"
+            title={BETA_FEATURES.smsCapture ? "See what your UPI payments bought" : "Add your first payment"}
+            body={BETA_FEATURES.smsCapture ? "Turn supported bank SMS into payments on this phone, then tag what you bought." : "Record a payment and tag what you bought."}
+            action={<View className="w-full gap-2">
+              {BETA_FEATURES.smsCapture && <Button onPress={() => router.push("/capture")}>Set up SMS capture</Button>}
+              <Button variant={BETA_FEATURES.smsCapture ? "tertiary" : "primary"} onPress={() => openAdd()}>
+                {BETA_FEATURES.smsCapture ? "Add a payment manually" : "Add payment"}
+              </Button>
+            </View>}
           />
         </ScrollView>
       </Screen>
@@ -185,73 +189,101 @@ export default function Home() {
   const catDelta = topCat ? deltaLabel(topCat.totalPaise, prevTopCatPaise) : null;
   const itemDelta = topItem ? deltaLabel(topItem.totalPaise, prevTopItemPaise) : null;
 
+  const hasInboxBlock = toTag.length > 0 || monthOffset === 0;
+  const showRecapBanner = BETA_FEATURES.monthlyRecap && monthOffset === 0 && isRecapWindow(now) && !activeNotice;
+  const extraBlocks =
+    (activeNotice ? 1 : 0) +
+    (showRecapBanner ? 1 : 0) +
+    (hasInboxBlock ? 1 : 0) +
+    (owedRows.length > 0 ? 1 : 0) +
+    (recentRows.length > 0 ? 1 : 0);
+  // Enforce the 5-block cap (Hero + at most 4 other blocks).
+  const showTopTiles = Boolean((topCat || topItem) && 1 + extraBlocks < 5);
+
   return (
-    <Screen title="kharcha" headerBrand={<BrandLockup showBadge={false} />} bottomInset={false}>
+    <Screen overview
+      title="Home"
+      headerRight={
+        <View className="ml-auto">
+          <IconButton outlined label={amountsHidden ? "Show amounts" : "Hide amounts"} onPress={toggle}>
+            {amountsHidden ? <EyeOff size={20} className="text-text" /> : <Eye size={20} className="text-text" />}
+          </IconButton>
+        </View>
+      }
+      bottomInset={false}
+    >
       <ScrollView
+        ref={scroll}
         style={{ opacity: isSwitchingMonth ? 0.6 : 1 }}
-        contentContainerClassName="gap-3 px-5 pb-12"
+        contentContainerStyle={{ paddingBottom }}
+        contentContainerClassName="gap-5 px-5 pt-3"
         showsVerticalScrollIndicator={false}
       >
         <MoneyCard
           monthLabel={monthName(now, monthOffset)}
+          monthOffset={monthOffset}
           thisMonthPaise={s.thisMonthPaise}
           lastMonthPaise={s.lastMonthPaise}
           lastMonthLabel={monthName(now, monthOffset - 1)}
           hasHistoryBeforePrevious={s.hasHistoryBeforePrevious}
-          refundPaise={s.refundPaise}
-          refundsExceedSpend={s.refundsExceedSpend}
           currentMonth={monthOffset === 0}
-          now={now}
           onPressMonth={openMonthPicker}
-          onPress={() => router.navigate("/payments")}
+          onPress={() => router.push(BETA_FEATURES.monthlyRecap ? "/recap?period=selected" : "/payments")}
         />
 
-        {showBatteryTip && (
-          <View className="gap-2 rounded-card border border-border bg-surface p-4">
+        {showRecapBanner && (
+          <Card className="p-0 overflow-hidden">
+            <RowLink
+              label={`${monthName(now, -1)} recap`}
+              subtitle="Top items, drops, and delivery charges"
+              onPress={() => router.push("/recap?period=previous")}
+            />
+          </Card>
+        )}
+        {activeNotice === "batteryTip" && (
+          <View className="gap-2 rounded-input bg-surface-muted p-4">
             <View className="flex-row items-start justify-between gap-2">
               <View className="flex-1 gap-1">
-                <Text variant="body-strong">Allow background SMS capture</Text>
-                <Text variant="caption">
+                <Text variant="body-strong">
+                  Allow background SMS capture
+                </Text>
+                <Text variant="caption" className="text-text-muted">
                   Android battery optimization may pause SMS capture while Kharcha is closed.
                 </Text>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss battery tip"
+              <IconButton
+                label="Dismiss battery tip"
+                icon={<X size={18} className="text-text-muted" />}
                 onPress={() => mutate((db) => setSetting(db, "capture.batteryTipDismissed", "1"))}
-                className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
-              >
-                <X size={16} className="text-text-muted" />
-              </Pressable>
+              />
             </View>
-            <Button size="md" variant="secondary" onPress={openBatterySettings}>
+            <Button size="md" variant="secondary" className="self-start border-transparent bg-surface" onPress={openBatterySettings}>
               Open battery settings
             </Button>
           </View>
         )}
 
-        {balanceGaps[0] && (
-          <View className="gap-2 rounded-card bg-haldi-soft p-4">
+        {activeNotice === "balanceGap" && balanceGaps[0] && (
+          <View className="gap-2 rounded-input bg-surface-muted p-4">
             <View className="flex-row items-start justify-between gap-2">
-              <View className="flex-1 gap-0.5">
+              <View className="flex-1 gap-1">
                 <Text variant="body-strong">
-                  {formatINR(balanceGaps[0].missingPaise)} left your account (••{balanceGaps[0].last4}). Add it?
+                  {amountsHidden ? "Missing payment detected" : `${formatINR(balanceGaps[0].missingPaise)} left account (••${balanceGaps[0].last4})`}
                 </Text>
-                <Text variant="caption">
+                <Text variant="caption" className="text-text-muted">
                   Your bank balance dropped between messages without a matching payment record.
                 </Text>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss missing payment suggestion"
+              <IconButton
+                label="Dismiss missing payment suggestion"
+                icon={<X size={18} className="text-text-muted" />}
                 onPress={() => mutate((db) => dismissBalanceGap(db, balanceGaps[0]!.id))}
-                className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
-              >
-                <X size={16} className="text-text-muted" />
-              </Pressable>
+              />
             </View>
             <Button
               size="md"
+              variant="secondary"
+              className="self-start border-transparent bg-surface"
               onPress={() => {
                 const gap = balanceGaps[0]!;
                 mutate((db) => dismissBalanceGap(db, gap.id));
@@ -263,50 +295,46 @@ export default function Home() {
           </View>
         )}
 
-        {showSmsGapBanner && (
-          <View className="flex-row items-center justify-between gap-2 rounded-card border border-border bg-surface px-4 py-2.5">
+        {activeNotice === "smsGap" && (
+          <View className="flex-row items-center justify-between gap-2 rounded-card bg-surface-muted px-4 py-2.5">
             <Text variant="caption" className="flex-1 text-text-muted">
               No bank SMS captured lately. Add payments yourself anytime.
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Dismiss reminder"
+            <IconButton
+              label="Dismiss reminder"
+              icon={<X size={18} className="text-text-muted" />}
               onPress={() => mutate((db) => setSetting(db, SMS_GAP_DISMISSED_AT_KEY, String(now)))}
-              className="h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
-            >
-              <X size={16} className="text-text-muted" />
-            </Pressable>
+            />
           </View>
         )}
 
-        {showBackupReminder && (
-          <View className="gap-2 rounded-card border border-border bg-surface p-4">
+        {activeNotice === "backupReminder" && (
+          <View className="rounded-input bg-surface-muted px-4 pt-3 pb-1">
             <View className="flex-row items-start justify-between gap-2">
-              <View className="flex-1 gap-0.5">
-                <Text variant="body-strong">Back up your Kharcha data</Text>
-                <Text variant="caption">
-                  No encrypted backup saved recently. A forgotten recovery phrase or password cannot be reset.
+              <View className="flex-1 gap-1">
+                <Text variant="body-strong">
+                  {lastBackupAt ? "Time for a fresh backup" : "No encrypted backup yet"}
+                </Text>
+                <Text variant="caption" className="text-text-muted">
+                  Save an encrypted copy to restore if this phone is lost or reset.
                 </Text>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Dismiss backup reminder"
+              <IconButton
+                label="Dismiss backup reminder"
+                icon={<X size={18} className="text-text-muted" />}
                 onPress={() => mutate((db) => setSetting(db, BACKUP_REMINDER_DISMISSED_AT_KEY, String(now)))}
-                className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
-              >
-                <X size={16} className="text-text-muted" />
-              </Pressable>
+              />
             </View>
-            <Button
-              size="md"
-              variant="secondary"
+            <TextButton
+              chevron
+              className="self-start px-0"
               onPress={() => {
                 mutate((db) => setSetting(db, BACKUP_REMINDED_AT_KEY, String(now)));
                 router.push("/backup");
               }}
             >
               Back up now
-            </Button>
+            </TextButton>
           </View>
         )}
 
@@ -349,12 +377,12 @@ export default function Home() {
           }}
         />
 
-        {(topCat || topItem) && (
+        {showTopTiles && (topCat || topItem) && (
           <View className="flex-row gap-3">
             {topCat && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Top category: ${topCat.name}, ${formatINR(topCat.totalPaise)}`}
+                accessibilityLabel={amountsHidden ? `Top category: ${topCat.name}` : `Top category: ${topCat.name}, ${formatINR(topCat.totalPaise)}`}
                 onPress={() => router.navigate({ pathname: "/payments", params: { categoryId: String(topCat.id) } })}
                 className="flex-1 justify-between gap-2 rounded-card border border-border bg-surface p-4 active:bg-surface-muted/60"
               >
@@ -370,14 +398,12 @@ export default function Home() {
                   </View>
                   <View className="flex-row flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                     <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
-                      {formatINRCompact(topCat.totalPaise)}
+                      {amountsHidden ? "₹••••" : formatINRCompact(topCat.totalPaise)}
                     </Text>
-                    {catDelta ? (
-                      <View className="rounded-full bg-surface-muted px-2 py-0.5">
-                        <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
-                          {catDelta}
-                        </Text>
-                      </View>
+                    {catDelta && !amountsHidden ? (
+                      <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
+                        {catDelta}
+                      </Text>
                     ) : null}
                   </View>
                 </View>
@@ -386,7 +412,11 @@ export default function Home() {
             {topItem && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Top item: ${topItem.name}, ${formatINR(topItem.totalPaise)}, ${countTimesLabel(topItem.count)}`}
+                accessibilityLabel={
+                  amountsHidden
+                    ? `Top item: ${topItem.name}, ${countTimesLabel(topItem.count)}`
+                    : `Top item: ${topItem.name}, ${formatINR(topItem.totalPaise)}, ${countTimesLabel(topItem.count)}`
+                }
                 onPress={() => router.push(`/item/${topItem.id}` as never)}
                 className="flex-1 justify-between gap-2 rounded-card border border-border bg-surface p-4 active:bg-surface-muted/60"
               >
@@ -399,18 +429,16 @@ export default function Home() {
                   </Text>
                   <View className="flex-row flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                     <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
-                      {formatINRCompact(topItem.totalPaise)}
+                      {amountsHidden ? "₹••••" : formatINRCompact(topItem.totalPaise)}
                     </Text>
                     <View className="flex-row items-center gap-1">
                       <Text variant="caption" numberOfLines={1}>
                         {countTimesLabel(topItem.qty > topItem.count ? topItem.qty : topItem.count)}
                       </Text>
-                      {itemDelta ? (
-                        <View className="rounded-full bg-surface-muted px-1.5 py-0.5">
-                          <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
-                            {itemDelta}
-                          </Text>
-                        </View>
+                      {itemDelta && !amountsHidden ? (
+                        <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
+                          {itemDelta}
+                        </Text>
                       ) : null}
                     </View>
                   </View>
@@ -421,19 +449,31 @@ export default function Home() {
         )}
 
         {owedRows.length > 0 && (
-          <Card className="gap-2">
-            <View className="flex-row items-center justify-between gap-2">
-              <Text variant="heading">Owed to me</Text>
-              <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
-                {formatINR(owed.totalPaise)}
-              </Text>
-            </View>
-            {owedRows.slice(0, 3).map((o, i, arr) => (
-              <View key={o.id}>
-                <TransactionRow payment={o} onPress={setTimelineOwed} />
-                {i < arr.length - 1 && <Divider className="mx-2" />}
+          <Card className="gap-1">
+            <View className="flex-row items-center justify-between gap-2 pb-1">
+              <View className="gap-0.5">
+                <Text variant="heading">Owed to me</Text>
+                <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
+                  {amountsHidden ? "₹•••• pending" : `${formatINR(owed.totalPaise)} pending`}
+                </Text>
               </View>
+              <TextButton chevron accessibilityLabel="View all owed splits" onPress={() => router.push("/owed" as never)}>
+                View all
+              </TextButton>
+            </View>
+            {(showAllOwed ? owedRows : owedRows.slice(0, 3)).map((o, i, arr) => (
+              <TransactionRow
+                key={o.id}
+                payment={o}
+                onPress={setTimelineOwed}
+                showDivider={i < arr.length - 1}
+              />
             ))}
+            {owedRows.length > 3 ? (
+              <TextButton onPress={() => setShowAllOwed((v) => !v)} className="self-start">
+                {showAllOwed ? "Show less" : `Show all (${owedRows.length})`}
+              </TextButton>
+            ) : null}
           </Card>
         )}
 

@@ -113,3 +113,70 @@ export function groupByDay<T extends { occurredAt: number }>(rows: T[], now: num
   }
   return [...groups].map(([key, items]) => ({ key, label: dayLabel(key, now), items }));
 }
+
+export function isRecapWindow(now: number) {
+  return Number(istDayKey(now).slice(-2)) <= 7;
+}
+
+export function recapOffset(now: number, period: string | undefined, selected: number) {
+  if (period === "selected") return selected;
+  return period === "previous" || isRecapWindow(now) ? -1 : 0;
+}
+
+/** Count calendar days including today, even on days with no payments. */
+export function recapDays(now: number, offset: number) {
+  const { from, to } = monthRange(now, offset);
+  return offset === 0 ? Math.floor((now - from) / DAY_MS) + 1 : (to - from) / DAY_MS;
+}
+
+/** Last seven elapsed IST dates, clipped to the selected month. */
+export function recapWeek(now: number, offset: number) {
+  const {from, to} = monthRange(now, offset);
+  const end = offset === 0 ? Math.min(now + 1, to) : to;
+  const days = recapDays(now, offset);
+  const length = Math.min(7, days);
+  const start = from + (days - length) * DAY_MS;
+  const dates = Array.from({length}, (_, i) => {
+    const time = start + i * DAY_MS;
+    const key = istDayKey(time);
+    const weekday = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][new Date(time + IST_OFFSET_MS).getUTCDay()];
+    return {key, weekday, day: Number(key.slice(-2))};
+  });
+  return {from:start, to:end, dates};
+}
+
+/**
+ * Returns the latest 7 elapsed days of the month; if all of them are ₹0 while an earlier day
+ * in the same month has spending, shifts to the 7-day window ending on the latest active day.
+ */
+export function activeRecapWeek(now: number, offset: number, totals: Record<string, number>) {
+  const base = recapWeek(now, offset);
+  if (base.dates.some((d) => (totals[d.key] ?? 0) > 0)) {
+    return { ...base, isFallback: false };
+  }
+  const { from } = monthRange(now, offset);
+  const days = recapDays(now, offset);
+  let lastActiveIdx = -1;
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const key = istDayKey(from + i * DAY_MS);
+    if ((totals[key] ?? 0) > 0) {
+      lastActiveIdx = i;
+      break;
+    }
+  }
+  if (lastActiveIdx < 0) return { ...base, isFallback: false };
+  const endIdx = lastActiveIdx;
+  const startIdx = Math.max(0, endIdx - 6);
+  const dates = Array.from({ length: endIdx - startIdx + 1 }, (_, i) => {
+    const time = from + (startIdx + i) * DAY_MS;
+    const key = istDayKey(time);
+    const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(time + IST_OFFSET_MS).getUTCDay()];
+    return { key, weekday, day: Number(key.slice(-2)) };
+  });
+  return {
+    from: from + startIdx * DAY_MS,
+    to: from + (endIdx + 1) * DAY_MS,
+    dates,
+    isFallback: true,
+  };
+}

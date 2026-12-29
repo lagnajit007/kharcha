@@ -4,7 +4,8 @@ import { MOTION, STAGE_MOTION, useMotionDuration } from "@/components/ui/motion"
 
 const ONBOARDING_ILLUSTRATIONS: readonly IllustrationId[] = ["welcomeLedger", "privacyShield", "appLockVault"];
 
-export function OnboardingIllustration({ step }: { step: number }) {
+export function OnboardingIllustration({ step, compact }: { step: number; compact: boolean }) {
+  const size = compact ? 112 : 192;
   const duration = useMotionDuration(MOTION.stepMs);
   const id = ONBOARDING_ILLUSTRATIONS[step] ?? ONBOARDING_ILLUSTRATIONS[0];
   const entering = duration
@@ -14,12 +15,8 @@ export function OnboardingIllustration({ step }: { step: number }) {
     : undefined;
 
   return (
-    <Animated.View
-      key={step}
-      entering={entering}
-      className="min-h-[220px] w-full items-center justify-center"
-    >
-      <IllustrationView id={id} maxWidth={360} maxHeight={300} />
+    <Animated.View key={step} entering={entering} className="w-full items-center justify-center">
+      <IllustrationView id={id} maxWidth={size} maxHeight={size} accessibilityMode="decorative" />
     </Animated.View>
   );
 }

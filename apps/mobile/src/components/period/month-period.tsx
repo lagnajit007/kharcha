@@ -1,5 +1,6 @@
+import { PressableSpring, Reveal, SpringControls } from "@/components/ui/PressableSpring";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Pressable, View } from "react-native";
+import { AccessibilityInfo, View } from "react-native";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
@@ -30,7 +31,20 @@ function useReducedMotionFlag(): boolean {
   return reduced;
 }
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 const MONTH_SHEET_SNAP_POINTS = ["70%"];
 
 type MonthPeriodContextValue = {
@@ -137,74 +151,88 @@ function MonthPickerSheet({
   return (
     <AppBottomSheetModal
       ref={sheetRef}
+      animateOnMount={false}
       snapPoints={MONTH_SHEET_SNAP_POINTS}
       enableDynamicSizing={false}
     >
-      <BottomSheetScrollView contentContainerClassName="gap-5 px-5 pb-8">
-        <View className="flex-row items-center justify-between">
-          <Text variant="heading">Choose month</Text>
-          <TextButton
-            accessibilityLabel="This month"
-            onPress={() => {
-              setOffset(0);
-              onClose();
-            }}
-          >
-            This month
-          </TextButton>
-        </View>
+      <BottomSheetScrollView contentContainerClassName="px-5 pb-8">
+        <SpringControls.Provider value>
+          <Reveal>
+            <View className="gap-5">
+              <View className="flex-row items-center justify-between">
+                <Text variant="heading">Choose month</Text>
+                <TextButton
+                  accessibilityLabel="This month"
+                  onPress={() => {
+                    setOffset(0);
+                    onClose();
+                  }}
+                >
+                  This month
+                </TextButton>
+              </View>
 
-        <View className="flex-row items-center justify-between">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Previous year"
-            accessibilityState={{ disabled: year <= earliest.year }}
-            disabled={year <= earliest.year}
-            onPress={() => setYear(year - 1)}
-            className="h-11 w-11 items-center justify-center rounded-full active:bg-surface-muted"
-          >
-            <ChevronLeft size={18} className={year <= earliest.year ? "text-text-faint" : "text-text"} />
-          </Pressable>
-          <Text variant="heading">{year}</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Next year"
-            accessibilityState={{ disabled: year >= current.year }}
-            disabled={year >= current.year}
-            onPress={() => setYear(year + 1)}
-            className="h-11 w-11 items-center justify-center rounded-full active:bg-surface-muted"
-          >
-            <ChevronRight size={18} className={year >= current.year ? "text-text-faint" : "text-text"} />
-          </Pressable>
-        </View>
+              <View className="flex-row items-center justify-between">
+                <PressableSpring
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous year"
+                  accessibilityState={{ disabled: year <= earliest.year }}
+                  disabled={year <= earliest.year}
+                  onPress={() => setYear(year - 1)}
+                  className="h-[48px] w-[48px] items-center justify-center rounded-full active:bg-surface-muted"
+                >
+                  <ChevronLeft size={18} className={year <= earliest.year ? "text-text-faint" : "text-text"} />
+                </PressableSpring>
+                <Text variant="heading">{year}</Text>
+                <PressableSpring
+                  accessibilityRole="button"
+                  accessibilityLabel="Next year"
+                  accessibilityState={{ disabled: year >= current.year }}
+                  disabled={year >= current.year}
+                  onPress={() => setYear(year + 1)}
+                  className="h-[48px] w-[48px] items-center justify-center rounded-full active:bg-surface-muted"
+                >
+                  <ChevronRight size={18} className={year >= current.year ? "text-text-faint" : "text-text"} />
+                </PressableSpring>
+              </View>
 
-        <View className="flex-row flex-wrap gap-y-2">
-          {MONTHS.map((label, index) => {
-            const month = index + 1;
-            const targetOffset = monthOffsetForYearMonth(now, year, month);
-            const disabled = targetOffset > 0 || targetOffset < earliestOffset;
-            const isSelected = selected.year === year && selected.month === month;
-            const hasData = monthsWithData.includes(targetOffset);
-            return (
-              <Pressable
-                key={label}
-                accessibilityRole="button"
-                accessibilityLabel={label}
-                accessibilityState={{ selected: isSelected, disabled }}
-                disabled={disabled}
-                onPress={() => {
-                  setOffset(targetOffset);
-                  onClose();
-                }}
-                className={`w-1/3 items-center px-1 ${disabled ? "opacity-35" : ""}`}
-              >
-                <View className={`min-h-12 w-full items-center justify-center rounded-full ${isSelected ? "bg-lime" : "bg-surface-muted"}`}>
-                  <Text variant="label" className={isSelected ? "text-on-lime" : hasData ? "text-text" : "text-text-faint"}>{label.slice(0, 3)}</Text>
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
+              <View className="flex-row flex-wrap gap-y-2">
+                {MONTHS.map((label, index) => {
+                  const month = index + 1;
+                  const targetOffset = monthOffsetForYearMonth(now, year, month);
+                  const disabled = targetOffset > 0 || targetOffset < earliestOffset;
+                  const isSelected = selected.year === year && selected.month === month;
+                  const hasData = monthsWithData.includes(targetOffset);
+                  return (
+                    <PressableSpring
+                      key={label}
+                      accessibilityRole="button"
+                      accessibilityLabel={label}
+                      accessibilityState={{ selected: isSelected, disabled }}
+                      disabled={disabled}
+                      onPress={() => {
+                        setOffset(targetOffset);
+                        onClose();
+                      }}
+                      className={`w-1/3 items-center px-1 ${disabled ? "opacity-35" : ""}`}
+                    >
+                      <View
+                        className={`min-h-[48px] w-full items-center justify-center rounded-full ${isSelected ? "bg-lime" : "bg-surface-muted"}`}
+                      >
+                        <Text
+                          variant="label"
+                          className={isSelected ? "text-on-lime" : hasData ? "text-text" : "text-text-faint"}
+                        >
+                          {label.slice(0, 3)}
+                        </Text>
+                      </View>
+                    </PressableSpring>
+                  );
+                })}
+              </View>
+            </View>
+          </Reveal>
+        </SpringControls.Provider>
       </BottomSheetScrollView>
     </AppBottomSheetModal>
   );

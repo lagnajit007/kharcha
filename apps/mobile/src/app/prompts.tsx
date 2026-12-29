@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, View } from "react-native";
+import { Alert, ScrollView, View } from "react-native";
 import { useDb, useQuery } from "@/db/provider";
 import { deleteAutoRule, listAutoRules, toggleAutoRule } from "@/db/repo";
 import { formatINR } from "@/lib/money";
@@ -19,7 +19,7 @@ import {
 import type { PromptMode } from "@/lib/prompts";
 import { useLock } from "@/lock/lock";
 import { Delete } from "@/components/ui/icons";
-import { AppSwitch, Button, Chip, Section, Text } from "@/components/ui/primitives";
+import { AppSwitch, Button, Chip, IconButton, Section, SegmentedControl, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { SCREEN_COPY } from "@/i18n/strings";
 
@@ -48,7 +48,7 @@ export default function PromptsAndRules() {
 
   return (
     <Screen title={SCREEN_COPY.prompts.title} subtitle={SCREEN_COPY.prompts.subtitle} showSettings={false}>
-      <ScrollView contentContainerClassName="gap-3 px-5 pb-10">
+      <ScrollView contentContainerClassName="gap-4 px-5 pt-2 pb-10">
         {!notifAllowed && (
           <Section title="Notifications off">
             <Text variant="caption">
@@ -68,16 +68,11 @@ export default function PromptsAndRules() {
 
         <Section title="When to ask">
           <Text variant="caption">Up to 6 tag prompts per day so notifications stay calm.</Text>
-          <View className="flex-row flex-wrap gap-2">
-            {MODES.map((m) => (
-              <Chip
-                key={m.value}
-                label={m.label}
-                selected={settings.mode === m.value}
-                onPress={() => mutate((db) => writePromptSettings(db, { mode: m.value }))}
-              />
-            ))}
-          </View>
+          <SegmentedControl
+            options={MODES}
+            value={settings.mode}
+            onChange={(mode) => mutate((db) => writePromptSettings(db, { mode }))}
+          />
         </Section>
 
         <Section
@@ -165,7 +160,7 @@ export default function PromptsAndRules() {
         <Section title="Auto-tag rules">
           {rules.length === 0 ? (
             <Text variant="caption">
-              After you pick the same item 5 times at a shop and amount, Kharcha offers to auto-tag it automatically.
+              After 5 matching payments, Kharcha suggests the item as selected. After 10, you can choose to tag it automatically.
             </Text>
           ) : (
             rules.map((r) => (
@@ -183,10 +178,9 @@ export default function PromptsAndRules() {
                   value={r.enabled}
                   onValueChange={(on) => mutate((db) => toggleAutoRule(db, r.id, on))}
                 />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Delete rule for ${r.shopName}`}
-                  hitSlop={10}
+                <IconButton
+                  label={`Delete rule for ${r.shopName}`}
+                  icon={<Delete size={18} className="text-sindoor" />}
                   onPress={() =>
                     Alert.alert("Remove rule?", `${r.shopName} (${formatINR(r.amountPaise)}) won't auto-tag anymore.`, [
                       { text: "Keep", style: "cancel" },
@@ -197,10 +191,7 @@ export default function PromptsAndRules() {
                       },
                     ])
                   }
-                  className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
-                >
-                  <Delete size={18} className="text-sindoor" />
-                </Pressable>
+                />
               </View>
             ))
           )}

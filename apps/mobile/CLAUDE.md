@@ -8,7 +8,7 @@ Follow @DESIGN_RULES.md, @DESIGN.md, and @UX-PRINCIPLES.md for UI/UX, product be
 
 Before implementing, generating, or modifying any UI/UX for Kharcha, read and follow `DESIGN_RULES.md`.
 Treat it as the persistent design and implementation standard across all screens and features.
-Where `DESIGN_RULES.md` and `DESIGN.md` intersect: keep `DESIGN.md`'s approved tokens/palette/typography, and follow `DESIGN_RULES.md` for navigation layout (equal 3-tab bar with FAB above the bar), progressive disclosure (date-period + filter sheet), and merchant avatar rules.
+For conflicting visual instructions, UI_LANGUAGE.md wins. Preserve the existing merchant identity and data privacy rules.
 These override the general `mobile-app-ui-design` skill wherever they differ (e.g. DESIGN.md's 7-step type scale).
 `android-development` is for native Kotlin/Compose work (e.g. a native module for Phase B); this app's UI is React Native.
 
@@ -42,3 +42,7 @@ Run these from `apps/mobile`:
 - React Compiler is on: hooks that read the database must opt out with `"use no memo"` (see `src/db/provider.tsx`).
 - Overlays above the navigator need `zIndex`/`elevation` and must hide the content beneath from screen readers.
 - Run typecheck, lint, and test before saying a task is done.
+
+## UI rule (mandatory)
+
+For mobile UI work only, read `apps/mobile/UI_LANGUAGE.md` before building or changing any screen, component or sheet. Follow it exactly. It takes precedence over conflicting visual rules in DESIGN.md, DESIGN_RULES.md and UX-PRINCIPLES.md. Reuse existing patterns and tokens. If a pattern is missing, compose the nearest one and mention it in the report.

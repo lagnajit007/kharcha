@@ -9,6 +9,11 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -16,6 +21,7 @@ import android.os.Process
 import android.provider.Settings
 import android.provider.Telephony
 import android.util.Base64
+import org.json.JSONObject
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -69,10 +75,11 @@ class KharchaSmsModule : Module() {
     runCatching {
       pruneOldShareCache(pendingShareImageFile)
       val id = shareCounter.incrementAndGet()
+      val mime = context.contentResolver.getType(uri)?.lowercase()
       val ext =
-        when (context.contentResolver.getType(uri)?.lowercase()) {
-          "image/png" -> "png"
-          "image/webp" -> "webp"
+        when {
+          mime == "image/png" || (mime == null && uri.path?.endsWith(".png", ignoreCase = true) == true) -> "png"
+          mime == "image/webp" || (mime == null && uri.path?.endsWith(".webp", ignoreCase = true) == true) -> "webp"
           else -> "jpg"
         }
       val dst = File(context.cacheDir, "kharcha-share-${System.currentTimeMillis()}-$id.$ext")
@@ -130,7 +137,7 @@ class KharchaSmsModule : Module() {
   }
 
   private fun captureShareIntent(intent: Intent?) {
-    if (!isDebuggable()) return
+    if (!receiptOcrEnabled()) return
     if (intent?.action != Intent.ACTION_SEND) return
     val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
     if (!text.isNullOrEmpty()) {
@@ -146,7 +153,28 @@ class KharchaSmsModule : Module() {
     }
   }
 
-  private fun isDebuggable(): Boolean = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+  private fun receiptOcrEnabled(): Boolean =
+    runCatching {
+      context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+        .metaData?.getBoolean("kharcha.receiptOcr", false) == true
+    }.getOrDefault(false)
+
+  private fun isDebuggableApp(): Boolean =
+    runCatching {
+      (context.packageManager.getApplicationInfo(context.packageName, 0).flags and
+        ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    }.getOrDefault(false)
+
+  private fun qaFixturesDir(): File? {
+    val internal = File(context.filesDir, "ocr-fixtures")
+    if (internal.isDirectory) return internal
+    val base = context.getExternalFilesDir(null) ?: return null
+    return File(base, "ocr-fixtures")
+  }
+
+  private fun isCachedReceipt(file: File): Boolean =
+    file.canonicalFile.parentFile == context.cacheDir.canonicalFile &&
+      file.canonicalFile.name.startsWith("kharcha-share-")
 
   private fun distributionFlavor(): String {
     val value =
@@ -167,6 +195,7 @@ class KharchaSmsModule : Module() {
     Events(EVENT_SMS, EVENT_NOTIFICATION, EVENT_TAG_ACTION, EVENT_SHARE_TEXT)
 
     Function("getDistributionFlavor") { distributionFlavor() }
+    Function("getReceiptOcrEnabled") { receiptOcrEnabled() }
 
     OnCreate {
       current = WeakReference(this@KharchaSmsModule)
@@ -181,14 +210,14 @@ class KharchaSmsModule : Module() {
     OnDestroy { if (current?.get() === this@KharchaSmsModule) current = null }
 
     Function("consumePendingShareText") {
-      if (!isDebuggable()) return@Function null
+      if (!receiptOcrEnabled()) return@Function null
       val text = pendingShareText
       pendingShareText = null
       text
     }
 
     AsyncFunction("consumePendingShare") {
-      if (!isDebuggable()) return@AsyncFunction null
+      if (!receiptOcrEnabled()) return@AsyncFunction null
       val text = pendingShareText
       val imgFile = pendingShareImageFile
       pendingShareText = null
@@ -211,24 +240,70 @@ class KharchaSmsModule : Module() {
     }
 
     AsyncFunction("readCachedImageBase64") { path: String ->
-      if (!isDebuggable()) return@AsyncFunction null
+      if (!receiptOcrEnabled()) return@AsyncFunction null
       val f = File(path)
-      if (!f.exists() || !f.canonicalPath.startsWith(context.cacheDir.canonicalPath)) return@AsyncFunction null
+      if (!f.exists() || !isCachedReceipt(f)) return@AsyncFunction null
       encodeCachedImageForAi(f)?.get("base64")
     }
 
     AsyncFunction("readCachedImageForAi") { path: String ->
-      if (!isDebuggable()) return@AsyncFunction null
+      if (!receiptOcrEnabled()) return@AsyncFunction null
       val f = File(path)
-      if (!f.exists() || !f.canonicalPath.startsWith(context.cacheDir.canonicalPath)) return@AsyncFunction null
+      if (!f.exists() || !isCachedReceipt(f)) return@AsyncFunction null
       encodeCachedImageForAi(f)
+    }
+
+    /** Lists pushed synthetic OCR fixtures for debug-only QA verification. */
+    AsyncFunction("listQaOcrFixtures") {
+      if (!isDebuggableApp() || !receiptOcrEnabled()) return@AsyncFunction emptyList<String>()
+      val fixturesDir = qaFixturesDir() ?: return@AsyncFunction emptyList<String>()
+      if (!fixturesDir.isDirectory) return@AsyncFunction emptyList<String>()
+      fixturesDir.listFiles { f -> f.isFile }?.map { it.name }?.sorted() ?: emptyList<String>()
+    }
+
+    /** Runs on-device ML Kit OCR on a synthetic fixture pushed to QA app files (debug-only). */
+    AsyncFunction("runOcrOnQaFixture") { filename: String ->
+      if (!isDebuggableApp() || !receiptOcrEnabled()) return@AsyncFunction null
+      val fixturesDir = qaFixturesDir()?.canonicalFile ?: return@AsyncFunction null
+      val target = File(fixturesDir, File(filename).name).canonicalFile
+      if (!target.startsWith(fixturesDir) || !target.isFile) return@AsyncFunction null
+      val srcUri = Uri.fromFile(target)
+      val cached = copyToCacheImage(srcUri)
+      val readUri = Uri.fromFile(cached ?: target)
+      val ocr = runCatching { OcrReader.readUri(context, readUri) }
+      mapOf(
+        "text" to (ocr.getOrNull() ?: ""),
+        "hadImage" to true,
+        "imagePath" to (cached?.absolutePath ?: ""),
+        "ocrError" to ocr.isFailure,
+      )
     }
 
     Function("clearCachedShareFile") { path: String ->
       runCatching {
         val f = File(path)
-        if (f.exists() && f.canonicalPath.startsWith(context.cacheDir.canonicalPath)) f.delete()
+        if (f.exists() && isCachedReceipt(f)) f.delete()
       }
+    }
+
+    /** Clears all app-cached share images, temporary backup shares, pending prompts/actions, and posted notifications. */
+    Function("clearAllTransientData") {
+      var ok = true
+      pendingShareText = null
+      pendingShareImageFile = null
+      runCatching {
+        context.cacheDir
+          .listFiles { _, name -> name.startsWith("kharcha-share-") }
+          ?.forEach { f -> if (!f.delete()) ok = false }
+      }.onFailure { ok = false }
+      runCatching {
+        val backupDir = File(context.cacheDir, "backups")
+        if (backupDir.exists() && !backupDir.deleteRecursively()) ok = false
+      }.onFailure { ok = false }
+      runCatching { TagPromptReceiver.drain(context) }.onFailure { ok = false }
+      runCatching { EveningReminderReceiver.configure(context, false, 21, 0, 22, 8) }.onFailure { ok = false }
+      runCatching { NotificationManagerCompat.from(context).cancelAll() }.onFailure { ok = false }
+      ok
     }
 
     Function("hasPermission") {
@@ -331,7 +406,7 @@ class KharchaSmsModule : Module() {
     }
 
     Function("setNotificationCaptureEnabled") { enabled: Boolean ->
-      UpiNotificationListener.setCaptureOptedIn(context, enabled)
+      UpiNotificationListener.setCaptureOptedIn(context, enabled && isSideloadBuild())
     }
 
     Function("clearNotificationQueue") {
@@ -426,6 +501,119 @@ class KharchaSmsModule : Module() {
       true
     }
 
+    AsyncFunction("shareRecapImage") { payloadJson: String ->
+      val payload = JSONObject(payloadJson)
+      val width = 1080
+      val height = 1320
+      val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+      val canvas = Canvas(bmp)
+      canvas.drawColor(Color.parseColor("#F4F6EF"))
+
+      val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#12332A") }
+      canvas.drawRoundRect(RectF(60f, 60f, width - 60f, height - 60f), 48f, 48f, cardPaint)
+
+      val limePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#B6F36A") }
+      val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(48, 255, 255, 255)
+        strokeWidth = 2f
+      }
+      val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#B6F36A")
+        textSize = 38f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+      }
+      val mutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(185, 255, 255, 255)
+        textSize = 32f
+      }
+      val heroPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = 96f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+      }
+      val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(175, 255, 255, 255)
+        textSize = 28f
+      }
+      val valPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = 38f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+      }
+      val pillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#12332A")
+        textSize = 28f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+      }
+
+      val padX = 112f
+      canvas.drawText("kharcha", padX, 152f, brandPaint)
+      canvas.drawText(payload.optString("monthLabel", "Monthly recap"), padX, 212f, mutedPaint)
+      canvas.drawText("Spent before refunds", padX, 308f, labelPaint)
+      canvas.drawText(payload.optString("totalLabel", "₹0"), padX, 412f, heroPaint)
+
+      val statsLabel = payload.optString("statsLabel", "")
+      if (statsLabel.isNotBlank()) {
+        val pillWidth = minOf(width - padX * 2, pillTextPaint.measureText(statsLabel) + 56f)
+        canvas.drawRoundRect(RectF(padX, 452f, padX + pillWidth, 514f), 31f, 31f, limePaint)
+        canvas.drawText(statsLabel, padX + 28f, 493f, pillTextPaint)
+      }
+
+      canvas.drawLine(padX, 570f, width - padX, 570f, dividerPaint)
+
+      var y = 640f
+      val highlights = payload.optJSONArray("highlights")
+      if (highlights != null) {
+        val count = minOf(3, highlights.length())
+        for (i in 0 until count) {
+          val row = highlights.getJSONObject(i)
+          canvas.drawText(row.optString("label", ""), padX, y, labelPaint)
+          canvas.drawText(row.optString("value", ""), padX, y + 48f, valPaint)
+          y += 120f
+        }
+      }
+
+      val items = payload.optJSONArray("topItems")
+      if (items != null && items.length() > 0) {
+        canvas.drawLine(padX, y - 24f, width - padX, y - 24f, dividerPaint)
+        y += 32f
+        canvas.drawText("TOP ITEMS", padX, y, labelPaint)
+        y += 54f
+        val itemCount = minOf(3, items.length())
+        for (i in 0 until itemCount) {
+          val item = items.getJSONObject(i)
+          val name = item.optString("name", "")
+          val amt = item.optString("amount", "")
+          canvas.drawText("${i + 1}. $name", padX, y, valPaint)
+          val amtW = valPaint.measureText(amt)
+          canvas.drawText(amt, width - padX - amtW, y, valPaint)
+          y += 66f
+        }
+      }
+
+      canvas.drawText("Local-first · On-device recap", padX, height - 110f, labelPaint)
+
+      val cacheSubdir = File(context.cacheDir, "backups").apply { mkdirs() }
+      cacheSubdir.listFiles()?.filter { it.name.startsWith("kharcha-recap-") }?.forEach { it.delete() }
+      val file = File(cacheSubdir, "kharcha-recap-${System.currentTimeMillis()}.png")
+      file.outputStream().use { out ->
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+      }
+      bmp.recycle()
+
+      val uri = FileProvider.getUriForFile(context, "${context.packageName}.backupfileprovider", file)
+      val shareIntent =
+        Intent(Intent.ACTION_SEND).apply {
+          type = "image/png"
+          putExtra(Intent.EXTRA_STREAM, uri)
+          putExtra(Intent.EXTRA_SUBJECT, payload.optString("title", "Kharcha recap"))
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+      val chooser = Intent.createChooser(shareIntent, "Share monthly recap")
+      appContext.throwingActivity.startActivity(chooser)
+      true
+    }
+
     AsyncFunction("pickTextFile") { mimeType: String, promise: Promise ->
       pendingPick?.resolve(null)
       pendingPick = promise
@@ -441,7 +629,7 @@ class KharchaSmsModule : Module() {
     }
 
     AsyncFunction("pickImageAndOcr") { promise: Promise ->
-      if (!isDebuggable()) {
+      if (!receiptOcrEnabled()) {
         promise.resolve(null)
         return@AsyncFunction
       }

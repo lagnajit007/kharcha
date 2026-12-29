@@ -11,6 +11,10 @@ module.exports = {
     {
       displayName: "logic",
       preset: "jest-expo",
+      resolver: "react-native-reanimated/jest/resolver",
+      moduleNameMapper: {
+        "^lucide-react-native$": "<rootDir>/node_modules/lucide-react-native/dist/cjs/lucide-react-native.js",
+      },
       testEnvironment: "node",
       testMatch: ["<rootDir>/src/**/*.test.ts"],
       transformIgnorePatterns,
@@ -18,6 +22,10 @@ module.exports = {
     {
       displayName: "ui",
       preset: "jest-expo",
+      resolver: "react-native-reanimated/jest/resolver",
+      moduleNameMapper: {
+        "^lucide-react-native$": "<rootDir>/node_modules/lucide-react-native/dist/cjs/lucide-react-native.js",
+      },
       testMatch: ["<rootDir>/src/**/*.test.tsx"],
       transformIgnorePatterns,
     },

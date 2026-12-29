@@ -1,0 +1,3 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- The app Play source set removes SMS and listener declarations. -->
+</manifest>

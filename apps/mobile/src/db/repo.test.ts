@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { applyMigration, createTestDb, migrationFiles } from "./test-db";
 import type { Db } from "./types";
 import { autoRule, goal, itemLine, merchantLogo, payment, shop, shopItemStat, shopItemStatCredit, sourceEvent } from "./schema";
-import { istDayKey } from "../lib/days";
+import { istDayKey, monthRange } from "../lib/days";
 import {
   InputError,
   addItem,
@@ -46,6 +46,7 @@ import {
   seedStarter,
   setSetting,
   settleOwedPayment,
+  shopQuickAmounts,
   shouldOfferAutoRule,
   skipPayment,
   suggestItems,
@@ -387,13 +388,14 @@ describe("shop memory and suggestions (A4, PRD C2)", () => {
 
     const shopId = getPayment(db, pay(2000, chai))!.shopId!;
     const at20 = suggestItems(db, shopId, 2000);
-    expect(at20[0]).toMatchObject({ itemId: chai, preselect: true });
+    expect(at20[0]).toMatchObject({ itemId: chai, preselect: false });
+    expect(shopQuickAmounts(db, shopId)).toEqual([2000, 4000]);
     const at40 = suggestItems(db, shopId, 4000);
     expect(at40[0].itemId).toBe(cig);
     expect(at40[0].preselect).toBe(false); // only 2 times at ₹40
   });
 
-  it("pre-selects the top item after 3 tags at the shop, even at mixed amounts", async () => {
+  it("requires five exact picks and ignores other totals in the same amount bucket", async () => {
     const { db } = await fresh();
     const chai = itemId(db, "Chai");
     const pay = (amountPaise: number) =>
@@ -402,6 +404,12 @@ describe("shop memory and suggestions (A4, PRD C2)", () => {
     const shopId = getPayment(db, pay(5000))!.shopId!;
     expect(suggestItems(db, shopId, 2000)[0].preselect).toBe(false); // 2 tags so far
     pay(2000);
+    pay(2000);
+    pay(2000);
+    pay(2050);
+    expect(suggestItems(db, shopId, 2000)[0].preselect).toBe(false);
+    pay(2000);
+    expect(suggestItems(db, shopId, null)[0].preselect).toBe(false);
     expect(suggestItems(db, shopId, 2000)[0]).toMatchObject({ itemId: chai, preselect: true });
   });
 });
@@ -1038,11 +1046,11 @@ describe("Phase C (skip, auto-tag rules, paid for someone else & owed-to-me)", (
     expect(getPayment(db, id)?.status).toBe("untagged");
   });
 
-  it("offers auto-tag rule after 5 picks and manages rule lifecycle (C3)", async () => {
+  it("offers auto-tag rule after 10 exact picks and manages rule lifecycle (C3)", async () => {
     const { db } = await fresh();
     const milkId = itemId(db, "Milk");
     let lastShopId: number | null = null;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 9; i++) {
       const pid = savePayment(
         db,
         { amountPaise: 6000, shopName: "Nandini Booth", upiApp: "gpay", lines: [] },
@@ -1053,8 +1061,9 @@ describe("Phase C (skip, auto-tag rules, paid for someone else & owed-to-me)", (
     }
     expect(shouldOfferAutoRule(db, lastShopId, 6000, milkId)).toBe(false);
 
-    const fifth = savePayment(db, { amountPaise: 6000, shopName: "Nandini Booth", upiApp: "gpay", lines: [] }, NOW);
-    tagPayment(db, fifth, [milkId], NOW);
+    const tenth = savePayment(db, { amountPaise: 6000, shopName: "Nandini Booth", upiApp: "gpay", lines: [] }, NOW);
+    tagPayment(db, tenth, [milkId], NOW);
+    expect(shouldOfferAutoRule(db, lastShopId, 6050, milkId)).toBe(false);
     expect(shouldOfferAutoRule(db, lastShopId, 6000, milkId)).toBe(true);
 
     const ruleId = createAutoRule(db, lastShopId!, 6000, milkId, NOW);
@@ -1160,6 +1169,11 @@ describe("Phase E (item breakdowns, item detail, habit goals, monthly recap)", (
     expect(detail.thisMonth).toEqual({ totalPaise: 9200, count: 2, qty: 3, avgPaise: 3067 });
     expect(detail.sixMonths).toHaveLength(6);
     expect(detail.sixMonths[5].totalPaise).toBe(9200);
+    const october = monthRange(NOW, -1);
+    const historical = itemDetail(db, chai, october.from)!;
+    expect(historical.thisMonth.totalPaise).toBe(12000);
+    expect(historical.sixMonths[5].totalPaise).toBe(12000);
+    expect(listPayments(db, { itemId: chai, ...october }, 4).map((p) => p.amountPaise)).toEqual([12000]);
     expect(detail.shops).toHaveLength(2);
     expect(detail.shops.find((s) => s.shopName === "Nandini")?.avgUnitPaise).toBe(3000);
 
@@ -2151,5 +2165,47 @@ describe("Step 3 Phase B (payment lifecycle & DB cascade integrity)", () => {
     expect(afterEdit.note).toBe("Group treat edited");
     expect(afterEdit.lines[0]?.itemName).toBe("Chai");
     expect(afterEdit.lines[0]?.categoryName).toBeTruthy();
+  });
+
+  it("tracks monthly delivery and handling fees separately from food delivery and tips", async () => {
+    const { db } = await fresh();
+    const deliveryFee = itemId(db, "Delivery fee");
+    const tip = itemId(db, "Tip");
+    const foodDelivery = itemId(db, "Food delivery");
+    const milk = itemId(db, "Milk");
+
+    savePayment(
+      db,
+      {
+        amountPaise: 14000,
+        discountPaise: 1000,
+        shopName: "Zepto",
+        upiApp: "gpay",
+        source: "share",
+        lines: [
+          { itemId: milk, amountPaise: 10000 },
+          { itemId: deliveryFee, amountPaise: 2500 },
+          { itemName: "Handling fee", amountPaise: 1500 },
+          { itemId: tip, amountPaise: 1000 },
+        ],
+      },
+      NOW,
+    );
+    savePayment(
+      db,
+      {
+        amountPaise: 25000,
+        shopName: "Swiggy",
+        upiApp: "gpay",
+        lines: [{ itemId: foodDelivery, amountPaise: 25000 }],
+      },
+      NOW - 1000,
+    );
+
+    const breakdown = itemBreakdowns(db, 0, NOW);
+    const recap = monthlyRecap(db, 0, NOW);
+    // Gross lines = 15000, net paid = 14000 -> allocated delivery+handling = 14000 * 4000 / 15000 = 3733 paise
+    expect(breakdown.deliveryHandlingPaise).toBe(3733);
+    expect(recap.deliveryHandlingPaise).toBe(3733);
   });
 });

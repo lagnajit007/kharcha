@@ -3,7 +3,7 @@ package expo.modules.kharchasms
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
-import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
@@ -162,11 +162,13 @@ class UpiNotificationListener : NotificationListenerService() {
     }
 
     internal fun isCaptureOptedIn(context: Context): Boolean {
-      // Automatic notification capture is disabled in release builds until device reliability is proven.
-      if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0) return false
+      val flavor = runCatching {
+        context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+          .metaData?.getString("kharcha.distribution")
+      }.getOrNull()
+      if (flavor != "sideload") return false
       val prefs = context.getSharedPreferences(HANDOFF_PREFS, Context.MODE_PRIVATE)
-      // Default true when listener already enabled prior to meta flag so upgrades don't silently drop alerts
-      return prefs.getBoolean(KEY_OPTED_IN, true)
+      return prefs.getBoolean(KEY_OPTED_IN, false)
     }
 
     internal fun requestRebind(context: Context) {

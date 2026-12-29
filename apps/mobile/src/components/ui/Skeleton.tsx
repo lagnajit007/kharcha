@@ -135,7 +135,7 @@ function SkeletonItems() {
   return (
     <View className="gap-3 px-5 pt-2" accessibilityLabel="Loading Items">
       <SkeletonCard />
-      <SkeletonChartBars />
+      <View className="rounded-card bg-surface"><SkeletonRow/><SkeletonRow/><SkeletonRow/></View>
     </View>
   );
 }

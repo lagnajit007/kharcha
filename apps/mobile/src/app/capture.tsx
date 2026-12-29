@@ -1,8 +1,9 @@
+import {needsRestrictedSettingsHelp} from "@/lib/notification-help";
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, View } from "react-native";
+import { Alert, Platform, Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
-import { countUnrecognised, getSetting, purgeMessageText } from "@/db/repo";
+import { countUnrecognised, getSetting } from "@/db/repo";
 import { LAST_PROCESSED_KEY } from "@/capture/ingest";
 import { useCapture } from "@/capture/capture-provider";
 import { unregisterBackgroundCapture } from "@/capture/background";
@@ -25,6 +26,7 @@ import {
 } from "@/capture/notifications";
 import { importBankStatementCsv } from "@/capture/statement";
 import { filesAvailable, pickDocumentFile } from "@/lib/files";
+import { usePurgeMessages } from "@/hooks/use-purge-messages";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { BETA_FEATURES } from "@/lib/features";
@@ -71,6 +73,7 @@ const READ = [
 /** Automatic capture (PRD B1, B2): what gets read, the import range, then on/off and status. */
 export default function Capture() {
   const { mutate } = useDb();
+  const purge = usePurgeMessages();
   const { notify } = usePaymentsUi();
   const capture = useCapture();
   const now = useNow();
@@ -113,17 +116,6 @@ export default function Capture() {
         },
       },
     ]);
-  }
-
-  function purge() {
-    Alert.alert(
-      "Delete stored messages?",
-      "Payments stay. Kharcha keeps the text of bank SMS only so it can re-read them after an update; without it, unrecognised messages can't be fixed later.",
-      [
-        { text: "Keep them", style: "cancel" },
-        { text: "Delete", style: "destructive", onPress: () => mutate(purgeMessageText) },
-      ],
-    );
   }
 
   if (!smsAvailable()) {
@@ -178,7 +170,7 @@ export default function Capture() {
 
   return (
     <Screen title={SCREEN_COPY.capture.title} subtitle={SCREEN_COPY.capture.subtitle} showSettings={false}>
-      <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
+      <ScrollView contentContainerClassName="gap-5 px-5 pt-2 pb-10">
         {(capture.enabled || capture.notificationsEnabled) && (
           <Section title="Capture status">
             <View className="flex-row items-center justify-between gap-3">
@@ -367,6 +359,13 @@ export default function Capture() {
                 <Button variant="secondary" size="md" onPress={openNotificationSettings}>
                   Allow notification access
                 </Button>
+                {needsRestrictedSettingsHelp(BETA_FEATURES.notificationCapture,Number(Platform.Version),capture.notificationAccess) && (
+                  <View className="gap-2 rounded-tile bg-surface-muted p-4">
+                    <Text variant="body-strong">Switch greyed out?</Text>
+                    <Text variant="caption">If you trust this installation, open App info and check the menu for Allow restricted settings. Then return to Notification access. You can also keep adding payments manually.</Text>
+                    <Button variant="secondary" onPress={openAppInfoSettings}>Open App info</Button>
+                  </View>
+                )}
               </>
             )}
             {capture.notificationsEnabled && capture.notificationAccess && (

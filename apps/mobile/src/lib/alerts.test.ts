@@ -81,7 +81,7 @@ describe("local alert notifications (C7, E3, E4)", () => {
     setSetting(db, "lock.enabled", "1");
     setSetting(db, PROMPT_LOCK_DETAILS_KEY, "0");
     const recap = collectMonthlyRecapAlert(db, dec1);
-    expect(recap).toMatchObject({ title: "Your November recap is ready", deepLink: "kharcha://recap" });
+    expect(recap).toMatchObject({ title: "Your November recap is ready", deepLink: "kharcha://recap?period=previous" });
     expect(recap?.body).not.toContain("₹");
     expect(collectMonthlyRecapAlert(db, dec1 + 60_000)).toBeNull();
   });

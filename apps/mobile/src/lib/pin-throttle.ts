@@ -95,3 +95,9 @@ export function parseThrottleState(raw: string | null): PinThrottleState {
     return EMPTY_PIN_THROTTLE;
   }
 }
+
+export function pinCooldownLabel(ms: number) {
+  if (ms <= 0) return "";
+  const seconds = Math.ceil(ms / 1000);
+  return `Try again in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}

@@ -28,6 +28,7 @@ import { itemEmoji } from "@/lib/starter";
 import { dismissTagPrompt } from "@/capture/tag-prompts";
 import { dispatchPendingAlerts } from "@/capture/alerts";
 import { useNow } from "@/hooks/use-now";
+import { ChevronRight } from "@/components/ui/icons";
 import { Money } from "@/components/ui/money";
 import { Button, Chip, DashedDivider, Text, cn, inputClass } from "@/components/ui/primitives";
 import { MerchantAvatar } from "./merchant-avatar";
@@ -39,7 +40,7 @@ export type TagActionOffer = { label: string; onPress: () => void };
 
 /**
  * Tag sheet, "What was it?" (DESIGN.md §6, UX-PRINCIPLES §2.1, PRD C2–C6). Exactly 3 suggestions +
- * More; one tap tags, with Undo (and an Auto-tag offer after 5+ repeats) in the snackbar.
+ * More; one tap tags, with Undo (and an Auto-tag offer after 10 matching payments) in the snackbar.
  */
 export function TagSheet({
   paymentId,
@@ -76,7 +77,7 @@ export function TagSheet({
       return null;
     });
     dismissTagPrompt(paymentId);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     const action: TagActionOffer | undefined = offerRule
       ? {
           label: "Auto-tag",
@@ -131,7 +132,7 @@ export function TagSheet({
             </Text>
           </View>
         </View>
-        <Money paise={p.amountPaise} size="hero" credit={p.direction === "credit"} />
+        <View className="items-center py-3"><Money paise={p.amountPaise} size="overview" credit={p.direction === "credit"} /></View>
         <DashedDivider className="mt-1" />
       </View>
 
@@ -161,7 +162,7 @@ export function TagSheet({
 
       {mode === "main" && p.direction !== "credit" && (
         <>
-          <Text variant="heading">What was this payment for?</Text>
+          <Text variant="heading">What did you buy?</Text>
           <View className="flex-row flex-wrap gap-2">
             {suggestions.map((s) => (
               <Chip
@@ -174,14 +175,19 @@ export function TagSheet({
                 onPress={() => tag([{ id: s.itemId, name: s.name }])}
               />
             ))}
-            <Chip label="More" emoji="⋯" onPress={() => setMode("more")} accessibilityHint="Shows every item" />
+            <Chip
+              label="More"
+              icon={<ChevronRight size={16} className="text-neem" />}
+              onPress={() => setMode("more")}
+              accessibilityHint="Shows every item"
+            />
           </View>
           <Button variant="secondary" size="md" onPress={onDetails}>
             Split or add details
           </Button>
           <View className="flex-row items-center justify-between gap-2">
             <Button variant="tertiary" size="md" onPress={() => setMode("owed")}>
-              Not my spend
+              Paid for someone
             </Button>
             <Button variant="tertiary" size="md" onPress={skip}>
               Skip
@@ -316,8 +322,8 @@ function MoreList({ onPick, onBack }: { onPick: (item: { id: number; name: strin
               </Text>
               <View className="flex-row flex-wrap gap-2">
                 {(open[name] ? list : list.slice(0, GROUP_SIZE)).map(chip)}
-                {list.length > GROUP_SIZE && !open[name] && (
-                  <Chip label="Show all" onPress={() => setOpen({ ...open, [name]: true })} />
+                {list.length > GROUP_SIZE && (
+                  <Chip label={open[name] ? "Show less" : `Show all (${list.length})`} onPress={() => setOpen((prev) => ({ ...prev, [name]: !prev[name] }))} />
                 )}
               </View>
             </View>

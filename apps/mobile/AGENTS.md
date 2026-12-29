@@ -62,3 +62,7 @@ Run commands from `apps/mobile`:
 - `npm run android` when a native Android run is needed.
   Verify meaningful UI changes on an Android device or emulator when possible. Check layout, keyboard behavior, navigation, system bars and touch interactions.
   Do not claim device verification if it was not performed.
+
+## UI rule (mandatory)
+
+For mobile UI work only, read `apps/mobile/UI_LANGUAGE.md` before building or changing any screen, component or sheet. Follow it exactly. It takes precedence over conflicting visual rules in DESIGN.md, DESIGN_RULES.md and UX-PRINCIPLES.md. Reuse existing patterns and tokens. If a pattern is missing, compose the nearest one and mention it in the report.

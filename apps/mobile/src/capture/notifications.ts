@@ -1,3 +1,4 @@
+import {BETA_FEATURES} from "@/lib/features";
 /**
  * Bridge to the Kotlin NotificationListenerService inside `modules/kharcha-sms` (PRD B4).
  * Safe no-op in tests, Expo Go, or builds where notification access is not yet compiled.
@@ -42,10 +43,10 @@ const native = Platform.OS === "android" ? requireOptionalNativeModule<NativeNot
 export const NOTIFICATIONS_ENABLED_KEY = "notifications.enabled";
 
 export const notificationCaptureAvailable = () =>
-  __DEV__ && typeof native?.hasNotificationAccess === "function" && typeof native?.drainNotifications === "function";
+  BETA_FEATURES.notificationCapture && typeof native?.hasNotificationAccess === "function" && typeof native?.drainNotifications === "function";
 
 export const hasNotificationAccess = () =>
-  __DEV__ && typeof native?.hasNotificationAccess === "function" ? native.hasNotificationAccess() : false;
+  BETA_FEATURES.notificationCapture && typeof native?.hasNotificationAccess === "function" ? native.hasNotificationAccess() : false;
 
 export const getNotificationHealth = (): NotificationHealth | null =>
   typeof native?.getNotificationHealth === "function" ? native.getNotificationHealth() : null;
@@ -55,10 +56,10 @@ export const openNotificationSettings = () => native?.openNotificationSettings?.
 export const openAppInfoSettings = () => native?.openAppInfoSettings?.();
 export const clearNotificationQueue = () => native?.clearNotificationQueue?.();
 
-export const isNotificationsEnabled = (db: Db) => __DEV__ && getSetting(db, NOTIFICATIONS_ENABLED_KEY, "0") === "1";
+export const isNotificationsEnabled = (db: Db) => BETA_FEATURES.notificationCapture && getSetting(db, NOTIFICATIONS_ENABLED_KEY, "0") === "1";
 
 export function setNotificationsEnabled(db: Db, on: boolean) {
-  const enabled = __DEV__ && on;
+  const enabled = notificationCaptureAvailable() && on;
   setSetting(db, NOTIFICATIONS_ENABLED_KEY, enabled ? "1" : "0");
   native?.setNotificationCaptureEnabled?.(enabled);
 }

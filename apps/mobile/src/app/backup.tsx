@@ -1,5 +1,7 @@
+import { savePaymentsCsv } from "@/lib/save-payments-csv";
+import { BETA_FEATURES } from "@/lib/features";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Alert, Linking, ScrollView, TextInput, View } from "react-native";
+import { Alert, AppState, Linking, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
 import { exportBackupSnapshot, previewBackupSnapshotCounts, replaceConfirmMessage, restoreBackupSnapshot } from "@/db/backup";
@@ -28,7 +30,8 @@ import {
 } from "@/lib/files";
 import { useNow } from "@/hooks/use-now";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
-import { Button, Card, Chip, Divider, Section, Text, inputClass } from "@/components/ui/primitives";
+import { Button, Card, Chip, Divider, Section, SegmentedControl, Text, inputClass } from "@/components/ui/primitives";
+import { IllustrationView } from "@/components/kharcha/illustrations";
 import { RowLink } from "@/components/ui/RowLink";
 import { Screen } from "@/components/ui/screen";
 import { BACKUP_COPY, SCREEN_COPY } from "@/i18n/strings";
@@ -45,8 +48,12 @@ export default function BackupScreen() {
   const lastDestination = useQuery((d) => getSetting(d, "backup.lastDestination", ""));
   const safTreeUri = useQuery((d) => getSetting(d, "backup.safTreeUri", ""));
 
+  const [task, setTask] = useState<"backup" | "restore">("backup");
   const [secretMode, setSecretMode] = useState<"phrase" | "password">("phrase");
   const [phrase, setPhrase] = useState<string>(() => generateRecoveryPhrase());
+  const [showPhrase, setShowPhrase] = useState(false);
+  const { width, fontScale } = useWindowDimensions();
+  const stackWords = width / fontScale < 360;
   const [confirmIndices, setConfirmIndices] = useState<number[]>(() => pickConfirmationIndices(3, 12));
   const [confirmAnswers, setConfirmAnswers] = useState<Record<number, string>>({});
 
@@ -68,6 +75,7 @@ export default function BackupScreen() {
   const failedRestoreAttempts = useRef(0);
 
   const issueFreshPhrase = useCallback(() => {
+    setShowPhrase(false);
     setPhrase(generateRecoveryPhrase());
     setConfirmIndices(pickConfirmationIndices(3, 12));
     setConfirmAnswers({});
@@ -78,7 +86,18 @@ export default function BackupScreen() {
     useCallback(() => {
       screenSession.current += 1;
       issueFreshPhrase();
+      const conceal = () => {
+        setShowPhrase(false);
+        setHideRestoreSecret(true);
+      };
+      const blur = AppState.addEventListener("blur", conceal);
+      const change = AppState.addEventListener("change", state => {
+        if (state !== "active") conceal();
+      });
       return () => {
+        blur.remove();
+        change.remove();
+        conceal();
         screenSession.current += 1;
         setPhrase("");
         setConfirmAnswers({});
@@ -386,10 +405,22 @@ export default function BackupScreen() {
 
   return (
     <Screen title={SCREEN_COPY.backup.title} subtitle={SCREEN_COPY.backup.subtitle} showSettings={false}>
-      <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
-        <Card className="gap-1 bg-haldi-soft">
-          <Text variant="label">Last backup</Text>
-          <Text variant="caption">{formatBackupSummary(lastBackupAt, lastDestination, now)}</Text>
+      <ScrollView contentContainerClassName="gap-5 px-5 pt-2 pb-10">
+        <Card className="gap-3">
+          <View className="flex-row items-center justify-between gap-3">
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text variant="caption" className="text-text-muted">
+                Last encrypted backup
+              </Text>
+              <Text variant="heading">
+                {formatBackupSummary(lastBackupAt, lastDestination, now)}
+              </Text>
+            </View>
+            <IllustrationView id="appLockVault" maxWidth={64} maxHeight={64} accessibilityMode="decorative" />
+          </View>
+          {lastBackupAt > 0 && now - lastBackupAt >= 14 * 86_400_000 && (
+            <Text variant="caption">{Math.floor((now - lastBackupAt) / 86_400_000)} days since your last backup</Text>
+          )}
         </Card>
 
         {!available && (
@@ -400,7 +431,17 @@ export default function BackupScreen() {
           </Section>
         )}
 
-        <Section title="Save an encrypted backup">
+        <SegmentedControl<"backup" | "restore">
+          options={[{ value: "backup", label: "Back up" }, { value: "restore", label: "Restore" }]}
+          value={task}
+          onChange={(next) => {
+            if (exportBusy || importBusy || next === task) return;
+            setShowPhrase(false);
+            setHideRestoreSecret(true);
+            setTask(next);
+          }}
+        />
+        {task === "backup" && <Section title="Save an encrypted backup">
           <Text variant="caption">{BACKUP_COPY.lostPhoneNote}</Text>
           <View className="flex-row flex-wrap gap-2">
             <Chip
@@ -417,6 +458,7 @@ export default function BackupScreen() {
               selected={secretMode === "password"}
               onPress={() => {
                 setSecretMode("password");
+                setShowPhrase(false);
                 setExportErr(undefined);
               }}
             />
@@ -424,38 +466,36 @@ export default function BackupScreen() {
 
           {secretMode === "phrase" ? (
             <View className="gap-3">
-              <View className="flex-row items-center justify-between gap-2">
-                <Text variant="caption" className="flex-1">
-                  Write this down or save it somewhere other than this phone.
-                </Text>
-                <Button size="md" variant="tertiary" onPress={issueFreshPhrase}>
-                  New phrase
+              <Text variant="caption">Write down all 12 words in private and keep them off this phone.</Text>
+              <View className="flex-row flex-wrap items-center gap-2">
+                <Button size="md" variant="secondary" onPress={() => setShowPhrase(value => !value)}>
+                  {showPhrase ? "Hide phrase" : "Show phrase"}
                 </Button>
+                {showPhrase && (
+                  <Button size="md" variant="tertiary" onPress={issueFreshPhrase}>
+                    New phrase
+                  </Button>
+                )}
               </View>
-              <View className="flex-row flex-wrap gap-2 rounded-sm border border-border bg-surface-muted p-3">
-                {phraseWords.map((word, idx) => (
-                  <View
-                    key={`${idx}-${word}`}
-                    className="w-[48%] flex-row items-center gap-1.5 rounded-sm bg-surface px-2.5 py-1.5"
-                  >
-                    <Text variant="caption" className="w-5 text-text-faint">
-                      {idx + 1}.
-                    </Text>
-                    <Text selectable className="font-sans-semibold text-body">
-                      {word}
-                    </Text>
-                  </View>
-                ))}
-              </View>
+              {showPhrase && (
+                <View className="flex-row flex-wrap gap-2 rounded-input border border-border bg-surface-muted p-3">
+                  {phraseWords.map((word, idx) => (
+                    <View key={idx} className={stackWords ? "w-full" : "w-[48%]"}>
+                      <Text selectable variant="body-strong">{idx + 1}. {word}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
               <Text variant="label" className="text-text-muted">
                 Confirm 3 words from your phrase
               </Text>
-              <View className="flex-row gap-2">
+              <View className={stackWords ? "gap-2" : "flex-row gap-2"}>
                 {confirmIndices.map((wordIdx) => (
-                  <View key={wordIdx} className="flex-1 gap-1">
+                  <View key={wordIdx} className={stackWords ? "gap-1" : "flex-1 gap-1"}>
                     <Text variant="caption">Word {wordIdx + 1}</Text>
                     <TextInput
                       accessibilityLabel={`Confirm word ${wordIdx + 1}`}
+                      secureTextEntry={!showPhrase}
                       placeholder={`#${wordIdx + 1}`}
                       placeholderTextColor={colors.textFaint}
                       autoCapitalize="none"
@@ -514,9 +554,9 @@ export default function BackupScreen() {
               {exportBusy ? "Encrypting…" : "Save to device"}
             </Button>
           </View>
-        </Section>
+        </Section>}
 
-        {canFolder && (
+        {task === "backup" && canFolder && (
           <Section title="Device folder copy">
             <Text variant="caption">{BACKUP_COPY.folderWarning}</Text>
             <Text variant="caption">
@@ -535,7 +575,7 @@ export default function BackupScreen() {
           </Section>
         )}
 
-        <Section title="Restore from a backup">
+        {task === "restore" && <Section title="Restore from a backup">
           <Text variant="caption">
             Bring back payments, shops, items, auto-tag rules, and goals from an earlier .kharcha file.
           </Text>
@@ -595,7 +635,16 @@ export default function BackupScreen() {
             subtitle="Import a CSV bank statement instead"
             onPress={() => void rebuildFromStatement()}
           />
-        </Section>
+        </Section>}
+
+        {task === "backup" && BETA_FEATURES.csvExport && (
+          <Section title="Export payments">
+            <Card className="gap-3">
+              <Text variant="caption">CSV files are unencrypted. Anyone with the file can read your payments.</Text>
+              <Button variant="secondary" disabled={exportBusy} onPress={() => void savePaymentsCsv(db, notify)}>Export to CSV</Button>
+            </Card>
+          </Section>
+        )}
 
         <Section title="Lost phone safety">
           <Text variant="caption">

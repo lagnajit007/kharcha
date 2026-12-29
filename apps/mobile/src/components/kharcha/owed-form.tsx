@@ -18,6 +18,7 @@ import {
   Button,
   Card,
   DashedDivider,
+  IconButton,
   SegmentedControl,
   Text,
   TextButton,
@@ -225,9 +226,8 @@ export function OwedForm({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Go back"
-            hitSlop={6}
             onPress={onCancel}
-            className="-ml-2 h-11 w-11 items-center justify-center rounded-full active:bg-surface-muted"
+            className="-ml-2 h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
           >
             <ChevronLeft size={24} className="text-text" />
           </Pressable>
@@ -360,7 +360,7 @@ export function OwedForm({
                           inputMode="decimal"
                           value={myShareText}
                           onChangeText={(t) => setMyShareText(sanitizeDecimalInput(t))}
-                          className={cn(inputClass, "min-h-11 w-24 text-right")}
+                          className={cn(inputClass, "min-h-12 w-24 text-right")}
                         />
                       ) : (
                         <Text variant="body-strong" style={{ fontVariant: ["tabular-nums"] }}>
@@ -413,7 +413,7 @@ export function OwedForm({
                                   prev.map((item) => (item.id === friend.id ? { ...item, amountText: cleaned } : item)),
                                 );
                               }}
-                              className={cn(inputClass, "min-h-11 w-24 text-right")}
+                              className={cn(inputClass, "min-h-12 w-24 text-right")}
                             />
                           ) : (
                             <Text variant="body-strong" style={{ fontVariant: ["tabular-nums"] }}>
@@ -421,15 +421,11 @@ export function OwedForm({
                             </Text>
                           )}
                           {isSplit && friends.length > 1 && (
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityLabel={`Remove ${personLabel}`}
-                              hitSlop={6}
+                            <IconButton
+                              label={`Remove ${personLabel}`}
+                              icon={<X size={16} className="text-text-muted" />}
                               onPress={() => removePerson(friend.id)}
-                              className="h-10 w-10 items-center justify-center rounded-full active:bg-surface-muted"
-                            >
-                              <X size={16} className="text-text-muted" />
-                            </Pressable>
+                            />
                           )}
                         </View>
                       </View>

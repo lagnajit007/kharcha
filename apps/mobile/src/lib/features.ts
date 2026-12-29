@@ -1,3 +1,4 @@
+import receiptGate from "./receipt-gate.json";
 import { Platform } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 
@@ -5,6 +6,7 @@ export type DistributionFlavor = "sideload" | "play";
 
 type NativeDistribution = {
   getDistributionFlavor?: () => string;
+  getReceiptOcrEnabled?: () => boolean;
 };
 
 export function resolveDistributionFlavor(nativeFlavor?: string | null, envFlavor?: string): DistributionFlavor {
@@ -12,10 +14,23 @@ export function resolveDistributionFlavor(nativeFlavor?: string | null, envFlavo
   return candidate === "play" ? "play" : "sideload";
 }
 
+export function resolveReceiptShareOcr(nativeEnabled?: boolean | null, gateEnabled = receiptGate.enabled): boolean {
+  return Boolean(gateEnabled || nativeEnabled === true);
+}
+
 function readNativeFlavor(): string | null {
   if (Platform.OS !== "android") return null;
   try {
     return requireOptionalNativeModule<NativeDistribution>("KharchaSms")?.getDistributionFlavor?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function readNativeReceiptOcr(): boolean | null {
+  if (Platform.OS !== "android") return null;
+  try {
+    return requireOptionalNativeModule<NativeDistribution>("KharchaSms")?.getReceiptOcrEnabled?.() ?? null;
   } catch {
     return null;
   }
@@ -38,15 +53,13 @@ export const IS_BETA = true;
 export const BETA_FEATURES = {
   /** Automatic bank SMS capture is enabled in sideload builds and stripped from Play builds. */
   smsCapture: IS_SIDELOAD,
-  /** Notification listener, OCR share, Goals, and Monthly recap remain post-beta. */
-  notificationCapture: !IS_BETA,
-  receiptShareOcr: !IS_BETA,
+  /** Gate capture independently of local insights. */
+  notificationCapture: IS_SIDELOAD,
+  receiptShareOcr: resolveReceiptShareOcr(readNativeReceiptOcr(), receiptGate.enabled),
   csvExport: IS_SIDELOAD,
-  goals: !IS_BETA,
-  monthlyRecap: !IS_BETA,
+  goals: true,
+  monthlyRecap: true,
   aiReceiptLookup: !IS_BETA,
-  /** Beta Items tab surfaces Items & Categories; post-beta adds Shops & Apps. */
-  itemExtraTabs: !IS_BETA,
-  /** Beta Payments tab surfaces All & To tag; post-beta adds Tagged tab & extended presets. */
-  paymentsExtendedTabs: !IS_BETA,
+  /** Items, Categories, Shops and Apps. */
+  itemExtraTabs: true,
 } as const;

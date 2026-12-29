@@ -1,10 +1,12 @@
 import { View } from "react-native";
+import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import * as Haptics from "expo-haptics";
 import type { PaymentRow } from "@/db/repo";
 import { itemEmoji } from "@/lib/starter";
+import { MOTION, useMotionEnabled } from "@/components/ui/motion";
 import { CircleCheck } from "@/components/ui/icons";
-import { Text, TextButton } from "@/components/ui/primitives";
+import { Divider, Text, TextButton } from "@/components/ui/primitives";
 import { TransactionRow } from "./transaction-row";
 
 export type QuickTag = { itemId: number; name: string; category: string | null } | null;
@@ -35,83 +37,102 @@ export function InboxCard({
   showWhenEmpty?: boolean;
   showHint?: boolean;
 }) {
+  const motion = useMotionEnabled();
   if (!total) {
     if (!showWhenEmpty) return null;
     return (
-      <View
+      <Animated.View
+        entering={motion ? FadeIn.duration(180) : undefined}
         accessible
         accessibilityLabel="Nothing to tag"
-        className="flex-row items-center gap-2.5 rounded-card border border-border bg-surface px-4 py-3.5"
+        className="flex-row items-center justify-between gap-2.5 rounded-card border border-border bg-surface px-4 py-3.5"
       >
-        <View className="h-8 w-8 shrink-0 items-center justify-center rounded-full bg-lime-soft">
-          <CircleCheck size={18} className="text-neem" />
+        <View className="flex-1 flex-row items-center gap-2.5">
+          <View className="h-8 w-8 shrink-0 items-center justify-center rounded-full bg-lime-soft">
+            <CircleCheck size={18} className="text-neem" />
+          </View>
+          <Text variant="body-strong" className="shrink">
+            Nothing to tag
+          </Text>
         </View>
-        <Text variant="body-strong" className="flex-1">Nothing to tag</Text>
-      </View>
+      </Animated.View>
     );
   }
+  const canSuggest = showHint && rows.some((row) => !!topSuggestion(row.id));
   return (
-    <View className="gap-2.5 rounded-card bg-haldi-soft p-4">
-      <View className="flex-row items-center justify-between gap-2">
-        <Text variant="heading" className="flex-1">
-          {total} {total === 1 ? "payment" : "payments"} to tag
+    <View className="gap-2">
+      <View className="flex-row flex-wrap items-center justify-between gap-2 px-1">
+        <Text variant="heading" className="shrink">
+          {total} to tag
         </Text>
         {onReviewAll && (
-          <TextButton onPress={onReviewAll}>Review all</TextButton>
+          <TextButton chevron onPress={onReviewAll}>
+            All
+          </TextButton>
         )}
       </View>
-      {showHint && (
-        <Text variant="caption">
-          {onSkip
-            ? "Swipe right to tag, left to skip, or tap to choose."
-            : "Swipe right to accept the suggestion, or tap to choose."}
-        </Text>
-      )}
-      {rows.map((p) => {
-        const top = topSuggestion(p.id);
-        return (
-          <ReanimatedSwipeable
-            key={p.id}
-            enabled={!!top || !!onSkip}
-            friction={1.5}
-            leftThreshold={72}
-            rightThreshold={72}
-            overshootLeft={false}
-            overshootRight={false}
-            onSwipeableOpen={(direction) => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              if (direction === "right" && top) onAccept(p, top);
-              else if (direction === "left" && onSkip) onSkip(p);
-            }}
-            renderLeftActions={
-              top
-                ? () => (
-                    <View className="my-0.5 justify-center rounded-tile bg-lime px-4">
-                      <Text variant="label" className="text-on-lime">
-                        {`${itemEmoji(top.name, top.category)} ${top.name}`}
-                      </Text>
-                    </View>
-                  )
-                : undefined
-            }
-            renderRightActions={
-              onSkip
-                ? () => (
-                    <View className="my-0.5 justify-center rounded-tile bg-surface-muted px-4">
-                      <Text variant="label" className="text-text-muted">
-                        Skip
-                      </Text>
-                    </View>
-                  )
-                : undefined
-            }
-          >
-            <View className="rounded-tile border border-border/50 bg-surface">
-              <TransactionRow payment={p} onPress={onOpen} />
-            </View>
-          </ReanimatedSwipeable>
-        );
-      })}
+      <View className="overflow-hidden rounded-card border border-border bg-surface">
+        {showHint && (canSuggest || onSkip) && (
+          <Text variant="caption" className="px-4 pb-1 pt-3 text-text-muted">
+            {!canSuggest
+              ? "Tap to tag or swipe left to skip."
+              : onSkip
+                ? "Swipe right to tag, left to skip, or tap to choose."
+                : "Swipe right to accept the suggestion, or tap to choose."}
+          </Text>
+        )}
+        {rows.map((p, idx) => {
+          const top = topSuggestion(p.id);
+          return (
+            <Animated.View
+              key={p.id}
+              layout={motion ? LinearTransition.duration(MOTION.dismissMs) : undefined}
+              exiting={motion ? FadeOut.duration(MOTION.dismissMs) : undefined}
+            >
+              {idx > 0 && <Divider className="ml-16 mr-4" />}
+              <ReanimatedSwipeable
+                enabled={!!top || !!onSkip}
+                friction={1.5}
+                leftThreshold={72}
+                rightThreshold={72}
+                overshootLeft={false}
+                overshootRight={false}
+                onSwipeableOpen={(direction) => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  if (direction === "right" && top) onAccept(p, top);
+                  else if (direction === "left" && onSkip) onSkip(p);
+                }}
+                renderLeftActions={
+                  top
+                    ? () => (
+                        <View className="my-0.5 justify-center rounded-tile bg-lime px-4">
+                          <Text variant="label" className="text-on-lime">
+                            {`${itemEmoji(top.name, top.category)} ${top.name}`}
+                          </Text>
+                        </View>
+                      )
+                    : undefined
+                }
+                renderRightActions={
+                  onSkip
+                    ? () => (
+                        <View className="my-0.5 justify-center rounded-tile bg-surface-muted px-4">
+                          <Text variant="label" className="text-text-muted">
+                            Skip
+                          </Text>
+                        </View>
+                      )
+                    : undefined
+                }
+              >
+                <View className="bg-surface">
+                  <TransactionRow payment={p} onPress={onOpen} className="px-3" />
+                </View>
+              </ReanimatedSwipeable>
+            </Animated.View>
+          );
+        })}
+      </View>
     </View>
   );
 }

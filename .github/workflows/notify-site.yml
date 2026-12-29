@@ -1,0 +1,28 @@
+name: Notify kharcha-site on release
+
+on:
+  release:
+    types: [published, prereleased, edited]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send repository_dispatch to lagnajit007/kharcha-site
+        env:
+          TOKEN: ${{ secrets.KHARCHA_SITE_DISPATCH_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "KHARCHA_SITE_DISPATCH_TOKEN is not configured; skipping dispatch."
+            exit 0
+          fi
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/lagnajit007/kharcha-site/dispatches \
+            -d "{\"event_type\":\"kharcha-release\",\"client_payload\":{\"tag\":\"$TAG\",\"prerelease\":$PRERELEASE}}"

@@ -16,6 +16,8 @@ describe("Kharcha illustration registry", () => {
       "welcomeLedger",
       "privacyShield",
       "appLockVault",
+      "heroCardChai",
+      "phoneChaiReceipt",
       "emptyHomeSms",
       "emptyPaymentsLedger",
       "emptyItemsStack",
@@ -53,6 +55,8 @@ describe("Kharcha illustration registry", () => {
     expect(image.props.importantForAccessibility).toBe("no-hide-descendants");
 
     const alias = await render(<Illustration name="owedEmpty" size={120} />);
+    const bounds = StyleSheet.flatten(alias.getByTestId("illustration-container-owedEmpty").props.style);
+    expect(Math.max(bounds.width, bounds.height)).toBeLessThanOrEqual(120);
     expect(alias.getByTestId("illustration-owedEmpty", { includeHiddenElements: true })).toBeTruthy();
   });
 });

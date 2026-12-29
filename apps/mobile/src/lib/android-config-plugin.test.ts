@@ -106,7 +106,10 @@ describe("Kharcha Android config plugin", () => {
       const playManifestPath = path.join(tmpRoot, "app", "src", "play", "AndroidManifest.xml");
       const releaseManifestPath = path.join(tmpRoot, "app", "src", "release", "AndroidManifest.xml");
       expect(fs.readFileSync(debugStringsPath, "utf8")).toContain("<string name=\"app_name\">Kharcha QA</string>");
-      expect(fs.readFileSync(playManifestPath, "utf8")).toContain('android.permission.READ_SMS');
+      const play = fs.readFileSync(playManifestPath, "utf8");
+      expect(play).toContain("android.permission.READ_SMS");
+      expect(play).toContain("android.permission.RECEIVE_SMS");
+      expect(play).toContain("expo.modules.kharchasms.UpiNotificationListener");
       expect(fs.readFileSync(playManifestPath, "utf8")).toContain('tools:node="remove"');
       expect(fs.readFileSync(releaseManifestPath, "utf8")).toContain('android:usesCleartextTraffic="false"');
       expect(fs.existsSync(path.join(tmpRoot, "app", "src", "main", "res", "values", "strings.xml"))).toBe(false);

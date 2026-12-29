@@ -6,6 +6,14 @@ jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(() => Promise.resolve
 jest.mock("./icons", () => ({ Search: () => null, X: () => null }));
 
 describe("Empty state", () => {
+  it("keeps decorative artwork out of the spoken empty-state message", async () => {
+    const ui = await render(<Empty illustration="searchNoResults" title="No matches" body="Try another name." />);
+    expect(ui.getByText("No matches")).toBeTruthy();
+    expect(
+      ui.getByTestId("illustration-searchNoResults", { includeHiddenElements: true }).props.importantForAccessibility,
+    ).toBe("no-hide-descendants");
+  });
+
   it("renders the state description and its available action", async () => {
     const screen = await render(
       <Empty

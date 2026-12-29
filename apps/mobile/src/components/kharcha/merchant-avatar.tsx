@@ -53,7 +53,7 @@ export function MerchantAvatar({
   const showRemote = Boolean(logoUri) && !imgFailed;
 
   return (
-    <View style={{ width: size, height: size }} className="relative">
+    <View style={{ width: size, height: size }} className="relative shrink-0">
       <View
         style={{ width: size, height: size }}
         className={cn(
@@ -79,6 +79,7 @@ export function MerchantAvatar({
           >
             <Text
               variant="label"
+              maxFontSizeMultiplier={1.15}
               style={{ color: isLightHex(bundled.accentHex) ? colors.onLight : colors.onDark }}
               className="font-sans-heavy"
             >
@@ -86,7 +87,7 @@ export function MerchantAvatar({
             </Text>
           </View>
         ) : hasName ? (
-          <Text variant="label" className="font-sans-bold text-text">
+          <Text variant="label" maxFontSizeMultiplier={1.15} className="font-sans-bold text-text">
             {avatar.initials}
           </Text>
         ) : (

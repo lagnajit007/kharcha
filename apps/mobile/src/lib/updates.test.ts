@@ -8,6 +8,15 @@ describe("version comparison for release checks", () => {
     expect(isVersionNewer("0.9.9", "1.0.0")).toBe(false);
   });
 
+  it("offers stable releases to installed beta and RC builds without allowing downgrades", () => {
+    expect(isVersionNewer("v1.0.0", "1.0.0-beta.3")).toBe(true);
+    expect(isVersionNewer("1.0.0", "1.0.0-rc1")).toBe(true);
+    expect(isVersionNewer("1.0.1", "1.0.0-rc.1")).toBe(true);
+    expect(isVersionNewer("0.9.9", "1.0.0-rc1")).toBe(false);
+    expect(isVersionNewer("1.0.0-rc2", "1.0.0-rc1")).toBe(false);
+    expect(isVersionNewer("1.0.0", "1.0.0-unknown")).toBe(false);
+  });
+
   it("ignores tags outside the supported stable version format", () => {
     expect(isVersionNewer("nightly", "0.1.0")).toBe(false);
     expect(isVersionNewer("1.0.0-rc.1", "0.1.0")).toBe(false);

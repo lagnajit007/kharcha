@@ -59,6 +59,7 @@ export default function Shops() {
     [allShops, pendingHiddenIds],
   );
   const [openId, setOpenId] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState<string>();
   const [identityKind, setIdentityKind] = useState<ShopRow["merchantKind"]>("unknown");
@@ -166,22 +167,46 @@ export default function Shops() {
     setMergeConfirm({ from: open, into });
   }
 
+  const visibleShops = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return shops;
+    return shops.filter(
+      (s) =>
+        s.displayName.toLowerCase().includes(q) ||
+        s.aliases.some((a) => a.toLowerCase().includes(q)) ||
+        s.upiIds.some((u) => u.toLowerCase().includes(q)),
+    );
+  }, [shops, query]);
+
   return (
     <Screen title={SCREEN_COPY.shops.title} subtitle={SCREEN_COPY.shops.subtitle} showSettings={false}>
+      {shops.length > 6 ? (
+        <View className="px-5 pb-3 pt-1">
+          <SearchField value={query} onChangeText={setQuery} placeholder="Search shops" />
+        </View>
+      ) : null}
       <FlatList
-        data={shops}
+        data={visibleShops}
         keyExtractor={(s) => String(s.id)}
         keyboardShouldPersistTaps="handled"
         contentContainerClassName="px-5 pb-28"
         ListEmptyComponent={
-          <Empty
-            icon={<Wallet size={24} className="text-text-muted" />}
-            title="No shops yet"
-            body="Shops appear here as you add payments or Kharcha reads them from bank SMS."
-          />
+          query.trim() ? (
+            <Empty
+              icon={<Wallet size={24} className="text-text-muted" />}
+              title="No matching shops"
+              body="Try another shop name or UPI ID."
+            />
+          ) : (
+            <Empty
+              icon={<Wallet size={24} className="text-text-muted" />}
+              title="No shops yet"
+              body="Shops appear here as you add payments or Kharcha reads them from bank SMS."
+            />
+          )
         }
         renderItem={({ item: s }) => (
-          <View className={cn("border-b border-border py-2.5", openId === s.id && "gap-3 pb-3")}>
+          <View className={cn("border-b border-border py-3", openId === s.id && "gap-3 pb-3")}>
             <View className="flex-row items-center gap-1">
               <Pressable
                 accessibilityRole="button"
@@ -201,7 +226,7 @@ export default function Shops() {
                     userConfirmed: s.userConfirmed,
                   }}
                 />
-                <View className="flex-1 gap-0.5">
+                <View className="flex-1 gap-1">
                   <View className="flex-row justify-between gap-2">
                     <Text className="flex-1 font-sans-semibold" numberOfLines={1}>
                       {s.displayName}

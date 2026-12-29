@@ -1,4 +1,6 @@
 ---
+
+For mobile visuals, follow [UI_LANGUAGE.md](UI_LANGUAGE.md) first, including its motion, contrast and touch target rules.
 name: Kharcha
 version: 1.0
 platform: Android app — React Native + Expo + NativeWind
@@ -51,7 +53,7 @@ zig-zag edge as the brand motif, and rupee-first number styling.
 | --------------- | ------------------------- | ----------------------------------- |
 | `canvas`        | `#F4F6EF`                 | App background (sage-cream)         |
 | `surface`       | `#FFFFFF`                 | Cards, sheets, list groups          |
-| `surface-muted` | `#ECEFE6`                 | Inputs, unselected chips, skeletons |
+| `surface-muted` | `#ECEFE6`                 | Inputs, skeletons |
 | `border`        | `#12332A1A` (neem at 10%) | Card and input borders, dividers    |
 | `text`          | `#101511`                 | Primary text and amounts            |
 | `text-muted`    | `#5B655E`                 | Secondary text, timestamps, labels  |
@@ -62,10 +64,9 @@ zig-zag edge as the brand motif, and rupee-first number styling.
 | Token            | Hex         | Use                                                          |
 | ---------------- | ----------- | ------------------------------------------------------------ |
 | `canvas`         | `#0C110E`   | App background                                               |
-| `surface`        | `#161E19`   | Cards                                                        |
-| `surface-raised` | `#1E2822`   | Sheets, sticky bars (`#FFFFFF` on light)                     |
-| `surface-muted`  | `#1E2722`   | Inputs, unselected chips                                     |
-| `border`         | `#FFFFFF1F` | Borders, dividers                                            |
+| `surface`        | `#151C18`   | Cards, sheets                                                |
+| `surface-muted`  | `#1E2722`   | Inputs                                     |
+| `border`         | `#FFFFFF14` | Borders, dividers                                            |
 | `text`           | `#EEF2EC`   | Primary text                                                 |
 | `text-muted`     | `#A3ADA6`   | Secondary text                                               |
 | `text-faint`     | `#6C766F`   | Placeholders                                                 |
@@ -121,8 +122,8 @@ No exclamation marks except for genuine milestones.
 ## 4. Spacing, shape, elevation
 
 - Spacing scale (4-pt): 4, 8, 12, 16, 20, 24, 32, 40, 56. Screen side padding 20. Gap between cards 12.
-- Radius: chips and buttons `999` (pill) · cards `20` · bottom sheets `28` (top corners) · inputs `14` · icons in tiles `12`.
-- Elevation: flat. Cards use `surface` + 1 px `border`, no shadow. Only bottom sheets and the FAB get a soft
+- Radius: chips and buttons `999` (pill) · cards `24` · bottom sheets `32` (top corners) · inputs `16` · icons in tiles `14`.
+- Elevation: flat. Cards use `surface` + 1 px `border`, no shadow. Only bottom sheets, floating navigation and the FAB get a soft
   shadow (`0 8 24 neem@12%`). Never stack more than two levels.
 - Touch targets ≥ 48 dp. Row height 64 dp. Primary button height 52 dp.
 
@@ -132,9 +133,10 @@ No exclamation marks except for genuine milestones.
 
 1. **Money card (borrowed inversion).** The Home hero is a `neem` card with the month total in `hero`
    white type, a lime "vs last month" pill, and a thin lime progress line. It is the only dark block on a light screen.
-2. **Receipt edge (Kharcha's own).** Keep the torn-receipt zig-zag (8 px teeth) strictly on the monthly recap card, splash and app icon. Inside Detail, Tag, and Owed sheets, use a 1 px dashed divider (4 px dash, 4 px gap, `border` colour) between the header and body.
-3. **Item chips.** Items are pills with an optional emoji or 16 px icon. Selected = lime fill + neem text; suggested = `lime-soft` fill; unselected = `surface-muted`.
-4. **Add payment action.** Bottom bar = `Home · Payments · [+] · Items`. The `+` is a docked 56 dp lime circle with a neem `+` (`Add payment`), visible on all three tabs. No floating extended FAB.
+2. **Receipt edge (Kharcha's own).** The bottom edge of the transaction detail sheet, the tag sheet and the
+   monthly recap card is a zig-zag "torn receipt" edge (8 px teeth). Use it only on these three surfaces.
+3. **Item chips.** Items are pills with an optional emoji or 16 px icon. Selected = lime fill + neem text; suggested = `lime-soft` fill; unselected = outlined `surface`.
+4. **Add payment action.** Follow UI_LANGUAGE.md section 5.1. A separate 64 dp plus opens the form on all three tabs.
 
 ---
 
@@ -142,9 +144,9 @@ No exclamation marks except for genuine milestones.
 
 **Buttons**
 
-- Primary: lime fill, neem `body-strong` text, pill, 52 dp. Pressed: `lime-strong`, scale 0.98. Disabled: `surface-muted` fill + `text-faint` label (no opacity wash).
+- Primary: lime fill, neem `body-strong` text, pill, 52 dp. Pressed: `lime-strong`, scale 0.98.
 - Secondary: transparent, 1.5 px neem border (dark: lime border), neem text.
-- `TextButton`: theme-aware link text — `neem` (`#12332A`) on light, `lime` (`#B6F36A`) on dark. Never use lime or haldi as text on light.
+- Tertiary: text only, neem, underline on press.
 - Destructive: sindoor text; confirm dialogs use a sindoor-filled button.
 - Max one primary button per screen.
 
@@ -165,17 +167,17 @@ Primary button "Save" only appears after a change; a single chip tap saves immed
 Item name + emoji, `title` amount, count ("70 packs"), a 6 dp progress bar: lime fill → haldi at ≥80% → sindoor at ≥100%.
 
 **Bottom navigation**
-Four slots: Home, Payments, docked 56 dp lime `+` Add payment button, Items on a `surface-raised` bar with hairline top border. Active tab icons sit inside a `lime-soft` pill.
+Three destinations share a floating capsule. Follow UI_LANGUAGE.md section 5.1 for the selected indicator, label and separate right-hand plus.
 
 **Inputs**
-`surface-muted` fill, radius 14, no border until focused (then 1.5 px neem). Amount input uses `hero` size, numeric keypad, ₹ prefix.
+`surface-muted` fill, radius 16, no border until focused (then 1.5 px neem). Amount input uses `hero` size, numeric keypad, ₹ prefix.
 
 **Charts**
 Horizontal bars for breakdowns (category colour fill, ₹ label at the end). Trend lines 2 px in neem
 (dark: lime) with the current point as an 8 dp lime dot. No pie charts with more than 4 slices.
 
-**Empty states & Illustrations**
-One line of `heading`, one line of `body` `text-muted`, optional single primary action. Soft 3D clay transparent WebP artwork rendered via `<Illustration>` / `<IllustrationView>` (`expo-image`, 200 ms fade-in, adaptive ground shadow ellipse).
+**Empty states**
+One line of `heading`, one line of `body` `text-muted`, one action. Optional simple line illustration in neem at 1.5 px stroke. No stock 3D art.
 
 **Snackbar / toast**
 Neem background, white text, lime action label ("Undo"). 4 s.
@@ -243,7 +245,7 @@ colors: {
   haldi: { DEFAULT: '#F4B740', soft: '#FDF0D2' },
   sindoor: { DEFAULT: '#E5484D', soft: '#FCE4E4' },
   credit: '#2F8F4E',
-  canvas: 'var(--canvas)', surface: 'var(--surface)', 'surface-raised': 'var(--surface-raised)', 'surface-muted': 'var(--surface-muted)',
+  canvas: 'var(--canvas)', surface: 'var(--surface)', 'surface-muted': 'var(--surface-muted)',
   border: 'var(--border)', text: 'var(--text)', 'text-muted': 'var(--text-muted)', 'text-faint': 'var(--text-faint)',
 },
 borderRadius: { card: '20px', sheet: '28px', input: '14px', tile: '12px' },

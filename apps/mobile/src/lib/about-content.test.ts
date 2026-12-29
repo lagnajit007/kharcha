@@ -1,5 +1,5 @@
 import { BETA_FEATURES } from "./features";
-import { aboutDetails } from "./about-content";
+import { aboutDetails, RELEASE_SIGNING_CERT_SHA256, shortCertFingerprint } from "./about-content";
 
 describe("About content", () => {
   it("reports version, build, beta boundaries, and recovery limits without founder placeholders", () => {
@@ -17,5 +17,6 @@ describe("About content", () => {
       expect(details.betaScope).toMatch(/Bank SMS capture and CSV export are off/);
     }
     expect(JSON.stringify(details)).not.toMatch(/TODO|founder name|support@example/i);
+    expect(shortCertFingerprint(RELEASE_SIGNING_CERT_SHA256)).toBe("abd702…ce06b9");
   });
 });

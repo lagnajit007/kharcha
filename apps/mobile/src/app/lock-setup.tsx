@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import { router } from "expo-router";
 import { isValidPin } from "@/lib/pin";
@@ -22,16 +22,17 @@ export default function LockSetup() {
     (async () => {
       const ok = (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
       setCanBio(ok);
-      setBio(ok);
     })().catch(() => {});
   }, []);
 
   async function save() {
+    if (saving) return;
     if (!isValidPin(pin)) return setError("Use 4 to 6 digits");
     if (pin !== confirm) return setError("The PINs don't match");
+    setError(undefined);
     setSaving(true);
     try {
-      await enable(pin, bio);
+      await enable(pin, canBio && bio);
       router.back();
     } catch {
       setError("Couldn't turn on the lock. Please try again.");
@@ -42,14 +43,19 @@ export default function LockSetup() {
 
   return (
     <Screen title={SCREEN_COPY.lockSetup.title} subtitle={SCREEN_COPY.lockSetup.subtitle} showSettings={false}>
-      <View className="gap-4 px-5">
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pt-2 pb-6">
         <Text variant="caption">
-          Kharcha will ask for this PIN when you open it. If you forget it, use fingerprint or face unlock if enabled. Otherwise, you’ll need to reinstall Kharcha and restore a backup; changes since that backup will be lost.
+          Kharcha will ask for this PIN when you open it. If you forget it, use fingerprint or face unlock if enabled.
+          Otherwise, reinstalling requires a backup to recover your payments. Changes since that backup will be lost.
         </Text>
         <Input
           label="PIN (4–6 digits)"
           value={pin}
-          onChangeText={setPin}
+          editable={!saving}
+          onChangeText={(value) => {
+            setError(undefined);
+            setPin(value);
+          }}
           keyboardType="number-pad"
           secureTextEntry
           maxLength={6}
@@ -57,25 +63,38 @@ export default function LockSetup() {
         <Input
           label="Repeat PIN"
           value={confirm}
-          onChangeText={setConfirm}
+          editable={!saving}
+          onChangeText={(value) => {
+            setError(undefined);
+            setConfirm(value);
+          }}
           keyboardType="number-pad"
           secureTextEntry
           maxLength={6}
         />
         {canBio && (
-          <View className="flex-row items-center justify-between">
-            <Text>Unlock with fingerprint or face</Text>
-            <AppSwitch accessibilityLabel="Unlock with fingerprint or face" value={bio} onValueChange={setBio} />
+          <View className="flex-row items-center justify-between gap-3">
+            <Text className="flex-1">Unlock with fingerprint or face</Text>
+            <AppSwitch
+              disabled={saving}
+              accessibilityLabel="Unlock with fingerprint or face"
+              value={bio}
+              onValueChange={setBio}
+            />
           </View>
         )}
-        {error && <Text className="text-sindoor">{error}</Text>}
+        {error && (
+          <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="text-sindoor">
+            {error}
+          </Text>
+        )}
         <Button size="lg" onPress={save} loading={saving}>
           Turn on app lock
         </Button>
-        <Button variant="tertiary" onPress={() => router.back()}>
+        <Button disabled={saving} variant="tertiary" onPress={() => router.back()}>
           Not now
         </Button>
-      </View>
+      </ScrollView>
     </Screen>
   );
 }

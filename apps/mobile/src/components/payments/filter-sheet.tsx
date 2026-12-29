@@ -57,6 +57,7 @@ export function toPaymentFilters(s: StagedFilters, query: string, now: number, m
 
 export function activeAdvancedCount(s: StagedFilters): number {
   let n = 0;
+  if (s.status !== undefined) n++;
   if (!s.useGlobalMonth) n++;
   if (s.direction) n++;
   if (s.categoryIds.length) n++;
@@ -82,13 +83,13 @@ function amountFilterError(s: StagedFilters): string | null {
  * Reusable advanced filter bottom sheet (DESIGN_RULES §7, §10): staged filters with searchable
  * category & merchant pickers, live SQLite match count, Reset, and explicit Apply.
  */
-export function FilterSheet({
+export function FilterSheet({onClose,
   sheetRef,
   applied,
   query,
   onApply,
 }: {
-  sheetRef: React.RefObject<BottomSheetModal | null>;
+  onClose?:()=>void; sheetRef: React.RefObject<BottomSheetModal | null>;
   applied: StagedFilters;
   query: string;
   onApply: (next: StagedFilters) => void;
@@ -128,7 +129,7 @@ export function FilterSheet({
   };
 
   return (
-    <AppBottomSheetModal
+    <AppBottomSheetModal onDismiss={onClose}
       ref={sheetRef}
       snapPoints={["88%"]}
       enableDynamicSizing={false}
@@ -143,20 +144,40 @@ export function FilterSheet({
       }}
     >
       <View className="flex-1">
-        <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pb-6">
+        <BottomSheetScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pb-6 pt-2">
           <View className="flex-row items-center justify-between">
-            <Text variant="title">Filters</Text>
+            <Text variant="screen-title">Filters</Text>
             <Button
               variant="tertiary"
               size="md"
               onPress={() => {
-                setDraft(EMPTY_STAGED_FILTERS);
+                setDraft({ ...EMPTY_STAGED_FILTERS });
                 setCatSearch("");
                 setShopSearch("");
               }}
             >
               Reset
             </Button>
+          </View>
+
+          <View className="gap-2">
+            <Text variant="label">Status</Text>
+            <View className="flex-row flex-wrap gap-2">
+              {(
+                [
+                  [undefined, "All"],
+                  ["untagged", "To tag"],
+                  ["tagged", "Tagged"],
+                ] as const
+              ).map(([val, label]) => (
+                <Chip
+                  key={label}
+                  label={label}
+                  selected={draft.status === val}
+                  onPress={() => setDraft((d) => ({ ...d, status: val }))}
+                />
+              ))}
+            </View>
           </View>
 
           <View className="gap-2">
@@ -180,26 +201,6 @@ export function FilterSheet({
                 Back to {globalMonthLabel}
               </Button>
             )}
-          </View>
-
-          <View className="gap-2">
-            <Text variant="label">Status</Text>
-            <View className="flex-row flex-wrap gap-2">
-              {(
-                [
-                  [undefined, "All"],
-                  ["untagged", "To tag"],
-                  ["tagged", "Tagged"],
-                ] as const
-              ).map(([val, label]) => (
-                <Chip
-                  key={label}
-                  label={label}
-                  selected={draft.status === val}
-                  onPress={() => setDraft((d) => ({ ...d, status: val }))}
-                />
-              ))}
-            </View>
           </View>
 
           <View className="gap-2">
@@ -227,7 +228,12 @@ export function FilterSheet({
               Categories{draft.categoryIds.length ? ` (${draft.categoryIds.length} selected)` : ""}
             </Text>
             {categories.length > 6 && (
-              <SearchField value={catSearch} onChangeText={setCatSearch} placeholder="Search categories" />
+              <SearchField
+                value={catSearch}
+                onChangeText={setCatSearch}
+                placeholder="Search categories"
+                className="border border-border bg-surface"
+              />
             )}
             <View className="flex-row flex-wrap gap-2">
               {filteredCats.map((c) => (
@@ -245,7 +251,12 @@ export function FilterSheet({
             <View className="gap-2">
               <Text variant="label">Merchant</Text>
               {shops.length > 6 && (
-                <SearchField value={shopSearch} onChangeText={setShopSearch} placeholder="Search merchants" />
+                <SearchField
+                  value={shopSearch}
+                  onChangeText={setShopSearch}
+                  placeholder="Search merchants"
+                  className="border border-border bg-surface"
+                />
               )}
               <View className="flex-row flex-wrap gap-2">
                 {filteredShops.map((s) => (
@@ -262,6 +273,19 @@ export function FilterSheet({
 
           <View className="gap-2">
             <Text variant="label">Amount (₹)</Text>
+            <View className="flex-row flex-wrap gap-2">
+              <Chip
+                label="₹500+"
+                selected={draft.minRupees === "500" && !draft.maxRupees.trim()}
+                onPress={() =>
+                  setDraft((d) =>
+                    d.minRupees === "500" && !d.maxRupees.trim()
+                      ? { ...d, minRupees: "", maxRupees: "" }
+                      : { ...d, minRupees: "500", maxRupees: "" },
+                  )
+                }
+              />
+            </View>
             <View className="flex-row gap-3">
               <BottomSheetTextInput
                 accessibilityLabel="Minimum amount"
@@ -270,7 +294,7 @@ export function FilterSheet({
                 keyboardType="numeric"
                 value={draft.minRupees}
                 onChangeText={(v) => setDraft((d) => ({ ...d, minRupees: v }))}
-                className="min-h-12 flex-1 rounded-input bg-surface-muted px-4 font-sans text-body text-text"
+                className="min-h-12 flex-1 rounded-input border border-border bg-surface px-4 font-sans text-body text-text"
               />
               <BottomSheetTextInput
                 accessibilityLabel="Maximum amount"
@@ -279,7 +303,7 @@ export function FilterSheet({
                 keyboardType="numeric"
                 value={draft.maxRupees}
                 onChangeText={(v) => setDraft((d) => ({ ...d, maxRupees: v }))}
-                className="min-h-12 flex-1 rounded-input bg-surface-muted px-4 font-sans text-body text-text"
+                className="min-h-12 flex-1 rounded-input border border-border bg-surface px-4 font-sans text-body text-text"
               />
             </View>
             {amountError && (

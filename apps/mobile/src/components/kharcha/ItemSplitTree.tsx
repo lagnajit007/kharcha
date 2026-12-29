@@ -1,10 +1,9 @@
 import { Pressable, TextInput, View } from "react-native";
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
-import { Check } from "@/components/ui/icons";
+import { SplitProgress } from "@/components/payments/split-progress";
 import { Money } from "@/components/ui/money";
 import { Text, cn, inputClass } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
-import { formatINR } from "@/lib/money";
 import { sanitizeDecimalInput, type SplitState } from "@/lib/split";
 
 export type ItemTreeRow = {
@@ -60,31 +59,32 @@ export function ItemSplitTree({
 
       <View className="ml-2 gap-2.5 border-l border-border pl-4">
         {rows.map((row) => (
-          <View key={row.key} className="min-h-11 flex-row items-center justify-between gap-2">
-            <View className="min-w-0 flex-1 flex-row items-center gap-2">
-              {editable && onSwapItem ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Change item ${row.label}`}
-                  onPress={() => onSwapItem(row.key)}
-                  className="min-h-10 flex-1 justify-center py-1 active:opacity-75"
-                >
-                  <Text variant="body" className="text-text" numberOfLines={1}>
-                    {row.label}
-                  </Text>
-                </Pressable>
-              ) : (
-                <Text variant="body" className="flex-1 text-text" numberOfLines={1}>
+          <View key={row.key} className="min-h-12 flex-row flex-wrap items-center justify-between gap-2">
+            {editable && onSwapItem ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Change item ${row.label}`}
+                onPress={() => onSwapItem(row.key)}
+                className="min-h-12 min-w-[120px] flex-1 justify-center py-1 active:opacity-75"
+              >
+                <Text variant="body" className="text-text" numberOfLines={2}>
                   {row.label}
-                  {row.qty > 1 ? ` ×${row.qty}` : ""}
                 </Text>
-              )}
+              </Pressable>
+            ) : (
+              <Text variant="body" className="min-w-[120px] flex-1 text-text" numberOfLines={2}>
+                {row.label}
+                {row.qty > 1 ? ` ×${row.qty}` : ""}
+              </Text>
+            )}
+
+            <View className="ml-auto flex-row items-center gap-2">
               {editable && onChangeQty ? (
                 <View className="flex-row items-center gap-1">
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Decrease quantity for ${row.label}`}
-                    hitSlop={6}
+                    hitSlop={8}
                     onPress={() => onChangeQty(row.key, -1)}
                     className="h-8 w-8 items-center justify-center rounded-full bg-surface-muted active:opacity-80"
                   >
@@ -96,7 +96,7 @@ export function ItemSplitTree({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Increase quantity for ${row.label}`}
-                    hitSlop={6}
+                    hitSlop={8}
                     onPress={() => onChangeQty(row.key, 1)}
                     className="h-8 w-8 items-center justify-center rounded-full bg-surface-muted active:opacity-80"
                   >
@@ -104,23 +104,23 @@ export function ItemSplitTree({
                   </Pressable>
                 </View>
               ) : null}
-            </View>
 
-            {editable && onChangeAmount ? (
-              <InputComp
-                accessibilityLabel={`Amount for ${row.label}`}
-                keyboardType="decimal-pad"
-                inputMode="decimal"
-                value={row.amountText ?? ""}
-                placeholder="0"
-                placeholderTextColor={colors.textFaint}
-                onChangeText={(t) => onChangeAmount(row.key, sanitizeDecimalInput(t))}
-                style={{ fontVariant: ["tabular-nums"] }}
-                className={cn(inputClass, "min-h-11 w-28 text-right")}
-              />
-            ) : (
-              <Money paise={row.amountPaise ?? 0} />
-            )}
+              {editable && onChangeAmount ? (
+                <InputComp
+                  accessibilityLabel={`Amount for ${row.label}`}
+                  keyboardType="decimal-pad"
+                  inputMode="decimal"
+                  value={row.amountText ?? ""}
+                  placeholder="0"
+                  placeholderTextColor={colors.textFaint}
+                  onChangeText={(t) => onChangeAmount(row.key, sanitizeDecimalInput(t))}
+                  style={{ fontVariant: ["tabular-nums"] }}
+                  className={cn(inputClass, "w-28 min-w-[96px] text-right")}
+                />
+              ) : (
+                <Money paise={row.amountPaise ?? 0} />
+              )}
+            </View>
           </View>
         ))}
 
@@ -129,7 +129,7 @@ export function ItemSplitTree({
             accessibilityRole="button"
             accessibilityLabel="Add item to split"
             onPress={onAddItem}
-            className="min-h-11 justify-center py-1 active:opacity-75"
+            className="min-h-12 justify-center py-1 active:opacity-75"
           >
             <Text variant="label" className="text-neem">
               + Add item
@@ -140,14 +140,14 @@ export function ItemSplitTree({
 
       {editable ? (
         <View className="gap-2 pt-1">
-          <View className="flex-row flex-wrap items-center justify-between gap-3">
-            <View className="flex-row items-center gap-4">
+          <View className="gap-2">
+            <View className="flex-row flex-wrap items-center gap-x-4">
               {onSplitEqually ? (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Split equally"
                   onPress={onSplitEqually}
-                  className="min-h-10 justify-center active:opacity-75"
+                  className="min-h-12 justify-center active:opacity-75"
                 >
                   <Text variant="label" className="text-neem">
                     Split equally
@@ -159,7 +159,7 @@ export function ItemSplitTree({
                   accessibilityRole="button"
                   accessibilityLabel="Fill last with remainder"
                   onPress={onFillRemainder}
-                  className="min-h-10 justify-center active:opacity-75"
+                  className="min-h-12 justify-center active:opacity-75"
                 >
                   <Text variant="label" className="text-neem">
                     Fill last with remainder
@@ -168,22 +168,11 @@ export function ItemSplitTree({
               ) : null}
             </View>
 
-            <View className="flex-row items-center gap-1.5" accessibilityLiveRegion="polite">
-              {status?.state === "ok" ? <Check size={16} className="text-neem" /> : null}
-              <Text
-                variant="label"
-                className={cn(status?.state === "ok" ? "text-neem" : "text-sindoor")}
-                style={{ fontVariant: ["tabular-nums"] }}
-              >
-                {!status
-                  ? "Enter the amount first"
-                  : status.state === "ok"
-                    ? "Left to assign ₹0"
-                    : status.state === "left"
-                      ? `Left to assign ${formatINR(status.diff)}`
-                      : `Over by ${formatINR(status.diff)}`}
-              </Text>
-            </View>
+            {status && totalPaise > 0 ? (
+              <SplitProgress target={totalPaise} status={status} />
+            ) : (
+              <Text variant="label" accessibilityLiveRegion="polite">Enter the amount first</Text>
+            )}
           </View>
         </View>
       ) : null}

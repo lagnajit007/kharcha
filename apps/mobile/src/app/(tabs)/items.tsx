@@ -1,109 +1,129 @@
+import { GoalEditor, confirmGoalRemoval } from "@/components/kharcha/goal-editor";
+import { useHideAmounts } from "@/components/ui/hide-amounts";
+import { useDockPadding } from "@/components/navigation/dock";
+import { and, eq, gte, lt, sql } from "drizzle-orm";
+import { payment } from "@/db/schema";
+import {
+  BreakdownLine,
+  ItemsHeader,
+  TaggedSpend,
+  GroupedList,
+  type BreakdownRow,
+} from "@/components/kharcha/items-overview";
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, TextInput, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
 import {
-  countPayments,
   countTaggedPayments,
   deleteGoal,
   itemBreakdowns,
   listCategories,
   listGoalsWithProgress,
   listItems,
-  upsertGoal,
 } from "@/db/repo";
-import { formatINRCompact, parseRupees } from "@/lib/money";
+import { formatINR } from "@/lib/money";
 import { BETA_FEATURES } from "@/lib/features";
-import { monthName } from "@/lib/days";
+import { monthName, monthRange } from "@/lib/days";
 import { appLabel, categoryColour, itemEmoji } from "@/lib/starter";
 import { useNow } from "@/hooks/use-now";
-import { Calendar, ChevronDown, ChevronRight, Lock, SlidersHorizontal } from "@/components/ui/icons";
-import {
-  Button,
-  Card,
-  Chip,
-  Divider,
-  Empty,
-  Section,
-  SegmentedControl,
-  Text,
-  TextButton,
-  cn,
-  inputClass,
-} from "@/components/ui/primitives";
-import { RowLink } from "@/components/ui/RowLink";
+import { PressableSpring, Reveal, SpringControls } from "@/components/ui/PressableSpring";
 import { useThemeColors } from "@/components/ui/theme";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { useDelayedLoading } from "@/hooks/use-delayed-loading";
+import type { ErrorBoundaryProps } from "expo-router";
+import { Search, Target, X } from "@/components/ui/icons";
+import { Card, Chip, Empty, IconButton, SearchField, Section, SegmentedControl, Text, TextButton } from "@/components/ui/primitives";
+
 import { Screen } from "@/components/ui/screen";
-import { SCREEN_COPY } from "@/i18n/strings";
+
 import { GoalCard } from "@/components/kharcha/goal-card";
-import { Illustration, IllustrationView } from "@/components/kharcha/illustrations";
+
 import { useMonthPeriod } from "@/components/period/month-period";
 
-const TAGGED_NEEDED = 5;
+const TAGGED_NEEDED = 1;
+const TRENDS_HINT_AT = 5;
 const MAX_VISIBLE_ROWS = 5;
 
 type Tab = "item" | "category" | "shop" | "app";
-const TABS: { value: Tab; label: string }[] = [
-  { value: "item", label: "Items" },
-  { value: "category", label: "Categories" },
+const TABS: { value: Tab; label: string; weight?: number }[] = [
+  { value: "item", label: "Items", weight: 1 },
+  { value: "category", label: "Categories", weight: 1.45 },
   ...(BETA_FEATURES.itemExtraTabs
     ? ([
-        { value: "shop", label: "Shops" },
-        { value: "app", label: "Apps" },
+        { value: "shop", label: "Shops", weight: 1 },
+        { value: "app", label: "Apps", weight: 1 },
       ] as const)
     : []),
 ];
-
-type BarRow = {
-  key: string | number;
-  emoji: string;
-  label: string;
-  totalPaise: number;
-  countLabel: string;
-  sharePct: number;
-  fill: string;
-  onPress: () => void;
-};
 
 function countTimesLabel(n: number): string {
   return n === 1 ? "1 time" : `${n} times`;
 }
 
-/**
- * Items (§2.3): top-right month pill, 5-segment Unlock card, segmented Items | Categories,
- * ranked bar list with emoji tile, % share, max 5 + See all, Manage row inside card, and locked preview.
- */
 export default function Items() {
+  const { hidden } = useHideAmounts();
   const { mutate } = useDb();
   const now = useNow();
   const colors = useThemeColors();
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
+  const paddingBottom = useDockPadding();
   const { monthOffset, isSwitchingMonth, openMonthPicker } = useMonthPeriod();
+  const delayed = useDelayedLoading(isSwitchingMonth);
   const [tab, setTab] = useState<Tab>("item");
   const [showAllRows, setShowAllRows] = useState(false);
   const [addingGoal, setAddingGoal] = useState(false);
   const [goalType, setGoalType] = useState<"item" | "category">("item");
   const [pickedId, setPickedId] = useState<number | null>(null);
-  const [limitRupees, setLimitRupees] = useState("");
-  const [goalError, setGoalError] = useState<string>();
-
+  const [editingId, setEditingId] = useState<number | null>(null);
   const tagged = useQuery(countTaggedPayments);
-  const paymentCount = useQuery(countPayments);
   const data = useQuery((db) => itemBreakdowns(db, monthOffset, now), [monthOffset, now]);
   const goals = useQuery((db) => listGoalsWithProgress(db, now), [now]);
   const allItems = useQuery((db) => listItems(db, { includeArchived: false }));
   const allCategories = useQuery(listCategories);
 
   const left = Math.max(TAGGED_NEEDED - tagged, 0);
+  const moreForTrends = Math.max(TRENDS_HINT_AT - tagged, 0);
   const denominator = Math.max(data.totalSpendPaise, 1);
 
-  const rows: BarRow[] =
+  const current = monthRange(now, monthOffset);
+  const prior = monthRange(now, monthOffset - 1);
+  // The Payments "tagged" filter includes non-spending entries. Match the recap's tagged debits.
+  const summary = useQuery(
+    (db) => {
+      const read = (range: typeof current) =>
+        db
+          .select({ count: sql<number>`count(*)`, total: sql<number>`coalesce(sum(${payment.amountPaise}),0)` })
+          .from(payment)
+          .where(
+            and(
+              eq(payment.direction, "debit"),
+              eq(payment.kind, "spend"),
+              eq(payment.status, "tagged"),
+              gte(payment.occurredAt, range.from),
+              lt(payment.occurredAt, range.to),
+            ),
+          )
+          .get();
+      const selected = read(current);
+      return { total: selected?.total ?? 0, count: selected?.count ?? 0, previous: read(prior)?.total ?? 0 };
+    },
+    [current.from],
+  );
+  const units = new Map(allItems.map((i) => [i.id, i.unit]));
+  function itemCaption(id: number, qty: number, total: number) {
+    const unit = units.get(id);
+    const count = unit && /^[a-z]+$/i.test(unit) ? `${qty} ${unit}${qty === 1 ? "" : "s"}` : countTimesLabel(qty);
+    return hidden || !qty ? count : `${count} · ${formatINR(Math.round(total / qty))} avg`;
+  }
+  const rows: BreakdownRow[] =
     tab === "item"
       ? data.byItem.map((i) => ({
           key: i.id,
-          emoji: itemEmoji(i.name, i.categoryName),
           label: i.name,
           totalPaise: i.totalPaise,
-          countLabel: countTimesLabel(i.qty > i.count ? i.qty : i.count),
+          countLabel: itemCaption(i.id, i.qty || i.count, i.totalPaise),
           sharePct: Math.max(1, Math.round((i.totalPaise / denominator) * 100)),
           fill: categoryColour(i.categoryName),
           onPress: () => router.push({ pathname: "/item/[id]", params: { id: String(i.id) } }),
@@ -111,7 +131,6 @@ export default function Items() {
       : tab === "category"
         ? data.byCategory.map((c) => ({
             key: c.id,
-            emoji: "•",
             label: c.name,
             totalPaise: c.totalPaise,
             countLabel: countTimesLabel(c.count),
@@ -122,307 +141,280 @@ export default function Items() {
         : tab === "shop"
           ? data.byShop.map((s) => ({
               key: s.id,
-              emoji: "🏪",
               label: s.name,
               totalPaise: s.totalPaise,
               countLabel: countTimesLabel(s.count),
               sharePct: Math.max(1, Math.round((s.totalPaise / denominator) * 100)),
-              fill: "bg-neem",
+              fill: "shop",
               onPress: () => router.navigate({ pathname: "/payments", params: { shopId: String(s.id) } }),
             }))
           : data.byApp.map((a) => ({
               key: a.app,
-              emoji: "₹",
               label: appLabel(a.app),
               totalPaise: a.totalPaise,
               countLabel: countTimesLabel(a.count),
               sharePct: Math.max(1, Math.round((a.totalPaise / denominator) * 100)),
-              fill: "bg-neem",
+              fill: "app",
               onPress: () => router.navigate({ pathname: "/payments", params: { upiApp: a.app } }),
             }));
 
-  const max = Math.max(...rows.map((r) => r.totalPaise), 1);
-  const visibleRows = showAllRows ? rows : rows.slice(0, MAX_VISIBLE_ROWS);
-
-  function saveGoal() {
-    setGoalError(undefined);
-    const limitPaise = parseRupees(limitRupees);
-    if (!pickedId) return setGoalError(`Choose ${goalType === "item" ? "an item" : "a category"}`);
-    if (!limitPaise) return setGoalError("Enter a monthly limit in rupees");
-    mutate((db) =>
-      upsertGoal(
-        db,
-        goalType === "item" ? { itemId: pickedId, limitPaise } : { categoryId: pickedId, limitPaise },
-        now,
-      ),
-    );
+  const filtered = rows.filter((row) => row.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const visibleRows = showAllRows ? filtered : filtered.slice(0, MAX_VISIBLE_ROWS);
+  const currentGoals = new Map(goals.map((g) => [g.itemId ? `item-${g.itemId}` : `category-${g.categoryId}`, g]));
+  function withGoal(row: BreakdownRow): BreakdownRow {
+    const g = monthOffset === 0 ? currentGoals.get(`${tab}-${row.key}`) : null;
+    if (!g) return row;
+    const byCount = !g.limitPaise;
+    const limit = byCount ? g.limitCount : g.limitPaise;
+    return limit ? { ...row, goal: { byCount, limit, spent: byCount ? g.count : g.spentPaise } } : row;
+  }
+  function resetGoal() {
+    setEditingId(null);
     setAddingGoal(false);
     setPickedId(null);
-    setLimitRupees("");
   }
+  const tag = () => router.navigate({ pathname: "/payments", params: { status: "untagged" } });
+  const label = TABS.find((t) => t.value === tab)!.label.toLowerCase();
+  const expand = () => setShowAllRows((v) => !v);
+  const more = filtered.length > MAX_VISIBLE_ROWS;
 
-  const monthPill = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Choose month, ${monthName(now, monthOffset)}`}
-      onPress={openMonthPicker}
-      className="min-h-10 flex-row items-center gap-1.5 rounded-full bg-surface-muted px-3 active:opacity-80"
-    >
-      <Calendar size={14} className="text-text-muted" />
-      <Text variant="label" maxFontSizeMultiplier={1.2}>
-        {monthName(now, monthOffset)}
-      </Text>
-      <ChevronDown size={14} className="text-text-muted" />
-    </Pressable>
-  );
-
-  if (paymentCount === 0) {
-    return (
-      <Screen title={SCREEN_COPY.items.title} headerRight={monthPill} bottomInset={false}>
-        <Empty
-          layout="centered"
-          illustration="emptyItemsStack"
-          title={SCREEN_COPY.items.emptyTitle}
-          body={SCREEN_COPY.items.emptyBody}
-        />
-      </Screen>
-    );
-  }
-
+  const month = monthName(now, monthOffset);
   return (
-    <Screen title={SCREEN_COPY.items.title} headerRight={monthPill} bottomInset={false}>
-      <ScrollView
-        style={{ opacity: isSwitchingMonth ? 0.6 : 1 }}
-        contentContainerClassName="gap-3 px-5 pb-12"
-        showsVerticalScrollIndicator={false}
+    <SpringControls.Provider value>
+      <Screen overview
+        title="Items"
+        showSettings={false}
+        showBack={false}
+        headerInset={20}
+        headerVertical={12}
+        bottomInset={false}
+        headerRight={left > 0 ? undefined : <ItemsHeader month={month} pick={openMonthPicker} />}
       >
-        {left > 0 ? (
-          <Card className="gap-3">
-            <View className="flex-row items-center gap-1.5" accessibilityLabel={`${tagged} of ${TAGGED_NEEDED} tagged`}>
-              {Array.from({ length: TAGGED_NEEDED }, (_, idx) => (
-                <View
-                  key={idx}
-                  className={cn("h-2 flex-1 rounded-full", idx < tagged ? "bg-lime" : "bg-surface-muted")}
-                />
-              ))}
-            </View>
-            <View className="gap-0.5">
-              <Text variant="body-strong">{`${tagged} of ${TAGGED_NEEDED} tagged`}</Text>
-              <Text variant="caption">{`Tag ${left} more to see trends`}</Text>
-            </View>
-          </Card>
-        ) : null}
-
-        <SegmentedControl
-          value={tab}
-          onChange={(next) => {
-            setShowAllRows(false);
-            setTab(next);
-          }}
-          options={TABS}
-        />
-
-        <Card className="gap-2">
-          <View className="flex-row items-center justify-between gap-2 pb-1">
-            <Text variant="heading">{monthName(now, monthOffset)}</Text>
-            <Text variant="heading" style={{ fontVariant: ["tabular-nums"] }}>
-              {formatINRCompact(data.totalSpendPaise)}
-            </Text>
-          </View>
-
-          {rows.length === 0 ? (
-            <View className="items-center gap-2 px-4 py-4">
-              <IllustrationView id="emptyItemsStack" maxWidth={126} maxHeight={122} />
-              <Text variant="body-strong" className="text-center">
-                Nothing tagged for this month yet
-              </Text>
-              <Text variant="caption" className="text-center">
-                Tag a payment to see item insights here.
-              </Text>
-            </View>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingBottom, paddingHorizontal: 20, gap: 12, flexGrow: 1 }}
+          showsVerticalScrollIndicator={false}
+        >
+          {delayed ? (
+            <Skeleton.Items />
+          ) : left > 0 ? (
+            <Empty
+              layout="centered"
+              illustration="emptyItemsStack"
+              title="Track your items"
+              body={`Tag ${left} more ${left === 1 ? "payment" : "payments"} to see item and category breakdowns.`}
+              action={<TextButton onPress={tag}>Go to payments</TextButton>}
+            />
           ) : (
-            <View>
-              {visibleRows.map((r, i) => (
-                <View key={r.key}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${r.label}, ${r.countLabel}, ${formatINRCompact(r.totalPaise)}, ${r.sharePct}%`}
-                    onPress={r.onPress}
-                    className="min-h-14 flex-row items-center gap-3 py-2.5 active:bg-surface-muted"
-                  >
-                    <View className="h-10 w-10 shrink-0 items-center justify-center rounded-tile bg-surface-muted">
-                      {r.emoji === "•" ? (
-                        <View className={cn("h-3 w-3 rounded-full", r.fill)} />
-                      ) : (
-                        <Text className="text-body">{r.emoji}</Text>
-                      )}
-                    </View>
-                    <View className="min-w-0 flex-1 gap-1.5">
-                      <View className="flex-row items-baseline justify-between gap-2">
-                        <Text variant="body-strong" className="flex-1" numberOfLines={1}>
-                          {r.label}
-                        </Text>
-                        <Text variant="caption">{r.countLabel}</Text>
-                        <Text variant="body-strong" style={{ fontVariant: ["tabular-nums"] }}>
-                          {formatINRCompact(r.totalPaise)}
-                        </Text>
-                      </View>
-                      <View className="flex-row items-center gap-2">
-                        <View className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-muted">
-                          <View
-                            className={cn("h-full rounded-full", r.fill)}
-                            style={{ width: `${Math.max((r.totalPaise / max) * 100, 3)}%` }}
-                          />
-                        </View>
-                        <Text
-                          variant="caption"
-                          numberOfLines={1}
-                          className="min-w-[44px] shrink-0 text-right"
-                          style={{ fontVariant: ["tabular-nums"] }}
-                        >
-                          {`${r.sharePct}%`}
-                        </Text>
-                      </View>
-                    </View>
-                    <ChevronRight size={16} className="shrink-0 text-text-muted" />
-                  </Pressable>
-                  {i < visibleRows.length - 1 && <Divider />}
+            <>
+              <TaggedSpend
+                summary={summary}
+                coverage={data.totalSpendPaise > 0 ? Math.round(100 * summary.total / data.totalSpendPaise) : undefined}
+                prior={monthName(now, monthOffset - 1).slice(0, 3)}
+                items={data.byItem.length}
+                fees={data.deliveryHandlingPaise}
+                open={() => router.navigate({ pathname: "/payments", params: { status: "tagged" } })}
+              />
+              {moreForTrends > 0 && (
+                <Text variant="caption" className="text-center text-text-muted">
+                  Tag {moreForTrends} more {moreForTrends === 1 ? "payment" : "payments"} for fuller trends
+                </Text>
+              )}
+              <SegmentedControl
+                options={TABS}
+                value={tab}
+                onChange={(next) => {
+                  setTab(next);
+                  setShowAllRows(false);
+                  setQuery("");
+                }}
+              />
+              {searching && (
+                <Reveal>
+                  <SearchField placeholder={`Search ${label}`} value={query} onChangeText={setQuery} />
+                </Reveal>
+              )}
+              <Card style={{ padding: 0, borderColor: colors.itemsBorder, overflow: "hidden" }}>
+                <View
+                  className="flex-row items-center justify-between gap-2"
+                  style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 }}
+                >
+                  <View className="flex-1 gap-0.5">
+                    <Text variant="heading">Tracked {label}</Text>
+                    <Text variant="caption">Spend · share</Text>
+                  </View>
+                  <IconButton
+                    label={searching ? "Close search" : `Search ${label}`}
+                    className="-mr-2"
+                    icon={searching ? <X size={20} className="text-text" /> : <Search size={20} className="text-text" />}
+                    onPress={() => {
+                      setSearching((v) => !v);
+                      setQuery("");
+                    }}
+                  />
                 </View>
-              ))}
-              {rows.length > MAX_VISIBLE_ROWS && !showAllRows ? (
-                <TextButton onPress={() => setShowAllRows(true)} className="self-start">
-                  See all
-                </TextButton>
-              ) : null}
+                <Reveal key={tab} fadeOnly>
+                  {visibleRows.length === 0 ? (
+                    <Empty
+                      illustration={query ? "searchNoResults" : "emptyItemsStack"}
+                      title={query ? "No matches" : `No ${label} in ${month}`}
+                      body={query ? "Try a different name." : "Choose another month to see a breakdown."}
+                      action={
+                        <TextButton onPress={query ? () => setQuery("") : openMonthPicker}>
+                          {query ? "Clear search" : "Choose month"}
+                        </TextButton>
+                      }
+                    />
+                  ) : (
+                    <GroupedList>
+                      {visibleRows.map((r) => (
+                        <BreakdownLine key={r.key} row={withGoal(r)} />
+                      ))}
+                    </GroupedList>
+                  )}
+                  {more && (
+                    <TextButton className="min-h-[48px]" onPress={expand}>
+                      {showAllRows ? "Show less" : `Show all (${filtered.length})`}
+                    </TextButton>
+                  )}
+                </Reveal>
+              </Card>
+            </>
+          )}
+          {BETA_FEATURES.goals && left === 0 && (
+            <View>
+              <Section
+                title={monthOffset === 0 ? "Habit goals" : "Current month goals"}
+                action={
+                  <TextButton
+                    onPress={() => {
+                      resetGoal();
+                      setAddingGoal(!addingGoal);
+                    }}
+                  >
+                    {addingGoal ? "Cancel" : "+ Set goal"}
+                  </TextButton>
+                }
+              >
+                {addingGoal && (
+                  <Reveal>
+                    <View className="gap-3 rounded-input bg-surface-muted p-3">
+                      <View className="flex-row gap-2">
+                        <Chip
+                          label="Item"
+                          selected={goalType === "item"}
+                          onPress={() => {
+                            setGoalType("item");
+                            setPickedId(null);
+                          }}
+                        />
+                        <Chip
+                          label="Category"
+                          selected={goalType === "category"}
+                          onPress={() => {
+                            setGoalType("category");
+                            setPickedId(null);
+                          }}
+                        />
+                      </View>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+                        {(goalType === "item" ? allItems : allCategories).map((entry) => (
+                          <Chip
+                            key={entry.id}
+                            label={entry.name}
+                            emoji={goalType === "item" ? itemEmoji(entry.name) : undefined}
+                            selected={pickedId === entry.id}
+                            onPress={() => setPickedId(entry.id)}
+                          />
+                        ))}
+                      </ScrollView>
+                      <GoalEditor
+                        itemId={goalType === "item" ? pickedId : null}
+                        categoryId={goalType === "category" ? pickedId : null}
+                        onSaved={resetGoal}
+                      />
+                    </View>
+                  </Reveal>
+                )}
+
+                {goals.length === 0 && !addingGoal ? (
+                  <Text variant="caption">
+                    Set a monthly limit on an item or category to watch habits calmly without surprise alerts.
+                  </Text>
+                ) : (
+                  <View className="gap-3">
+                    {goals.map((g) => (
+                      <View key={g.id} className="gap-2">
+                        <PressableSpring
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            g.itemId
+                              ? `${g.name} goal, view item details`
+                              : `${g.name} category goal, view matching payments`
+                          }
+                          className="active:opacity-80"
+                          onPress={() => {
+                            if (g.itemId) router.push({ pathname: "/item/[id]", params: { id: String(g.itemId) } });
+                            else if (g.categoryId)
+                              router.navigate({ pathname: "/payments", params: { categoryId: String(g.categoryId) } });
+                          }}
+                        >
+                          <GoalCard
+                            name={g.name}
+                            emoji={g.itemId ? itemEmoji(g.name, g.categoryName) : undefined}
+                            icon={g.itemId ? undefined : <Target size={20} className="text-text" />}
+                            spentPaise={g.spentPaise}
+                            limitPaise={g.limitPaise ?? 0}
+                            spentCount={g.count}
+                            limitCount={g.limitCount ?? undefined}
+                            countLabel={g.count ? countTimesLabel(g.count) : undefined}
+                          />
+                        </PressableSpring>
+                        {editingId === g.id ? (
+                          <>
+                            <GoalEditor goal={g} itemId={g.itemId} categoryId={g.categoryId} onSaved={resetGoal} />
+                            <TextButton onPress={resetGoal}>Cancel</TextButton>
+                          </>
+                        ) : (
+                          <View className="flex-row flex-wrap justify-end gap-4">
+                            <TextButton
+                              accessibilityLabel={`Edit goal for ${g.name}`}
+                              onPress={() => {
+                                resetGoal();
+                                setEditingId(g.id);
+                              }}
+                            >
+                              Edit goal
+                            </TextButton>
+                            <TextButton
+                              accessibilityLabel={`Remove goal for ${g.name}`}
+                              onPress={() => confirmGoalRemoval(g, () => mutate((db) => deleteGoal(db, g.id)))}
+                            >
+                              Remove
+                            </TextButton>
+                          </View>
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </Section>
             </View>
           )}
-
-          <Divider />
-          <RowLink
-            icon={<SlidersHorizontal size={18} className="text-text-muted" />}
-            label="Manage items & categories"
-            className="min-h-[52px] px-0 py-2"
-            onPress={() => router.push("/manage-items")}
-          />
-        </Card>
-
-        {left > 0 ? (
-          <Card className="items-center gap-3">
-            <View className="w-full flex-row items-center justify-between gap-2">
-              <Text variant="heading" className="text-text-muted">
-                Trends preview
-              </Text>
-              <Lock size={16} className="text-text-muted" />
-            </View>
-            <Illustration name="itemsLocked" size={112} />
-            <View className="w-full gap-2.5 opacity-60" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              <View className="h-3 w-11/12 rounded-full bg-surface-muted" />
-              <View className="h-3 w-8/12 rounded-full bg-surface-muted" />
-              <View className="h-3 w-5/12 rounded-full bg-surface-muted" />
-            </View>
-            <Text variant="caption" className="text-center">
-              Tag 5 payments to see item and category breakdowns.
-            </Text>
-          </Card>
-        ) : null}
-
-        {BETA_FEATURES.goals && left === 0 && (
-          <Section
-            title="Habit goals"
-            action={
-              <TextButton
-                onPress={() => {
-                  setAddingGoal((v) => !v);
-                  setGoalError(undefined);
-                }}
-              >
-                {addingGoal ? "Cancel" : "+ Set goal"}
-              </TextButton>
-            }
-          >
-            {addingGoal && (
-              <View className="gap-3 rounded-input bg-surface-muted p-3">
-                <View className="flex-row gap-2">
-                  <Chip
-                    label="Item"
-                    selected={goalType === "item"}
-                    onPress={() => {
-                      setGoalType("item");
-                      setPickedId(null);
-                    }}
-                  />
-                  <Chip
-                    label="Category"
-                    selected={goalType === "category"}
-                    onPress={() => {
-                      setGoalType("category");
-                      setPickedId(null);
-                    }}
-                  />
-                </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
-                  {(goalType === "item" ? allItems : allCategories).map((entry) => (
-                    <Chip
-                      key={entry.id}
-                      label={entry.name}
-                      emoji={goalType === "item" ? itemEmoji(entry.name) : undefined}
-                      selected={pickedId === entry.id}
-                      onPress={() => setPickedId(entry.id)}
-                    />
-                  ))}
-                </ScrollView>
-                <TextInput
-                  accessibilityLabel="Monthly limit in rupees"
-                  placeholder="Monthly limit (₹), e.g. 1500"
-                  placeholderTextColor={colors.textFaint}
-                  keyboardType="decimal-pad"
-                  value={limitRupees}
-                  onChangeText={setLimitRupees}
-                  className={inputClass}
-                />
-                {goalError && <Text className="text-label text-sindoor">{goalError}</Text>}
-                <Button size="md" onPress={saveGoal}>
-                  Save goal
-                </Button>
-              </View>
-            )}
-
-            {goals.length === 0 && !addingGoal ? (
-              <Text variant="caption">
-                Set a monthly limit on an item or category to watch habits calmly without surprise alerts.
-              </Text>
-            ) : (
-              <View className="gap-3">
-                {goals.map((g) => (
-                  <Pressable
-                    key={g.id}
-                    onPress={() => {
-                      if (g.itemId) router.push({ pathname: "/item/[id]", params: { id: String(g.itemId) } });
-                    }}
-                    onLongPress={() =>
-                      Alert.alert("Remove goal?", `Stop tracking the monthly limit for ${g.name}?`, [
-                        { text: "Keep", style: "cancel" },
-                        { text: "Remove", style: "destructive", onPress: () => mutate((db) => deleteGoal(db, g.id)) },
-                      ])
-                    }
-                  >
-                    <GoalCard
-                      name={g.name}
-                      emoji={g.itemId ? itemEmoji(g.name, g.categoryName) : "🎯"}
-                      spentPaise={g.spentPaise}
-                      limitPaise={g.limitPaise ?? 0}
-                      spentCount={g.count}
-                      limitCount={g.limitCount ?? undefined}
-                      countLabel={g.count ? countTimesLabel(g.count) : undefined}
-                    />
-                  </Pressable>
-                ))}
-                {goals.length > 0 && <Text variant="caption">Hold a goal card to remove it.</Text>}
-              </View>
-            )}
-          </Section>
-        )}
-      </ScrollView>
+        </ScrollView>
+      </Screen>
+    </SpringControls.Provider>
+  );
+}
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <Screen title="Items" showSettings={false} showBack={false}>
+      <Empty
+        layout="centered"
+        title="Items couldn't load"
+        body="Your payments are still on this device."
+        action={<TextButton onPress={() => void retry()}>Retry</TextButton>}
+      />
     </Screen>
   );
 }
