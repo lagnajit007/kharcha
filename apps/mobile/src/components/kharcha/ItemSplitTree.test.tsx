@@ -58,5 +58,12 @@ describe("Spec 04 ItemSplitTree UI", () => {
     expect(onAddItem).toHaveBeenCalledTimes(1);
     fireEvent.changeText(getByLabelText("Amount for Coffee"), "ab60.5");
     expect(onChangeAmount).toHaveBeenCalledWith("id:1", "60.5");
+
+    const coffeeInput = getByLabelText("Amount for Coffee");
+    expect(coffeeInput.props.className).toContain("min-h-12");
+    expect(coffeeInput.props.className).not.toContain("min-h-11");
+    const splitRow = coffeeInput.parent?.parent;
+    expect(splitRow?.props.className).toContain("flex-wrap");
+    expect(splitRow?.props.className).toContain("min-h-12");
   });
 });

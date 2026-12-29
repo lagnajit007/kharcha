@@ -15,8 +15,8 @@ import { useNow } from "@/hooks/use-now";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { ArrowDownLeft } from "@/components/ui/icons";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
-import { IllustrationView } from "@/components/kharcha/illustrations";
 import { PressableSpring } from "@/components/ui/PressableSpring";
+import { Money } from "@/components/ui/money";
 import { Button, Card, Divider, Empty, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 
@@ -62,19 +62,14 @@ export default function OwedToMe() {
   return (
     <Screen title="Owed to me" showSettings={false}>
       <ScrollView contentContainerClassName="gap-4 px-5 pb-12" showsVerticalScrollIndicator={false}>
-        <View className="flex-row items-center justify-between gap-4 pt-1">
-          <View className="flex-1 gap-1">
+        {groups.length > 0 ? (
+          <View className="gap-1 pt-1">
             <Text variant="caption" className="text-text-muted">
-              {groups.length === 0
-                ? "All settled"
-                : `${groups.length} ${groups.length === 1 ? "person owes you" : "people owe you"}`}
+              {groups.length} {groups.length === 1 ? "person owes you" : "people owe you"}
             </Text>
-            <Text variant="hero" style={{ fontVariant: ["tabular-nums"] }}>
-              {hidden ? "₹••••" : formatINR(totalPaise)}
-            </Text>
+            <Money paise={totalPaise} size="hero" />
           </View>
-          <IllustrationView id="owedEmpty" maxWidth={76} maxHeight={76} accessibilityMode="decorative" />
-        </View>
+        ) : null}
 
         {creditMatches.map(({ credit, target }) => (
           <View
@@ -83,7 +78,7 @@ export default function OwedToMe() {
           >
             <View className="flex-row items-center gap-3 flex-1 min-w-0">
               <View className="h-11 w-11 items-center justify-center rounded-tile bg-lime">
-                <ArrowDownLeft size={20} className="text-neem" />
+                <ArrowDownLeft size={20} className="text-on-lime" />
               </View>
               <View className="flex-1 min-w-0">
                 <Text variant="body-strong" className="text-neem" numberOfLines={1}>
@@ -149,7 +144,7 @@ export default function OwedToMe() {
                             accessibilityRole="button"
                             accessibilityLabel={`Open ${row.shopName ?? group.person} payment details`}
                             onPress={() => openDetail(row)}
-                            className="min-h-11 flex-1 justify-center py-1 active:opacity-75"
+                            className="min-h-12 flex-1 justify-center py-1 active:opacity-75"
                           >
                             <Text variant="caption" numberOfLines={1}>
                               {row.shopName ?? "Payment"} · {dayLabel(istDayKey(row.occurredAt), now)} ·{" "}

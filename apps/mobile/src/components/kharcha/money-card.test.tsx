@@ -5,6 +5,7 @@ jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(() => Promise.resolve
 jest.mock("@/components/ui/icons", () => ({
   Calendar: () => null,
   ChevronDown: () => null,
+  ChevronRight: () => null,
   Eye: () => null,
   EyeOff: () => null,
   Search: () => null,
@@ -139,5 +140,49 @@ describe("MoneyCard", () => {
     expect(onOwed).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByRole("button", { name: "Choose month, December" }));
     expect(onMonth).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides Owed to you when settled and renders Recap affordance only when onPress is provided", async () => {
+    const onRecap = jest.fn();
+    const screen = await render(
+      <MoneyCard
+        monthLabel="December"
+        lastMonthLabel="November"
+        thisMonthPaise={50000}
+        lastMonthPaise={40000}
+        owedTotalPaise={0}
+        owedCount={0}
+        onPress={onRecap}
+        now={fixedNow}
+        currentMonth
+      />,
+    );
+
+    expect(screen.queryByText("Owed to you")).toBeNull();
+    expect(screen.queryByText("All settled")).toBeNull();
+    const recapBtn = screen.getByRole("button", { name: "Open monthly recap" });
+    const recapLabel = screen.getByText("Recap");
+    expect(recapLabel.props.numberOfLines).toBe(1);
+    expect(recapLabel.props.maxFontSizeMultiplier).toBeLessThanOrEqual(1.35);
+    expect(recapBtn.parent?.parent?.props.className).toContain("flex-wrap");
+    await fireEvent.press(recapBtn);
+    expect(onRecap).toHaveBeenCalledTimes(1);
+
+    await screen.rerender(
+      <MoneyCard
+        monthLabel="December"
+        lastMonthLabel="November"
+        thisMonthPaise={50000}
+        lastMonthPaise={40000}
+        owedTotalPaise={15000}
+        owedCount={1}
+        now={fixedNow}
+        currentMonth
+      />,
+    );
+
+    expect(screen.getByText("Owed to you")).toBeTruthy();
+    expect(screen.getByText("1 pending split")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open monthly recap" })).toBeNull();
   });
 });

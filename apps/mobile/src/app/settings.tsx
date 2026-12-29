@@ -1,10 +1,9 @@
-import { Alert, Linking, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { Alert, Pressable, ScrollView, View } from "react-native";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { router, type Href } from "expo-router";
-import Constants from "expo-constants";
 import { useDb, useQuery } from "@/db/provider";
 import { deleteEverything, exportPaymentsCsv } from "@/db/backup";
-import { countPayments, getSetting } from "@/db/repo";
+import { getSetting } from "@/db/repo";
 import { istDayKey } from "@/lib/days";
 import { formatBackupSettingsHint } from "@/lib/backup-record";
 import { BETA_FEATURES } from "@/lib/features";
@@ -19,8 +18,6 @@ import { hasSmsPermission, setSmsEnabled } from "@/capture/sms";
 import { useCapture } from "@/capture/capture-provider";
 import { usePurgeMessages } from "@/hooks/use-purge-messages";
 import { useNow } from "@/hooks/use-now";
-import { checkForKharchaUpdate, isVersionNewer } from "@/lib/updates";
-import { KharchaMark } from "@/components/kharcha/brand-mark";
 import {
   Bell,
   Download,
@@ -29,7 +26,6 @@ import {
   LayoutGrid,
   Lock,
   Palette,
-  RefreshCw,
   Share2,
   ShieldCheck,
   Smartphone,
@@ -37,7 +33,7 @@ import {
   Store,
   Trash2,
 } from "@/components/ui/icons";
-import { AppSwitch, Button, Card, Chip, Divider, ListGroup, Text } from "@/components/ui/primitives";
+import { AppSwitch, Chip, Divider, ListGroup, SegmentedControl, Text } from "@/components/ui/primitives";
 import { RowLink } from "@/components/ui/RowLink";
 import { Screen } from "@/components/ui/screen";
 import { COMMON_COPY, SCREEN_COPY } from "@/i18n/strings";
@@ -92,48 +88,16 @@ function SettingsGroup({ title, children }: { title: string; children: ReactNode
 /** Settings (PRD §7): app lock, capture, prompts & rules, shops, items, backup, CSV export & wipe. */
 export default function Settings() {
   const [preview, setPreview] = useState(false);
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const { db, mutate } = useDb();
   const purge = usePurgeMessages();
   const { notify } = usePaymentsUi();
-  const { fontScale, width } = useWindowDimensions();
-  const stackBackup = width / fontScale < 340;
   const { preference, setPreference } = useThemePreference();
   const lock = useLock();
   const capture = useCapture();
-  const totalPayments = useQuery((d) => countPayments(d, {}));
   const aiEnabled = useQuery((db) => getSetting(db, AI_RECEIPT_ENABLED_KEY, "0") === "1");
   const lastBackupAt = useQuery((db) => Number(getSetting(db, "backup.lastAt", "0")));
   const lastBackupDest = useQuery((db) => getSetting(db, "backup.lastDestination", ""));
   const now = useNow();
-  const appVersion = Constants.expoConfig?.version ?? "1.0.0";
-
-  async function handleCheckForUpdates() {
-    if (checkingUpdate) return;
-    setCheckingUpdate(true);
-    try {
-      const update = await checkForKharchaUpdate();
-      const currentVersion = Constants.expoConfig?.version ?? "0.1.0";
-      if (!isVersionNewer(update.version, currentVersion)) {
-        Alert.alert("You’re up to date", `Kharcha ${currentVersion} is the latest available version.`);
-      } else {
-        Alert.alert(
-          `Kharcha ${update.version} is available`,
-          update.apkUrl
-            ? "Open the GitHub release page to review and download the signed APK."
-            : "Open the GitHub release page for release details.",
-          [
-            { text: "Later", style: "cancel" },
-            { text: "View release", onPress: () => void Linking.openURL(update.releaseUrl) },
-          ],
-        );
-      }
-    } catch (error) {
-      Alert.alert("Could not check for updates", error instanceof Error ? error.message : "Try again later.");
-    } finally {
-      setCheckingUpdate(false);
-    }
-  }
 
   async function handleExportCsv() {
     if (!filesAvailable()) {
@@ -227,53 +191,22 @@ export default function Settings() {
   return (
     <Screen title={SCREEN_COPY.settings.title} subtitle={SCREEN_COPY.settings.subtitle} showSettings={false}>
       <ScrollView contentContainerClassName="gap-4 px-5 pb-10">
-        <Card className={stackBackup ? "gap-3" : "flex-row items-center justify-between gap-3"}>
-          <View className={stackBackup ? "gap-1" : "flex-1 gap-1"}>
-            <Text variant="body-strong">Stored only on this phone</Text>
-            <Text variant="caption">
-              {totalPayments} {totalPayments === 1 ? "payment" : "payments"} · {lastBackupAt > 0 && Number.isFinite(lastBackupAt)
-                ? formatBackupSettingsHint(lastBackupAt, lastBackupDest, now)
-                : "No backup yet"}
-            </Text>
-          </View>
-          <Button variant="secondary" size="md" onPress={() => router.push("/backup")}>
-            Backup
-          </Button>
-        </Card>
-
         <SettingsGroup title="Appearance">
-          <View className="flex-row items-center gap-3 px-4 pb-1 pt-4">
-            <Palette size={20} className="text-neem" />
-            <View className="flex-1 gap-0.5">
+          <View className="gap-3 px-4 py-3.5">
+            <View className="flex-row items-center gap-3">
+              <Palette size={20} className="text-neem" />
               <Text variant="body-strong">Theme</Text>
-              <Text variant="caption">Choose how Kharcha looks on your device.</Text>
             </View>
+            <SegmentedControl
+              options={[
+                { value: "system", label: "System" },
+                { value: "light", label: "Light" },
+                { value: "dark", label: "Dark" },
+              ]}
+              value={preference}
+              onChange={setPreference}
+            />
           </View>
-          {([
-            ["system", "System default", "Follows your device settings."],
-            ["light", "Light", "Always use the light appearance."],
-            ["dark", "Dark", "Always use the dark appearance."],
-          ] as const).map(([value, label, hint]) => {
-            const selected = preference === value;
-            return (
-              <Pressable
-                key={value}
-                accessibilityRole="radio"
-                accessibilityLabel={`${label}. ${hint}`}
-                accessibilityState={{ selected }}
-                onPress={() => setPreference(value)}
-                className="min-h-[64px] flex-row items-center gap-3 px-4 py-2 active:bg-surface-muted/60"
-              >
-                <View className={`h-5 w-5 items-center justify-center rounded-full border-2 ${selected ? "border-neem" : "border-text-faint"}`}>
-                  {selected && <View className="h-2.5 w-2.5 rounded-full bg-lime" />}
-                </View>
-                <View className="flex-1 gap-0.5">
-                  <Text className="font-sans-medium">{label}</Text>
-                  <Text variant="caption">{hint}</Text>
-                </View>
-              </Pressable>
-            );
-          })}
         </SettingsGroup>
 
         <SettingsGroup title="App lock">
@@ -393,15 +326,7 @@ export default function Settings() {
           )}
         </SettingsGroup>
 
-        <SettingsGroup title="Feedback & About">
-          <View className="flex-row items-center gap-3 px-4 py-3.5">
-            <KharchaMark size={40} />
-            <View className="flex-1 gap-0.5">
-              <Text variant="body-strong">Kharcha</Text>
-              <Text variant="caption">Version {appVersion} · Offline &amp; encrypted</Text>
-            </View>
-          </View>
-          <Divider className="ml-12 mr-4" />
+        <SettingsGroup title="About & feedback">
           <Row
             icon={<Info size={20} className="text-neem" />}
             label="About Kharcha"
@@ -414,13 +339,6 @@ export default function Settings() {
             label="Send feedback"
             hint="Report an issue or share an idea"
             onPress={() => router.push("/feedback" as Href)}
-          />
-          <Divider className="ml-12 mr-4" />
-          <Row
-            icon={<RefreshCw size={20} className="text-neem" />}
-            label={checkingUpdate ? "Checking for updates…" : "Check for updates"}
-            hint="Checks GitHub Releases only when you tap"
-            onPress={checkingUpdate ? undefined : handleCheckForUpdates}
           />
           <Divider className="ml-12 mr-4" />
           <Row
@@ -442,14 +360,13 @@ export default function Settings() {
           </SettingsGroup>
         ) : null}
         <SettingsGroup title="Privacy centre">
-          <View className="gap-2 px-4 py-4">
+          <View className="gap-1.5 px-4 py-4">
             <Text variant="body-strong">Stored on this phone</Text>
             <Text variant="caption">
               {BETA_FEATURES.smsCapture
-                ? "With permission, Kharcha reads bank SMS and supported payment alerts on this phone. It keeps payment records and saved message text in an encrypted database."
-                : "Kharcha keeps payment records in an encrypted database on this phone."}
+                ? "With permission, Kharcha reads bank SMS and payment alerts on this phone and keeps all records in an encrypted local database."
+                : "Kharcha keeps all payment records in an encrypted database on this phone, and exported files stay where you save them."}
             </Text>
-            <Text variant="caption">Update checks contact GitHub without sending your payments. Files you export stay wherever you save them.</Text>
           </View>
           <Divider className="ml-12 mr-4" />
           <Row icon={<ShieldCheck size={20} className="text-neem" />} label="Delete stored messages" hint="Remove saved message text and keep payments" onPress={purge} />

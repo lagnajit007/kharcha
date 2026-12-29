@@ -225,7 +225,7 @@ export default function Payments() {
   const showEmpty = !anyPayments;
   if (showEmpty) {
     return (
-      <Screen title="Payments" bottomInset={false}>
+      <Screen title="Payments" showSettings={false} showBack={false} bottomInset={false}>
         <ScrollView contentContainerStyle={{ paddingBottom }} contentContainerClassName="flex-grow">
           <Empty
             layout="centered"
@@ -246,7 +246,21 @@ export default function Payments() {
   }
 
   return (
-    <Screen title="Payments" bottomInset={false}>
+    <Screen
+      title="Payments"
+      showSettings={false}
+      showBack={false}
+      bottomInset={false}
+      headerRight={
+        <MonthPill
+          label={staged.useGlobalMonth ? monthName(now, monthOffset) : periodLabel}
+          onPress={() => {
+            setStaged((s) => ({ ...s, useGlobalMonth: true, datePreset: "all" }));
+            openMonthPicker();
+          }}
+        />
+      }
+    >
       <View className="gap-3 px-5 pb-2">
         <SearchField value={query} onChangeText={setQuery} placeholder="Search merchant, item or note" />
 
@@ -256,8 +270,21 @@ export default function Payments() {
           onChange={(status) => setStaged((s) => ({ ...s, status }))}
         />
 
-        <View className="flex-row flex-wrap items-center justify-between gap-2">
-          <MonthPill label={staged.useGlobalMonth?monthName(now,monthOffset):periodLabel} onPress={()=>{setStaged(s=>({...s,useGlobalMonth:true,datePreset:"all"}));openMonthPicker()}}/>
+        {activeChips.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+            {activeChips.map((c) => (
+              <Chip key={c.key} label={c.label} accessibilityHint="Remove filter" suggested onPress={c.clear} />
+            ))}
+            <Chip label="Clear all" onPress={() => setStaged(EMPTY_STAGED_FILTERS)} />
+          </ScrollView>
+        )}
+
+        <View className="flex-row items-center justify-between gap-2">
+          <Text accessibilityLiveRegion="polite" variant="caption" testID="results-summary" className="shrink">
+            {rows.length < totalCount
+              ? `Showing ${rows.length} of ${totalCount} payments`
+              : `${totalCount} ${totalCount === 1 ? "payment" : "payments"}`}
+          </Text>
 
           <Pressable
             accessibilityRole="button"
@@ -296,21 +323,6 @@ export default function Payments() {
             )}
           </Pressable>
         </View>
-
-        {activeChips.length > 0 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
-            {activeChips.map((c) => (
-              <Chip key={c.key} label={c.label} accessibilityHint="Remove filter" suggested onPress={c.clear} />
-            ))}
-            <Chip label="Clear all" onPress={() => setStaged(EMPTY_STAGED_FILTERS)} />
-          </ScrollView>
-        )}
-
-        <Text accessibilityLiveRegion="polite" variant="caption" testID="results-summary">
-          {rows.length < totalCount
-            ? `Showing ${rows.length} of ${totalCount} payments`
-            : `${totalCount} ${totalCount === 1 ? "payment" : "payments"}`}
-        </Text>
       </View>
 
       {entries.length ? (

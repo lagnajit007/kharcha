@@ -28,6 +28,7 @@ import { itemEmoji } from "@/lib/starter";
 import { dismissTagPrompt } from "@/capture/tag-prompts";
 import { dispatchPendingAlerts } from "@/capture/alerts";
 import { useNow } from "@/hooks/use-now";
+import { ChevronRight } from "@/components/ui/icons";
 import { Money } from "@/components/ui/money";
 import { Button, Chip, DashedDivider, Text, cn, inputClass } from "@/components/ui/primitives";
 import { MerchantAvatar } from "./merchant-avatar";
@@ -174,7 +175,12 @@ export function TagSheet({
                 onPress={() => tag([{ id: s.itemId, name: s.name }])}
               />
             ))}
-            <Chip label="More" emoji="⋯" onPress={() => setMode("more")} accessibilityHint="Shows every item" />
+            <Chip
+              label="More"
+              icon={<ChevronRight size={16} className="text-neem" />}
+              onPress={() => setMode("more")}
+              accessibilityHint="Shows every item"
+            />
           </View>
           <Button variant="secondary" size="md" onPress={onDetails}>
             Split or add details

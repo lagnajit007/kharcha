@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { formatINR } from "@/lib/money";
@@ -14,6 +14,7 @@ import { Card, Text, cn } from "@/components/ui/primitives";
 export function GoalCard({
   name,
   emoji,
+  icon,
   spentPaise,
   limitPaise,
   countLabel,
@@ -22,7 +23,8 @@ export function GoalCard({
   tintClass,
 }: {
   name: string;
-  emoji: string;
+  emoji?: string;
+  icon?: ReactNode;
   spentPaise: number;
   limitPaise: number;
   countLabel?: string;
@@ -61,7 +63,7 @@ export function GoalCard({
     <Card className="gap-3">
       <View className="flex-row flex-wrap items-center gap-3">
         <View className={cn("h-11 w-11 shrink-0 items-center justify-center rounded-tile", tileTint)}>
-          <Text variant="heading">{emoji}</Text>
+          {icon ?? <Text variant="heading">{emoji}</Text>}
         </View>
         <View className="min-w-0 grow basis-1/2 gap-0.5">
           <Text variant="body-strong">{name}</Text>

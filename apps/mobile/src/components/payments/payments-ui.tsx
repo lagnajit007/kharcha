@@ -751,7 +751,7 @@ export function PaymentDetail({
                       accessibilityLabel="Bank SMS and UPI reference"
                       accessibilityState={{ expanded: smsExpanded }}
                       onPress={() => setSmsExpanded((v) => !v)}
-                      className="min-h-10 flex-row items-center justify-between gap-2 active:opacity-75"
+                      className="min-h-12 flex-row items-center justify-between gap-2 active:opacity-75"
                     >
                       <View className="flex-row items-center gap-2">
                         <MessageSquareText size={16} className="text-neem" />

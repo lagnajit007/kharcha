@@ -6,7 +6,7 @@ import type { PaymentRow } from "@/db/repo";
 import { itemEmoji } from "@/lib/starter";
 import { MOTION, useMotionEnabled } from "@/components/ui/motion";
 import { CircleCheck } from "@/components/ui/icons";
-import { Divider, Text, TextButton, Chip } from "@/components/ui/primitives";
+import { Divider, Text, TextButton } from "@/components/ui/primitives";
 import { TransactionRow } from "./transaction-row";
 
 export type QuickTag = { itemId: number; name: string; category: string | null } | null;
@@ -62,16 +62,9 @@ export function InboxCard({
   return (
     <View className="gap-2">
       <View className="flex-row flex-wrap items-center justify-between gap-2 px-1">
-        <View className="flex-row items-center gap-2">
-          <Text variant="heading" className="shrink">
-            {total} to tag
-          </Text>
-          <View className="rounded-full bg-haldi-soft px-2 py-0.5">
-            <Text variant="caption" className="text-neem">
-              Needs review
-            </Text>
-          </View>
-        </View>
+        <Text variant="heading" className="shrink">
+          {total} to tag
+        </Text>
         {onReviewAll && (
           <TextButton chevron onPress={onReviewAll}>
             All
@@ -130,22 +123,8 @@ export function InboxCard({
                     : undefined
                 }
               >
-                <View className="flex-row items-center gap-2 bg-surface pr-3">
-                  <View className="min-w-0 flex-1">
-                    <TransactionRow payment={p} onPress={onOpen} />
-                  </View>
-                  {top ? (
-                    <Chip
-                      label={top.name}
-                      emoji={itemEmoji(top.name, top.category)}
-                      suggested
-                      accessibilityHint={`Tags payment as ${top.name} in one tap`}
-                      onPress={() => {
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)?.catch?.(() => {});
-                        onAccept(p, top);
-                      }}
-                    />
-                  ) : null}
+                <View className="bg-surface">
+                  <TransactionRow payment={p} onPress={onOpen} />
                 </View>
               </ReanimatedSwipeable>
             </Animated.View>

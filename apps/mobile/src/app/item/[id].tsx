@@ -16,7 +16,7 @@ import { itemEmoji } from "@/lib/starter";
 import { useNow } from "@/hooks/use-now";
 import { GoalCard } from "@/components/kharcha/goal-card";
 import { ItemStats } from "@/components/kharcha/recap-stats";
-import { Button, Empty, MonthPill, Section, Text } from "@/components/ui/primitives";
+import { Button, Divider, Empty, MonthPill, Section, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 
 /** Item detail (PRD E2, E3): monthly total, 6-month trend, price history per shop, and item goal. */
@@ -101,26 +101,26 @@ export default function ItemDetail() {
           {detail.shops.length === 0 ? (
             <Text variant="caption">No shops recorded for this item yet.</Text>
           ) : (
-            detail.shops.map((s) => (
-              <View
-                key={s.shopId}
-                className="min-h-12 flex-row flex-wrap items-center justify-between gap-2 border-b border-border py-2"
-              >
-                <View className="grow basis-1/2 gap-1">
-                  <Text variant="body-strong" numberOfLines={1}>
-                    {s.shopName}
-                  </Text>
-                  <Text variant="caption">
-                    {s.count}× · last {dayLabel(istDayKey(s.lastAt), now)}
-                  </Text>
-                </View>
-                <View className="items-end">
-                  <Text variant="body-strong" style={{ fontVariant: ["tabular-nums"] }}>
-                    avg {hidden ? "\u2022".repeat(4) : formatINR(s.avgUnitPaise)}
-                  </Text>
-                  <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
-                    last {hidden ? "\u2022".repeat(4) : formatINR(s.lastPaise)}
-                  </Text>
+            detail.shops.map((s, idx) => (
+              <View key={s.shopId}>
+                {idx > 0 && <Divider />}
+                <View className="min-h-12 flex-row flex-wrap items-center justify-between gap-2 py-2">
+                  <View className="grow basis-1/2 gap-1">
+                    <Text variant="body-strong" numberOfLines={1}>
+                      {s.shopName}
+                    </Text>
+                    <Text variant="caption">
+                      {s.count}× · last {dayLabel(istDayKey(s.lastAt), now)}
+                    </Text>
+                  </View>
+                  <View className="items-end">
+                    <Text variant="body-strong" style={{ fontVariant: ["tabular-nums"] }}>
+                      avg {hidden ? "\u2022".repeat(4) : formatINR(s.avgUnitPaise)}
+                    </Text>
+                    <Text variant="caption" style={{ fontVariant: ["tabular-nums"] }}>
+                      last {hidden ? "\u2022".repeat(4) : formatINR(s.lastPaise)}
+                    </Text>
+                  </View>
                 </View>
               </View>
             ))

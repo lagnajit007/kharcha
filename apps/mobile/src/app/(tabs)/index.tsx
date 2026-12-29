@@ -56,9 +56,7 @@ import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import { Button, Card, DashedDivider, Empty, IconButton, Text, TextButton, cn } from "@/components/ui/primitives";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { Screen } from "@/components/ui/screen";
-import { PressableSpring } from "@/components/ui/PressableSpring";
-import { useMotionEnabled } from "@/components/ui/motion";
-import { ChartColumn, Check, Plus, Store, Tag, Wallet, X } from "@/components/ui/icons";
+import { Check, X } from "@/components/ui/icons";
 import { useMonthPeriod } from "@/components/period/month-period";
 import { BrandLockup } from "@/components/kharcha/brand-lockup";
 
@@ -81,8 +79,6 @@ function deltaLabel(current: number, previous: number): string | null {
  */
 export default function Home() {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const owedOffset = useRef(0);
-  const animate = useMotionEnabled();
   const { mutate } = useDb();
   const capture = useCapture();
   const insets = useSafeAreaInsets();
@@ -208,19 +204,6 @@ export default function Home() {
   const catDelta = topCat ? deltaLabel(topCat.totalPaise, prevTopCatPaise) : null;
   const itemDelta = topItem ? deltaLabel(topItem.totalPaise, prevTopItemPaise) : null;
 
-  const shortcuts = [
-    { label: "Add", hint: "Add payment", Icon: Plus, press: () => openAdd() },
-    { label: "Tag", hint: "Review payments to tag", Icon: Tag,
-      press: () => router.navigate({ pathname: "/payments", params: { status: "untagged" } }) },
-    ...(BETA_FEATURES.monthlyRecap
-      ? [{ label: "Recap", hint: "Open monthly recap", Icon: ChartColumn, press: () => router.push("/recap?period=selected") }]
-      : []),
-    owedRows.length
-      ? { label: "Owed", hint: "Open Owed to me", Icon: Wallet,
-          press: () => router.push("/owed" as never) }
-      : { label: "Shops", hint: "Manage shops", Icon: Store, press: () => router.push("/shops") },
-  ];
-
   const hasInboxBlock = toTag.length > 0 || monthOffset === 0;
   const showRecapBanner = BETA_FEATURES.monthlyRecap && monthOffset === 0 && isRecapWindow(now) && !activeNotice;
   const extraBlocks =
@@ -258,26 +241,6 @@ export default function Home() {
           onPressMonth={openMonthPicker}
           onPress={() => router.push(BETA_FEATURES.monthlyRecap ? "/recap?period=selected" : "/payments")}
         />
-
-        <View className="flex-row items-start gap-2">
-          {shortcuts.map(({ label, hint, Icon, press }, index) => (
-            <PressableSpring
-              key={label}
-              accessibilityLabel={hint}
-              feedback={index === 0 ? "medium" : "selection"}
-              onPress={press ?? (() => scroll.current?.scrollTo({ y: owedOffset.current, animated: animate }))}
-              className="flex-1 items-center gap-1.5"
-            >
-              <View className={cn("h-14 w-14 items-center justify-center rounded-full",
-                index === 0 ? "bg-lime" : "border border-border bg-surface")}>
-                <Icon size={22} className={index === 0 ? "text-on-lime" : "text-neem"} />
-              </View>
-              <Text variant="caption" className="text-center text-text" adjustsFontSizeToFit numberOfLines={1}>
-                {label}
-              </Text>
-            </PressableSpring>
-          ))}
-        </View>
 
         {showRecapBanner && (
           <Card className="p-0 overflow-hidden">
@@ -330,7 +293,8 @@ export default function Home() {
             </View>
             <Button
               size="md"
-              className="self-start"
+              variant="secondary"
+              className="self-start border-transparent bg-surface"
               onPress={() => {
                 const gap = balanceGaps[0]!;
                 mutate((db) => dismissBalanceGap(db, gap.id));
@@ -375,6 +339,8 @@ export default function Home() {
             <View className="flex-row flex-wrap items-center justify-between gap-2">
             <Button
               size="md"
+              variant="secondary"
+              className="self-start border-transparent bg-surface"
               onPress={() => {
                 mutate((db) => setSetting(db, BACKUP_REMINDED_AT_KEY, String(now)));
                 router.push("/backup");
@@ -498,7 +464,7 @@ export default function Home() {
         )}
 
         {owedRows.length > 0 && (
-          <Card className="gap-1" onLayout={(event) => { owedOffset.current = event.nativeEvent.layout.y; }}>
+          <Card className="gap-1">
             <View className="flex-row items-center justify-between gap-2 pb-1">
               <View className="gap-0.5">
                 <Text variant="heading">Owed to me</Text>

@@ -150,7 +150,7 @@ export function FilterSheet({onClose,
               variant="tertiary"
               size="md"
               onPress={() => {
-                setDraft(EMPTY_STAGED_FILTERS);
+                setDraft({ ...EMPTY_STAGED_FILTERS, status: applied.status });
                 setCatSearch("");
                 setShopSearch("");
               }}
@@ -180,26 +180,6 @@ export function FilterSheet({onClose,
                 Back to {globalMonthLabel}
               </Button>
             )}
-          </View>
-
-          <View className="gap-2">
-            <Text variant="label">Status</Text>
-            <View className="flex-row flex-wrap gap-2">
-              {(
-                [
-                  [undefined, "All"],
-                  ["untagged", "To tag"],
-                  ["tagged", "Tagged"],
-                ] as const
-              ).map(([val, label]) => (
-                <Chip
-                  key={label}
-                  label={label}
-                  selected={draft.status === val}
-                  onPress={() => setDraft((d) => ({ ...d, status: val }))}
-                />
-              ))}
-            </View>
           </View>
 
           <View className="gap-2">

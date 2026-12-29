@@ -46,7 +46,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EllipsisVertical, GitMerge, Pencil, Plus, Trash2 } from "@/components/ui/icons";
-import { Button, Card, Chip, Divider, Input, SearchField, SegmentedControl, Text, cn } from "@/components/ui/primitives";
+import { Button, Card, Chip, Divider, Input, SearchField, SegmentedControl, Text, TextButton, cn } from "@/components/ui/primitives";
 import { categoryColour } from "@/lib/starter";
 import { Screen } from "@/components/ui/screen";
 import { SCREEN_COPY } from "@/i18n/strings";
@@ -158,7 +158,7 @@ export default function ManageItems() {
               setViewTab("items");
               setShowAddRow((v) => !v);
             }}
-            className="h-11 w-11 items-center justify-center rounded-full bg-lime active:opacity-80"
+            className="h-12 w-12 items-center justify-center rounded-full bg-lime active:opacity-80"
           >
             <Plus size={20} className="text-on-lime" />
           </Pressable>
@@ -315,11 +315,9 @@ export default function ManageItems() {
                 <Text variant="caption">
                   Filtered by {categories.find((c) => c.id === categoryFilterId)?.name ?? "category"}
                 </Text>
-                <Pressable onPress={() => setCategoryFilterId(null)} hitSlop={8}>
-                  <Text variant="caption" className="font-sans-semibold text-neem">
-                    Clear
-                  </Text>
-                </Pressable>
+                <TextButton onPress={() => setCategoryFilterId(null)} accessibilityLabel="Clear category filter">
+                  Clear
+                </TextButton>
               </View>
             ) : null}
           </View>

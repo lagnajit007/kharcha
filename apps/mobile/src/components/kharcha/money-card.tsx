@@ -6,10 +6,10 @@ import { monthRange } from "@/lib/days";
 import { formatINR } from "@/lib/money";
 import { useNow } from "@/hooks/use-now";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
-import { ChevronDown, Eye, EyeOff } from "@/components/ui/icons";
+import { ChevronRight, Eye, EyeOff } from "@/components/ui/icons";
 import { Money } from "@/components/ui/money";
 import { MOTION, STAGE_MOTION } from "@/components/ui/motion";
-import { Text, cn } from "@/components/ui/primitives";
+import { MonthPill, Text, cn } from "@/components/ui/primitives";
 import { useMotion } from "@/theme/motion";
 
 const DAY_MS = 86_400_000;
@@ -152,21 +152,7 @@ export function MoneyCard({
             </Text>
           </View>
           {onPressMonth ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Choose month, ${monthLabel}`}
-              hitSlop={6}
-              onPress={(e) => {
-                e.stopPropagation?.();
-                onPressMonth();
-              }}
-              className="min-h-10 shrink-0 flex-row items-center gap-1 rounded-full px-2 active:bg-surface-muted"
-            >
-              <Text variant="label" className="text-text-muted">
-                {monthLabel}
-              </Text>
-              <ChevronDown size={16} className="text-text-muted" />
-            </Pressable>
+            <MonthPill label={monthLabel} onPress={onPressMonth} />
           ) : null}
         </View>
         {(refundPaise > 0 || refundsExceedSpend) && (
@@ -185,7 +171,7 @@ export function MoneyCard({
         )}
       </View>
 
-      <View className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
+      <View className="h-1 w-full overflow-hidden rounded-full bg-surface-muted">
         <Animated.View
           className="h-full w-full rounded-full bg-neem"
           style={[{ transformOrigin: "left center" }, barAnimStyle]}
@@ -193,7 +179,7 @@ export function MoneyCard({
       </View>
 
       <View className="flex-row items-start border-t border-border pt-3.5">
-        <View className="flex-1 gap-0.5 pr-3">
+        <View className={cn("flex-1 gap-0.5", (owedCount > 0 || owedTotalPaise > 0) && "pr-3")}>
           <Text variant="caption" className="text-text-muted">
             Daily avg
           </Text>
@@ -204,58 +190,77 @@ export function MoneyCard({
             {dayOfMonth} of {daysInMonth} days
           </Text>
         </View>
-        <View className="w-px self-stretch bg-border" />
-        <Pressable
-          accessibilityRole={onPressOwed ? "button" : "text"}
-          accessibilityLabel={
-            owedCount > 0
-              ? `Owed to you: ${hidden ? "amount hidden" : formatINR(owedTotalPaise)}, ${owedCount} pending`
-              : "Owed to you: all settled"
-          }
-          disabled={!onPressOwed}
-          onPress={(e) => {
-            e.stopPropagation?.();
-            onPressOwed?.();
-          }}
-          className="flex-1 gap-0.5 pl-3 active:opacity-75"
-        >
-          <Text variant="caption" className="text-text-muted">
-            Owed to you
-          </Text>
-          <Text
-            variant="body-strong"
-            className={owedTotalPaise > 0 ? "text-credit" : "text-text"}
-            style={{ fontVariant: ["tabular-nums"] }}
-          >
-            {hidden ? "₹••••" : owedTotalPaise > 0 ? `+${formatINR(owedTotalPaise)}` : "₹0"}
-          </Text>
-          <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
-            {owedCount > 0 ? `${owedCount} pending ${owedCount === 1 ? "split" : "splits"}` : "All settled"}
-          </Text>
-        </Pressable>
+        {(owedCount > 0 || owedTotalPaise > 0) && (
+          <>
+            <View className="w-px self-stretch bg-border" />
+            <Pressable
+              accessibilityRole={onPressOwed ? "button" : "text"}
+              accessibilityLabel={`Owed to you: ${hidden ? "amount hidden" : formatINR(owedTotalPaise)}, ${owedCount} pending`}
+              disabled={!onPressOwed}
+              onPress={(e) => {
+                e.stopPropagation?.();
+                onPressOwed?.();
+              }}
+              className="flex-1 gap-0.5 pl-3 active:opacity-75"
+            >
+              <Text variant="caption" className="text-text-muted">
+                Owed to you
+              </Text>
+              <Text
+                variant="body-strong"
+                className={owedTotalPaise > 0 ? "text-credit" : "text-text"}
+                style={{ fontVariant: ["tabular-nums"] }}
+              >
+                {hidden ? "₹••••" : owedTotalPaise > 0 ? `+${formatINR(owedTotalPaise)}` : "₹0"}
+              </Text>
+              <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
+                {owedCount > 0 ? `${owedCount} pending ${owedCount === 1 ? "split" : "splits"}` : "All settled"}
+              </Text>
+            </Pressable>
+          </>
+        )}
       </View>
     </>
   );
 
   return (
     <View className="gap-3.5 rounded-card border border-border bg-surface p-5">
-      <View className="flex-row items-center justify-between gap-2">
-        <Text variant="caption" className="min-w-[120px] flex-1 text-text-muted">
+      <View className="flex-row flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <Text variant="caption" className="min-w-0 flex-1 text-text-muted">
           {periodLabel}
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={hidden ? "Show amounts" : "Hide amounts"}
-          accessibilityState={{ checked: hidden }}
-          hitSlop={4}
-          onPress={(e) => {
-            e.stopPropagation?.();
-            toggleHidden();
-          }}
-          className="-my-2 -mr-2 h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
-        >
-          {hidden ? <EyeOff size={20} className="text-text-muted" /> : <Eye size={20} className="text-text-muted" />}
-        </Pressable>
+        <View className="shrink-0 flex-row items-center gap-1">
+          {onPress ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open monthly recap"
+              onPress={(e) => {
+                e.stopPropagation?.();
+                Haptics.selectionAsync()?.catch?.(() => {});
+                onPress();
+              }}
+              className="-my-2 min-h-12 shrink-0 flex-row items-center gap-0.5 rounded-full px-2 active:bg-surface-muted"
+            >
+              <Text variant="label" numberOfLines={1} maxFontSizeMultiplier={1.35} className="text-neem">
+                Recap
+              </Text>
+              <ChevronRight size={16} className="text-neem" />
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={hidden ? "Show amounts" : "Hide amounts"}
+            accessibilityState={{ checked: hidden }}
+            hitSlop={4}
+            onPress={(e) => {
+              e.stopPropagation?.();
+              toggleHidden();
+            }}
+            className="-my-2 -mr-2 h-12 w-12 shrink-0 items-center justify-center rounded-full active:bg-surface-muted"
+          >
+            {hidden ? <EyeOff size={20} className="text-text-muted" /> : <Eye size={20} className="text-text-muted" />}
+          </Pressable>
+        </View>
       </View>
 
       {onPress ? (

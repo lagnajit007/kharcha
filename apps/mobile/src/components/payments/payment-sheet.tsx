@@ -1,7 +1,7 @@
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { formatPaiseInput, formatSpokenRupees } from "@/lib/split-math";
 import { useMemo, useRef, useState } from "react";
-import { Keyboard, Pressable, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, View } from "react-native";
 import * as Crypto from "expo-crypto";
 import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import * as Haptics from "expo-haptics";
@@ -33,22 +33,19 @@ import {
   Chip,
   Divider,
   ListGroup,
+  QuantityStepper,
   Text,
   TextButton,
   cn,
   inputClass,
 } from "@/components/ui/primitives";
 import {
-  Bus,
   Calendar,
-  ChevronLeft,
-  Coffee,
   Delete,
   GitMerge,
-  ShoppingBasket,
   Store,
-  Tag,
   Users,
+  X,
 } from "@/components/ui/icons";
 import { PickerSheet, type PickerOption } from "@/components/ui/PickerSheet";
 import { useThemeColors } from "@/components/ui/theme";
@@ -71,19 +68,6 @@ const PAYMENT_METHODS = [
   { id: "other", label: "Other" },
 ] as const;
 const isUpi = (value: string) => value !== "cash" && value !== "other";
-
-function itemIcon(category?: string) {
-  switch (category) {
-    case "Transport":
-      return Bus;
-    case "Food & drinks":
-      return Coffee;
-    case "Groceries":
-      return ShoppingBasket;
-    default:
-      return Tag;
-  }
-}
 
 const LAST_UPI_APP_KEY = "payments.lastUpiApp";
 const DAY_CHOICES = ["Today", "Yesterday", "2 days ago"] as const;
@@ -391,7 +375,7 @@ export function PaymentForm({
             onPress={onCancel}
             className="h-12 w-12 items-center justify-center rounded-full border border-border bg-surface active:bg-surface-muted"
           >
-            <ChevronLeft size={22} className="text-neem" />
+            <X size={20} className="text-text" />
           </Pressable>
         ) : (
           <View className="w-12" />
@@ -519,7 +503,12 @@ export function PaymentForm({
               ))}
             </ListGroup>
           ) : shopChips.length > 0 ? (
-            <View className="flex-row flex-wrap items-center gap-2">
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerClassName="items-center gap-2"
+            >
               {!shopName.trim() && <Text variant="caption">Recent</Text>}
               {shopChips.map((s) => (
                 <Chip
@@ -529,7 +518,7 @@ export function PaymentForm({
                   onPress={() => pickShop(s.displayName)}
                 />
               ))}
-            </View>
+            </ScrollView>
           ) : null}
         </View>
 
@@ -544,17 +533,16 @@ export function PaymentForm({
           </View>
           <View className="flex-row flex-wrap gap-2">
             {topItemChips.map((c) => {
-              const Icon = itemIcon(c.categoryName);
               const active = selected.includes(c.key);
               const isSuggested = !active && suggestions.some((s) => keyForItem(s.itemId) === c.key);
               return (
                 <Chip
                   key={c.key}
                   label={c.label}
+                  emoji={itemEmoji(c.label, c.categoryName)}
                   selected={active}
                   suggested={isSuggested}
                   onPress={() => toggle(c.key)}
-                  icon={<Icon size={16} className={active ? "text-on-lime" : "text-neem"} />}
                 />
               );
             })}
@@ -579,8 +567,8 @@ export function PaymentForm({
           )}
         </View>
 
-        <View className="mt-1">
-          <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border py-3">
+        <ListGroup className="mt-1">
+          <View className="flex-row flex-wrap items-center justify-between gap-2 px-4 py-2.5">
             <Text variant="caption" className="text-text-muted">
               Paid via
             </Text>
@@ -593,16 +581,16 @@ export function PaymentForm({
                     accessibilityRole="tab"
                     accessibilityLabel={opt.label}
                     accessibilityState={{ selected: isSelected }}
-                    hitSlop={{ top: 6, bottom: 6 }}
+                    hitSlop={{ top: 4, bottom: 4 }}
                     onPress={() => chooseApp(opt.id === "upi" ? previousUpi.current : opt.id)}
                     className={cn(
-                      "min-h-9 justify-center rounded-full border px-3 py-1 active:opacity-80",
-                      isSelected ? "border-transparent bg-lime-soft" : "border-border bg-surface",
+                      "min-h-10 min-w-12 items-center justify-center rounded-full border px-3 py-1 active:opacity-80",
+                      isSelected ? "border-transparent bg-lime" : "border-border bg-surface",
                     )}
                   >
                     <Text
                       variant="caption"
-                      className={cn("font-sans-semibold", isSelected ? "text-neem" : "text-text-muted")}
+                      className={cn("font-sans-semibold", isSelected ? "text-on-lime" : "text-text")}
                     >
                       {opt.label}
                     </Text>
@@ -612,76 +600,81 @@ export function PaymentForm({
             </View>
           </View>
           {method === "upi" && (
-            <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border py-3">
-              <Text variant="caption" className="text-text-muted">
-                UPI app
-              </Text>
-              <View className="flex-row flex-wrap items-center justify-end gap-1.5">
-                {UPI_APP_OPTIONS.filter((app, index) => index < 3 || app.value === upiApp).map((app) => {
-                  const isSelected = app.value === upiApp;
-                  return (
-                    <Pressable
-                      key={app.value}
-                      accessibilityRole="button"
-                      accessibilityLabel={app.label}
-                      accessibilityState={{ selected: isSelected }}
-                      hitSlop={{ top: 6, bottom: 6 }}
-                      onPress={() => chooseApp(app.value)}
-                      className={cn(
-                        "min-h-9 justify-center rounded-full border px-3 py-1 active:opacity-80",
-                        isSelected ? "border-transparent bg-lime-soft" : "border-border bg-surface",
-                      )}
-                    >
-                      <Text
-                        variant="caption"
-                        className={cn("font-sans-semibold", isSelected ? "text-neem" : "text-text-muted")}
+            <>
+              <Divider className="mx-4" />
+              <View className="flex-row flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+                <Text variant="caption" className="text-text-muted">
+                  UPI app
+                </Text>
+                <View className="flex-row flex-wrap items-center justify-end gap-1.5">
+                  {UPI_APP_OPTIONS.filter((app, index) => index < 3 || app.value === upiApp).map((app) => {
+                    const isSelected = app.value === upiApp;
+                    return (
+                      <Pressable
+                        key={app.value}
+                        accessibilityRole="button"
+                        accessibilityLabel={app.label}
+                        accessibilityState={{ selected: isSelected }}
+                        hitSlop={{ top: 4, bottom: 4 }}
+                        onPress={() => chooseApp(app.value)}
+                        className={cn(
+                          "min-h-10 min-w-12 items-center justify-center rounded-full border px-3 py-1 active:opacity-80",
+                          isSelected ? "border-transparent bg-lime" : "border-border bg-surface",
+                        )}
                       >
-                        {app.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-                <TextButton chevron accessibilityLabel="Choose UPI app" onPress={() => setAppPickerOpen(true)}>
-                  More
-                </TextButton>
+                        <Text
+                          variant="caption"
+                          className={cn("font-sans-semibold", isSelected ? "text-on-lime" : "text-text")}
+                        >
+                          {app.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                  <TextButton chevron accessibilityLabel="Choose UPI app" onPress={() => setAppPickerOpen(true)}>
+                    More
+                  </TextButton>
+                </View>
               </View>
-            </View>
+            </>
           )}
           {(selected.length < 2 || !!onOpenOwed) && (
-            <View className="min-h-12 flex-row flex-wrap items-center justify-between gap-2 border-t border-border py-2">
-              {selected.length < 2 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Split into multiple items"
-                  hitSlop={{ top: 6, bottom: 6 }}
-                  onPress={() => setItemPickerOpen(true)}
-                  className="flex-row items-center gap-1.5 py-1 active:opacity-75"
-                >
-                  <GitMerge size={16} className="text-neem" />
-                  <Text variant="label" className="text-neem">
-                    Split items
-                  </Text>
-                </Pressable>
-              ) : (
-                <View />
-              )}
-              {onOpenOwed ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Paid for someone"
-                  hitSlop={{ top: 6, bottom: 6 }}
-                  onPress={() => save(true)}
-                  className="flex-row items-center gap-1.5 py-1 active:opacity-75"
-                >
-                  <Users size={16} className="text-neem" />
-                  <Text variant="label" className="text-neem">
-                    Paid for someone
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
+            <>
+              <Divider className="mx-4" />
+              <View className="min-h-12 flex-row flex-wrap items-center justify-between gap-2 px-4 py-1">
+                {selected.length < 2 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Split into multiple items"
+                    onPress={() => setItemPickerOpen(true)}
+                    className="min-h-12 flex-row items-center gap-1.5 px-1 active:opacity-75"
+                  >
+                    <GitMerge size={16} className="text-neem" />
+                    <Text variant="label" className="text-neem">
+                      Split items
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <View />
+                )}
+                {onOpenOwed ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Paid for someone"
+                    onPress={() => save(true)}
+                    className="min-h-12 flex-row items-center gap-1.5 px-1 active:opacity-75"
+                  >
+                    <Users size={16} className="text-neem" />
+                    <Text variant="label" className="text-neem">
+                      Paid for someone
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </>
           )}
-          <View className="min-h-12 flex-row items-center justify-between gap-3 border-t border-border py-2">
+          <Divider className="mx-4" />
+          <View className="min-h-12 flex-row items-center justify-between gap-3 px-4 py-1">
             <Text variant="caption" className="text-text-muted">
               Note
             </Text>
@@ -695,30 +688,32 @@ export function PaymentForm({
                 setKeypadOpen(false);
                 scrollFieldIntoView();
               }}
-              className="min-h-10 flex-1 text-right font-sans text-body text-text"
+              className="min-h-12 flex-1 text-right font-sans text-body text-text"
               maxLength={500}
             />
           </View>
           {!editing && (
-            <View className="min-h-12 flex-row items-center justify-between gap-2 border-t border-border py-2">
-              <Text variant="caption" className="text-text-muted">
-                Date
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Date: ${DAY_CHOICES[dayOffset] ?? "Today"}`}
-                hitSlop={{ top: 8, bottom: 8 }}
-                onPress={() => setDatePickerOpen(true)}
-                className="flex-row items-center gap-1.5 py-1 active:opacity-75"
-              >
-                <Calendar size={15} className="text-neem" />
-                <Text variant="label" className="text-neem">
-                  {DAY_CHOICES[dayOffset] ?? "Today"}
+            <>
+              <Divider className="mx-4" />
+              <View className="min-h-12 flex-row items-center justify-between gap-2 px-4 py-1">
+                <Text variant="caption" className="text-text-muted">
+                  Date
                 </Text>
-              </Pressable>
-            </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Date: ${DAY_CHOICES[dayOffset] ?? "Today"}`}
+                  onPress={() => setDatePickerOpen(true)}
+                  className="min-h-12 flex-row items-center gap-1.5 px-1 active:opacity-75"
+                >
+                  <Calendar size={15} className="text-neem" />
+                  <Text variant="label" className="text-neem">
+                    {DAY_CHOICES[dayOffset] ?? "Today"}
+                  </Text>
+                </Pressable>
+              </View>
+            </>
           )}
-        </View>
+        </ListGroup>
 
         {discountPaise > 0 && (
           <View className="flex-row items-center justify-between rounded-input bg-surface-muted px-3 py-2">
@@ -737,33 +732,18 @@ export function PaymentForm({
         )}
 
         {selected.length === 1 && discountPaise === 0 && (
-          <View className="flex-row items-center justify-between rounded-input border border-border bg-surface-muted px-3 py-2">
+          <View className="flex-row items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-2">
             <Text className="flex-1" numberOfLines={1}>
               Quantity · {labelFor(selected[0])}
             </Text>
-            <View className="flex-row items-center gap-2">
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Decrease quantity for ${labelFor(selected[0])}`}
-                hitSlop={6}
-                onPress={() => setQtyByKey((q) => ({ ...q, [selected[0]]: Math.max(1, (q[selected[0]] ?? 1) - 1) }))}
-                className="h-10 w-10 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
-              >
-                <Text variant="heading">−</Text>
-              </Pressable>
-              <Text variant="body-strong" className="w-7 text-center" style={{ fontVariant: ["tabular-nums"] }}>
-                {qtyByKey[selected[0]] ?? 1}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Increase quantity for ${labelFor(selected[0])}`}
-                hitSlop={6}
-                onPress={() => setQtyByKey((q) => ({ ...q, [selected[0]]: Math.min(99, (q[selected[0]] ?? 1) + 1) }))}
-                className="h-10 w-10 items-center justify-center rounded-full bg-surface active:bg-surface-muted"
-              >
-                <Text variant="heading">+</Text>
-              </Pressable>
-            </View>
+            <QuantityStepper
+              label={labelFor(selected[0])}
+              value={qtyByKey[selected[0]] ?? 1}
+              max={99}
+              onChange={(delta) =>
+                setQtyByKey((q) => ({ ...q, [selected[0]]: Math.min(99, Math.max(1, (q[selected[0]] ?? 1) + delta)) }))
+              }
+            />
           </View>
         )}
 
@@ -866,7 +846,7 @@ export function PaymentForm({
           const h = Math.round(e.nativeEvent.layout.height);
           if (h > 0 && Math.abs(h - footerHeight) > 2) setFooterHeight(h);
         }}
-        className="gap-2 border-t border-border bg-canvas px-5 pt-3"
+        className="gap-2 border-t border-border bg-surface px-5 pt-3"
         style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
       >
         {error && (

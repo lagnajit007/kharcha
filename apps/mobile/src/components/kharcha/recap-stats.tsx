@@ -60,7 +60,7 @@ function StatsGrid({ data, now, tiles }: { data: Omit<Summary, "taggedCount">; n
       {[tiles.slice(0, 2), tiles.slice(2)].map((row) => (
         <View key={row[0].label} className={cn("gap-3", !single && "flex-row")}>
           {row.map(({ Icon, label, amount, count, note }) => (
-            <View key={label} className={cn("gap-2 rounded-card bg-surface p-4", !single && "flex-1")}>
+            <View key={label} className={cn("gap-2 rounded-card border border-border bg-surface p-4", !single && "flex-1")}>
               <View className="flex-row items-center gap-2">
                 <View className="size-10 items-center justify-center rounded-full bg-surface-muted">
                   <Icon size={20} className="text-neem" />

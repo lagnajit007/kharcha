@@ -7,7 +7,6 @@ import {
   BreakdownLine,
   ItemsHeader,
   TaggedSpend,
-  RecapGroup,
   GroupedList,
   type BreakdownRow,
 } from "@/components/kharcha/items-overview";
@@ -16,7 +15,6 @@ import { ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { useDb, useQuery } from "@/db/provider";
 import {
-  countPayments,
   countTaggedPayments,
   deleteGoal,
   itemBreakdowns,
@@ -34,7 +32,8 @@ import { useThemeColors } from "@/components/ui/theme";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useDelayedLoading } from "@/hooks/use-delayed-loading";
 import type { ErrorBoundaryProps } from "expo-router";
-import { Card, Chip, Empty, SearchField, Section, SegmentedControl, Text, TextButton } from "@/components/ui/primitives";
+import { Search, Target, X } from "@/components/ui/icons";
+import { Card, Chip, Empty, IconButton, SearchField, Section, SegmentedControl, Text, TextButton } from "@/components/ui/primitives";
 
 import { Screen } from "@/components/ui/screen";
 
@@ -110,7 +109,6 @@ export default function Items() {
     },
     [current.from],
   );
-  const remaining = useQuery((db) => countPayments(db, { ...current, status: "untagged" }), [current.from]);
   const units = new Map(allItems.map((i) => [i.id, i.unit]));
   function itemCaption(id: number, qty: number, total: number) {
     const unit = units.get(id);
@@ -188,7 +186,7 @@ export default function Items() {
         headerInset={20}
         headerVertical={12}
         bottomInset={false}
-        headerRight={<ItemsHeader month={month} pick={openMonthPicker} />}
+        headerRight={left > 0 ? undefined : <ItemsHeader month={month} pick={openMonthPicker} />}
       >
         <ScrollView
           keyboardShouldPersistTaps="handled"
@@ -212,15 +210,7 @@ export default function Items() {
                 prior={monthName(now, monthOffset - 1).slice(0, 3)}
                 items={data.byItem.length}
                 fees={data.deliveryHandlingPaise}
-                tag={tag}
                 open={() => router.navigate({ pathname: "/payments", params: { status: "tagged" } })}
-              />
-              <RecapGroup
-                month={month}
-                recap={BETA_FEATURES.monthlyRecap ? () => router.push("/recap?period=selected") : undefined}
-                tag={tag}
-                remaining={remaining}
-                fees={data.deliveryHandlingPaise}
               />
               <SegmentedControl
                 options={TABS}
@@ -238,11 +228,22 @@ export default function Items() {
               )}
               <Card style={{ padding: 0, borderColor: colors.itemsBorder, overflow: "hidden" }}>
                 <View
-                  className="flex-row flex-wrap items-center justify-between gap-1"
-                  style={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8 }}
+                  className="flex-row items-center justify-between gap-2"
+                  style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 }}
                 >
-                  <Text variant="heading">Tracked {label}</Text>
-                  <Text variant="caption">Spend · share</Text>
+                  <View className="flex-1 gap-0.5">
+                    <Text variant="heading">Tracked {label}</Text>
+                    <Text variant="caption">Spend · share</Text>
+                  </View>
+                  <IconButton
+                    label={searching ? "Close search" : `Search ${label}`}
+                    className="-mr-2"
+                    icon={searching ? <X size={20} className="text-text" /> : <Search size={20} className="text-text" />}
+                    onPress={() => {
+                      setSearching((v) => !v);
+                      setQuery("");
+                    }}
+                  />
                 </View>
                 <Reveal key={tab} fadeOnly>
                   {visibleRows.length === 0 ? (
@@ -270,18 +271,6 @@ export default function Items() {
                   )}
                 </Reveal>
               </Card>
-              <View className="flex-row flex-wrap justify-between gap-x-2">
-                <TextButton
-                  onPress={() => {
-                    setSearching(!searching);
-                    setQuery("");
-                  }}
-                >
-                  {searching ? "Close search" : "Search"}
-                </TextButton>
-                <TextButton onPress={() => router.push("/manage-items")}>Manage items</TextButton>
-                <TextButton onPress={() => router.push("/prompts")}>Prompts</TextButton>
-              </View>
             </>
           )}
           {BETA_FEATURES.goals && left === 0 && (
@@ -364,7 +353,8 @@ export default function Items() {
                         >
                           <GoalCard
                             name={g.name}
-                            emoji={g.itemId ? itemEmoji(g.name, g.categoryName) : "🎯"}
+                            emoji={g.itemId ? itemEmoji(g.name, g.categoryName) : undefined}
+                            icon={g.itemId ? undefined : <Target size={20} className="text-text" />}
                             spentPaise={g.spentPaise}
                             limitPaise={g.limitPaise ?? 0}
                             spentCount={g.count}

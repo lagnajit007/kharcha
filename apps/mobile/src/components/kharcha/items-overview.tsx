@@ -1,6 +1,7 @@
 import { Children, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
-import { Card, Text, cn } from "@/components/ui/primitives";
+import { Card, MonthPill, Text, cn } from "@/components/ui/primitives";
+import { Money } from "@/components/ui/money";
 import { PressableSpring } from "@/components/ui/PressableSpring";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import {
@@ -8,7 +9,6 @@ import {
   ArrowUp,
   Bus,
   ChartColumn,
-  ChevronDown,
   ChevronRight,
   Coffee,
   Eye,
@@ -21,28 +21,13 @@ import {
   Tag,
   Target,
 } from "@/components/ui/icons";
-import { formatINR, inrParts } from "@/lib/money";
+import { formatINR } from "@/lib/money";
 import { formatSpokenRupees } from "@/lib/split-math";
 import { useThemeColors } from "@/components/ui/theme";
 
 type Action = () => void;
 export function ItemsHeader({ month, pick }: { month: string; pick: Action }) {
-  const colors = useThemeColors();
-  const { width, fontScale } = useWindowDimensions();
-  const compact = fontScale > 1.5 && width < 400;
-  return (
-    <PressableSpring
-      accessibilityLabel={`Choose month, ${month}`}
-      onPress={pick}
-      style={{ minHeight: 48, maxWidth: compact ? "46%" : "54%", paddingHorizontal: compact ? 8 : 14, borderColor: colors.itemsBorder }}
-      className="flex-row items-center justify-center gap-2 rounded-full border bg-surface"
-    >
-      <Text variant="label" className="shrink text-neem" numberOfLines={1} adjustsFontSizeToFit>
-        {month}
-      </Text>
-      <ChevronDown size={16} className="text-neem" />
-    </PressableSpring>
-  );
+  return <MonthPill label={month} onPress={pick} />;
 }
 
 export function GroupedList({ children, inset = 72 }: { children: ReactNode; inset?: number }) {
@@ -65,19 +50,17 @@ export function TaggedSpend({
   open,
   fees,
   items,
-  tag,
 }: {
   summary: Summary;
   prior: string;
   open: Action;
   fees: number;
   items: number;
-  tag: Action;
+  tag?: Action;
 }) {
   const { hidden, toggle } = useHideAmounts();
   const { total, count, previous } = summary;
   const delta = previous ? Math.round((100 * (total - previous)) / previous) : null;
-  const parts = inrParts(total);
   const Arrow = delta && delta < 0 ? ArrowDown : ArrowUp;
   const colors = useThemeColors();
   return (
@@ -103,19 +86,7 @@ export function TaggedSpend({
           {hidden ? <EyeOff size={20} className="text-on-hero" /> : <Eye size={20} className="text-on-hero" />}
         </PressableSpring>
       </View>
-      <View
-        accessible
-        accessibilityLabel={hidden ? "Amount hidden" : formatSpokenRupees(total)}
-        className="flex-row items-start"
-      >
-        <Text className="font-sans-heavy text-[26px] leading-[32px] text-on-hero">₹</Text>
-        <Text variant="hero" className="shrink text-on-hero" adjustsFontSizeToFit numberOfLines={1}>
-          {hidden ? "••••" : parts.rupees}
-          {!hidden && parts.paise && (
-            <Text className="font-sans-semibold text-[26px] text-on-hero">.{parts.paise}</Text>
-          )}
-        </Text>
-      </View>
+      <Money paise={total} size="hero" colorClass="text-on-hero" />
       {!hidden && delta !== null && (
         <View className="mt-3 flex-row items-center gap-1 self-start rounded-full bg-lime-soft px-3 py-1.5">
           {delta !== 0 && <Arrow size={14} className="text-neem" />}
@@ -126,17 +97,12 @@ export function TaggedSpend({
         </View>
       )}
       <View style={{ height: 1, backgroundColor: colors.onHero, opacity: 0.2, marginTop: 16 }} />
-      <PressableSpring
-        onPress={tag}
-        accessibilityHint="Opens payments to tag"
-        style={{ minHeight: 48, marginBottom: -12 }}
-        className="justify-center"
-      >
+      <View className="pt-3">
         <Text
           variant="caption"
-          className="text-on-hero"
+          className="text-on-hero opacity-85"
         >{`${count} tagged  ·  ${items} ${items === 1 ? "item" : "items"}  ·  ${hidden ? "••••" : formatINR(fees)}\u00a0fees`}</Text>
-      </PressableSpring>
+      </View>
     </Card>
   );
 }

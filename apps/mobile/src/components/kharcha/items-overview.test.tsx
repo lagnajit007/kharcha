@@ -4,13 +4,15 @@ import { ItemsHeader, TaggedSpend, BreakdownLine, RecapGroup } from "./items-ove
 
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn() }));
 jest.mock("../ui/icons", () => ({
-  ChevronRight: () => null,
+  ArrowDown: () => null,
+  ArrowUp: () => null,
+  Calendar: () => null,
+  ChartColumn: () => null,
   ChevronDown: () => null,
+  ChevronRight: () => null,
+  Coffee: () => null,
   Eye: () => null,
   EyeOff: () => null,
-  Coffee: () => null,
-  ArrowUp: () => null,
-  ChartColumn: () => null,
 }));
 
 const summary = { total: 642050, count: 42, previous: 573250 };
@@ -35,6 +37,9 @@ it("shows the selected month and comparison and opens the month picker", async (
   );
   expect(ui.getByText("+12% vs Nov")).toBeTruthy();
   expect(ui.getByText("Tagged spend · 42 txns")).toBeTruthy();
+  expect(ui.getByLabelText("₹6,420.50")).toBeTruthy();
+  expect(ui.queryByText(/Opens payments to tag/)).toBeNull();
+  expect(ui.queryByLabelText(/Opens payments to tag/)).toBeNull();
   await fireEvent.press(ui.getByLabelText("Choose month, December"));
   expect(pick).toHaveBeenCalledTimes(1);
 });

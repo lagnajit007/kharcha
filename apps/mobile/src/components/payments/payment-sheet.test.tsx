@@ -16,7 +16,10 @@ jest.mock("@/db/provider", () => ({
 }));
 jest.mock("@/db/repo", () => ({
   listShops: () => [],
-  listItems: () => [],
+  listItems: () => [
+    { id: 1, name: "Chai", categoryName: "Food & Drinks" },
+    { id: 2, name: "Bus", categoryName: "Travel" },
+  ],
   getSetting: () => "gpay",
 }));
 
@@ -49,4 +52,30 @@ it("supports inline note entry and exposes Date and Split items controls", async
   expect(ui.getByDisplayValue("Chai with friends")).toBeTruthy();
   expect(ui.getByLabelText("Date: Today")).toBeTruthy();
   expect(ui.getByLabelText("Split into multiple items")).toBeTruthy();
+});
+
+it("renders Close button, item emojis, and >=48dp bg-lime Paid via / UPI app pills", async () => {
+  const onCancel = jest.fn();
+  const ui = await render(<PaymentForm onDone={jest.fn()} onCancel={onCancel} />);
+
+  await fireEvent.press(ui.getByRole("button", { name: "Close" }));
+  expect(onCancel).toHaveBeenCalledTimes(1);
+
+  expect(ui.getByText("Chai")).toBeTruthy();
+  expect(ui.getByText("☕")).toBeTruthy();
+
+  const upiTab = ui.getByRole("tab", { name: "UPI" });
+  expect(upiTab.props.accessibilityState.selected).toBe(true);
+  expect(upiTab.props.className).toContain("bg-lime");
+  expect(upiTab.props.className).toContain("min-h-10");
+  expect(upiTab.props.className).toContain("min-w-12");
+  expect(upiTab.props.hitSlop).toEqual({ top: 4, bottom: 4 });
+
+  const gpayBtn = ui.getByRole("button", { name: "GPay" });
+  expect(gpayBtn.props.accessibilityState.selected).toBe(true);
+  expect(gpayBtn.props.className).toContain("bg-lime");
+  expect(gpayBtn.props.hitSlop).toEqual({ top: 4, bottom: 4 });
+
+  await fireEvent.press(ui.getByRole("button", { name: "PhonePe" }));
+  expect(ui.getByRole("button", { name: "PhonePe" }).props.className).toContain("bg-lime");
 });
