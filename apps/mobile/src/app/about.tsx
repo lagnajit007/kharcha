@@ -104,7 +104,7 @@ export default function AboutScreen() {
               </Text>
             </Pressable>
           </View>
-          <Divider className="mx-4" />
+          <Divider />
           <Pressable
             accessibilityRole="button"
             onPress={handleCheckUpdates}
@@ -118,7 +118,7 @@ export default function AboutScreen() {
             </View>
             <ChevronRight size={18} className="text-text-muted" />
           </Pressable>
-          <Divider className="mx-4" />
+          <Divider />
           <Pressable
             accessibilityRole="button"
             onPress={() => Linking.openURL(KHARCHA_REPO_URL).catch(() => {})}

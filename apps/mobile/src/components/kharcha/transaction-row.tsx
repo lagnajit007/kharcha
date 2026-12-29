@@ -57,13 +57,13 @@ export function TransactionRow({
   const when = dateLabel ? `${dateLabel} · ${time}` : time;
   return (
     <View>
-      <View className={cn("flex-row items-center gap-1", className)}>
+      <View className={cn("flex-row items-center", className)}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${p.shopName ?? "Payment"}, ${credit ? "received" : "paid"} ${amount}, ${summary}, ${when}${where ? ", " + where : ""}`}
           accessibilityHint={untagged ? "Opens What was it" : "Opens payment details"}
           onPress={() => onPress(p)}
-          className="min-h-[72px] flex-1 flex-row items-center gap-3 rounded-tile px-1 py-3 active:bg-surface-muted"
+          className="min-h-[72px] flex-1 flex-row items-center gap-3 py-3 active:bg-surface-muted"
         >
           <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} untagged={untagged} />
           <View className="flex-1 gap-1.5">
@@ -99,7 +99,7 @@ export function TransactionRow({
         </Pressable>
         {actions}
       </View>
-      {showDivider && <Divider className="ml-14 mr-1" />}
+      {showDivider && <Divider />}
     </View>
   );
 }

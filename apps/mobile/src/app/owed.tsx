@@ -110,7 +110,7 @@ export default function OwedToMe() {
             <Card className="gap-0 overflow-hidden p-0">
               {groups.map((group, idx) => (
                 <View key={group.person}>
-                  {idx > 0 && <Divider className="mx-4" />}
+                  {idx > 0 && <Divider />}
                   <View className="gap-3 px-4 py-3.5">
                     <View className="flex-row items-center justify-between gap-3">
                       <View className="flex-row items-center gap-3 flex-1 min-w-0">

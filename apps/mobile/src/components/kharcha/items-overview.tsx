@@ -28,7 +28,7 @@ export function ItemsHeader({ month, pick }: { month: string; pick: Action }) {
   return <MonthPill label={month} onPress={pick} />;
 }
 
-export function GroupedList({ children, inset = 72 }: { children: ReactNode; inset?: number }) {
+export function GroupedList({ children, inset = 0 }: { children: ReactNode; inset?: number }) {
   const colors = useThemeColors();
   return (
     <View>

@@ -329,7 +329,7 @@ export default function ManageItems() {
                   const catUses = catItems.reduce((sum, it) => sum + (usage.get(it.id)?.uses ?? 0), 0);
                   return (
                     <View key={c.id}>
-                      {idx > 0 && <Divider className="mx-4" />}
+                      {idx > 0 && <Divider />}
                       <Pressable
                         accessibilityRole="button"
                         onPress={() => {

@@ -674,7 +674,7 @@ export function PaymentDetail({
                       <ChevronRight size={16} className="text-text-muted" />
                     </Pressable>
                   ))}
-                  <Divider className="mx-4" />
+                  <Divider />
                   <View className="px-4 py-1">
                     <TextButton onPress={() => onEdit(p)} className="self-start">
                       + Split into items
@@ -712,14 +712,14 @@ export function PaymentDetail({
                   {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
                 </Text>
               </View>
-              <Divider className="mx-4" />
+              <Divider />
               <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
                 <Text variant="label" className="text-text-muted">
                   Source
                 </Text>
                 <Text variant="body-strong">{sourceLabel}</Text>
               </View>
-              <Divider className="mx-4" />
+              <Divider />
               <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
                 <Text variant="label" className="text-text-muted">
                   Status
@@ -732,7 +732,7 @@ export function PaymentDetail({
               </View>
               {p.note ? (
                 <>
-                  <Divider className="mx-4" />
+                  <Divider />
                   <View className="gap-0.5 px-4 py-3">
                     <Text variant="label" className="text-text-muted">
                       Note
@@ -743,7 +743,7 @@ export function PaymentDetail({
               ) : null}
               {(p.rawPayee && p.rawPayee !== p.shopName) || p.rawUpiId || p.source === "sms" ? (
                 <>
-                  <Divider className="mx-4" />
+                  <Divider />
                   <View className="px-4 py-2.5">
                     <Pressable
                       accessibilityRole="button"

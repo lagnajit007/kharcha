@@ -533,7 +533,7 @@ export function PaymentForm({
             <ListGroup>
               {shopChips.map((s, idx) => (
                 <View key={s.id}>
-                  {idx > 0 ? <Divider className="mx-4" /> : null}
+                  {idx > 0 ? <Divider /> : null}
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Select ${s.displayName}`}
@@ -613,7 +613,7 @@ export function PaymentForm({
         <ListGroup className="mt-1">
           {(selected.length < 2 || !!onOpenOwed) && (
             <>
-              <Divider className="mx-4" />
+              <Divider />
               <View className="min-h-12 flex-row flex-wrap items-center justify-between gap-2 px-4 py-1">
                 {selected.length < 2 ? (
                   <Pressable
@@ -646,7 +646,7 @@ export function PaymentForm({
               </View>
             </>
           )}
-          <Divider className="mx-4" />
+          <Divider />
           <View className="min-h-12 flex-row items-center justify-between gap-3 px-4 py-1">
             <Text variant="caption" className="text-text-muted">
               Note
@@ -667,7 +667,7 @@ export function PaymentForm({
           </View>
           {!editing && (
             <>
-              <Divider className="mx-4" />
+              <Divider />
               <View className="min-h-12 flex-row items-center justify-between gap-2 px-4 py-1">
                 <Text variant="caption" className="text-text-muted">
                   Date

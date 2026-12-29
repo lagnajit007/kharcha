@@ -348,6 +348,7 @@ export default function Payments() {
               >
                 <SwipeEdit group={swipes} identity={e.key} onEdit={() => openEdit(e.payment)}>
                   <TransactionRow
+                    className="pl-4 pr-1"
                     payment={e.payment}
                     onPress={openDetail}
                     showDivider={!e.isLastInDay}
@@ -356,8 +357,9 @@ export default function Payments() {
                         <DropdownMenuTrigger asChild>
                           <Pressable
                             accessibilityRole="button"
+                            hitSlop={6}
                             accessibilityLabel={`More actions for ${e.payment.shopName ?? "payment"}`}
-                            className="h-[48px] w-[48px] items-center justify-center rounded-full active:bg-surface-muted"
+                            className="h-12 w-9 items-center justify-center rounded-full active:bg-surface-muted"
                           >
                             <EllipsisVertical size={18} className="text-text-muted" />
                           </Pressable>
