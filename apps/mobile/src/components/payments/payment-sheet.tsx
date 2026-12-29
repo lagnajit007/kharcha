@@ -1,7 +1,7 @@
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { formatPaiseInput, formatSpokenRupees } from "@/lib/split-math";
-import { useMemo, useRef, useState } from "react";
-import { Keyboard, Pressable, ScrollView, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BackHandler, Keyboard, Pressable, ScrollView, View } from "react-native";
 import * as Crypto from "expo-crypto";
 import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import * as Haptics from "expo-haptics";
@@ -41,6 +41,8 @@ import {
 } from "@/components/ui/primitives";
 import {
   Calendar,
+  ChevronDown,
+  ChevronRight,
   Delete,
   GitMerge,
   Store,
@@ -61,18 +63,11 @@ import {
 } from "./payment-form";
 
 const MAX_SHOP_CHIPS = 3;
-const QUICK_AMOUNTS_PAISE = [2000, 5000, 10000] as const;
-const PAYMENT_METHODS = [
-  { id: "upi", label: "UPI" },
-  { id: "cash", label: "Cash" },
-  { id: "other", label: "Other" },
-] as const;
-const isUpi = (value: string) => value !== "cash" && value !== "other";
-
+const QUICK_AMOUNTS_PAISE = [2000, 5000, 10000, 20000] as const;
 const LAST_UPI_APP_KEY = "payments.lastUpiApp";
 const DAY_CHOICES = ["Today", "Yesterday", "2 days ago"] as const;
 const DATE_OPTIONS: PickerOption[] = DAY_CHOICES.map((label, idx) => ({ value: String(idx), label }));
-const UPI_APP_OPTIONS: PickerOption[] = UPI_APPS.filter((a) => isUpi(a.value)).map((a) => ({
+const UPI_APP_OPTIONS: PickerOption[] = UPI_APPS.map((a) => ({
   value: a.value,
   label: a.label,
 }));
@@ -140,11 +135,8 @@ export function PaymentForm({
   const [discountPaise, setDiscountPaise] = useState(seed?.discountPaise ?? 0);
   const [shopName, setShopName] = useState(seed?.shopName ?? "");
   const [upiApp, setUpiApp] = useState(seed?.upiApp ?? lastUpiApp);
-  const previousUpi = useRef(isUpi(upiApp) ? upiApp : isUpi(lastUpiApp) ? lastUpiApp : "gpay");
-  const method = upiApp === "cash" || upiApp === "other" ? upiApp : "upi";
   function chooseApp(value: string) {
     Haptics.selectionAsync()?.catch?.(() => {});
-    if (isUpi(value)) previousUpi.current = value;
     setUpiApp(value);
   }
   const [selected, setSelected] = useState<string[]>(initialLines?.selected ?? []);
@@ -164,16 +156,29 @@ export function PaymentForm({
   const [saving, setSaving] = useState(false);
   const [showSlowSpinner, setShowSlowSpinner] = useState(false);
   const [footerHeight, setFooterHeight] = useState(96);
-  const [keypadOpen, setKeypadOpen] = useState(false);
+  const [keypadOpen, setKeypadOpen] = useState(!seed && !prefillAmountPaise);
+  const [detailsOpen, setDetailsOpen] = useState(!!seed || !!prefillAmountPaise);
+  const shopField = useRef<{ focus(): void } | null>(null);
+  // Android Back should close the custom keypad before dismissing the draft sheet.
+  useEffect(() => {
+    if (!keypadOpen || appPickerOpen || itemPickerOpen || datePickerOpen) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      setKeypadOpen(false);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [keypadOpen, appPickerOpen, itemPickerOpen, datePickerOpen]);
   const [submissionKey] = useState(() => Crypto.randomUUID());
   const submissionTimestampRef = useRef<number | null>(null);
   const savingRef = useRef(false);
   const scrollRef = useRef<React.ComponentRef<typeof BottomSheetScrollView>>(null);
 
   const amountPaise = parseRupees(amountText);
-  const matched = shops.find(
-    (s) => norm(s.displayName) === norm(shopName) || s.aliases.some((a) => norm(a) === norm(shopName)),
-  );
+  const matched = useMemo(() => {
+    const query = norm(shopName);
+    if (!query) return undefined;
+    return shops.find((shop) => norm(shop.displayName) === query || shop.aliases.some((alias) => norm(alias) === query));
+  }, [shopName, shops]);
   const { hidden } = useHideAmounts();
   const learnedAmounts = useQuery(
     (db) => (matched && !hidden && !seed ? shopQuickAmounts(db, matched.id) : []),
@@ -186,7 +191,7 @@ export function PaymentForm({
   );
 
   // Spec 03: rank via pure weighted suggestions helper and expose max 3 item suggestions + "More".
-  const { topItemChips, allPickerOptions, itemChips } = useMemo(() => {
+  const { topItemChips, itemChips } = useMemo(() => {
     const statById = new Map(suggestions.map((s) => [s.itemId, s]));
     const ranked = rankItemSuggestions({
       candidates: items.map((it, idx) => {
@@ -213,16 +218,21 @@ export function PaymentForm({
       ...unlinkedKeys.map((key) => ({ key, label: "Unlinked receipt line", categoryName: undefined })),
     ];
     const allChips = [...rankedList, ...customList];
-    const top3Keys = new Set(ranked.top3.map((r) => keyForItem(r.itemId)));
-    const visibleChips = [...allChips.filter((c) => top3Keys.has(c.key) || selected.includes(c.key))];
-    const pickerOpts: PickerOption[] = allChips.map((c) => ({
-      value: c.key,
-      label: c.label,
-      subtitle: c.categoryName,
-      emoji: itemEmoji(c.label, c.categoryName),
-    }));
-    return { topItemChips: visibleChips, allPickerOptions: pickerOpts, itemChips: allChips };
+    const selectedKeys = new Set(selected);
+    const visibleChips = allChips.filter((chip, index) => index < ranked.top3.length || selectedKeys.has(chip.key));
+    return { topItemChips: visibleChips, itemChips: allChips };
   }, [suggestions, items, amountPaise, newItems, unlinkedKeys, selected]);
+
+  // Avoid resolving every item's emoji and subtitle on each keypad press.
+  const allPickerOptions = useMemo<PickerOption[]>(() => {
+    if (!itemPickerOpen) return [];
+    return itemChips.map((chip) => ({
+      value: chip.key,
+      label: chip.label,
+      subtitle: chip.categoryName,
+      emoji: itemEmoji(chip.label, chip.categoryName),
+    }));
+  }, [itemChips, itemPickerOpen]);
 
   const shopChips = useMemo(() => {
     const q = norm(shopName);
@@ -291,6 +301,12 @@ export function PaymentForm({
     }
     if (savingRef.current) return;
     setError(undefined);
+    if (!shopName.trim()) {
+      setDetailsOpen(true);
+      setKeypadOpen(false);
+      requestAnimationFrame(() => shopField.current?.focus());
+      return;
+    }
     const built = buildInput({
       amountText,
       shopName,
@@ -303,7 +319,7 @@ export function PaymentForm({
       qtyByKey,
       unlinkedKeys,
     });
-    if (!built.ok) return setError(built.error);
+    if (!built.ok) { setDetailsOpen(true); setKeypadOpen(false); return setError(built.error); }
     savingRef.current = true;
     setSaving(true);
     const slowTimer = setTimeout(() => setShowSlowSpinner(true), 300);
@@ -389,46 +405,33 @@ export function PaymentForm({
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: footerHeight + 36 }}
-        contentContainerClassName="gap-4 px-5 pt-1"
+        contentContainerClassName="gap-2 px-5 pt-1"
       >
-        {BETA_FEATURES.receiptShareOcr && !seed && onPasteReceipt && (
-          <TextButton onPress={onPasteReceipt}>Paste receipt</TextButton>
-        )}
-        <View className="items-center gap-2 py-1">
-          <Text variant="caption">{keypadOpen ? "Tap amount to close keypad" : "Enter amount"}</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Amount ${amountText || "0"} rupees`}
-            accessibilityHint={keypadOpen ? "Tap to close number keypad" : "Tap to open number keypad"}
-            onPress={() => {
-              Keyboard.dismiss();
-              setKeypadOpen((open) => !open);
-            }}
-            className="min-h-[60px] w-full flex-row items-start justify-center px-3 active:opacity-75"
-          >
-            <Text
-              maxFontSizeMultiplier={1.4}
-              style={{ fontSize: 26, lineHeight: 34, includeFontPadding: false }}
-              className="mr-1 mt-1 font-sans-bold text-text"
-            >
-              ₹
-            </Text>
-            <Text
-              maxFontSizeMultiplier={1.4}
-              style={{
-                fontSize: 44,
-                lineHeight: 54,
-                includeFontPadding: false,
-                fontVariant: ["tabular-nums"],
+        <View className="items-center gap-2">
+          <View className="w-full items-center gap-1 rounded-card bg-surface-muted py-3">
+            <Text variant="label" className="text-center text-text-muted">Enter amount</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Amount ${amountText || "0"} rupees`}
+              accessibilityState={{ expanded: keypadOpen }}
+              accessibilityHint={keypadOpen ? "Tap to close number keypad" : "Tap to open number keypad"}
+              onPress={() => {
+                Keyboard.dismiss();
+                setKeypadOpen((open) => !open);
               }}
-              adjustsFontSizeToFit
-              numberOfLines={1}
-              className={cn("shrink font-sans-heavy", amountText ? "text-text" : "text-text-faint")}
+              className="min-h-14 w-full flex-row items-center justify-center px-3 active:opacity-75"
             >
-              {amountText || "0"}
-            </Text>
-            {keypadOpen && <View className="ml-1 mt-2 h-10 w-0.5 rounded-full bg-lime" />}
-          </Pressable>
+              <Text
+                maxFontSizeMultiplier={1.4}
+                adjustsFontSizeToFit
+                numberOfLines={1}
+                className={cn("shrink font-sans-bold text-hero", amountText ? "text-text" : "text-text-faint")}
+              >
+                ₹{amountText || "0"}
+              </Text>
+              {keypadOpen && <View className="ml-1 h-10 w-0.5 rounded-full bg-neem" />}
+            </Pressable>
+          </View>
           <View className="flex-row flex-wrap items-center justify-center gap-2">
             {quickAmounts.map((p) => (
               <Chip
@@ -439,6 +442,39 @@ export function PaymentForm({
               />
             ))}
           </View>
+          <View className="w-full">
+            <View className="flex-row items-center justify-between">
+              <Text variant="label" className="text-text-muted">Paid via</Text>
+              <TextButton chevron accessibilityLabel="Choose payment method" onPress={() => setAppPickerOpen(true)}>More</TextButton>
+            </View>
+            <View className="flex-row flex-wrap gap-1">
+              {UPI_APP_OPTIONS.filter((app,index) => index < 3 || app.value === "cash" || app.value === upiApp).map(app => (
+                <Pressable key={app.value} accessibilityRole="button" accessibilityLabel={app.label}
+                  accessibilityState={{ selected: app.value === upiApp }}
+                  onPress={() => chooseApp(app.value)}
+                  className={cn("min-h-12 min-w-12 grow items-center justify-center rounded-full px-2 active:opacity-70",
+                    app.value === upiApp ? "bg-lime" : "bg-surface-muted")}>
+                  <Text variant="label" className={app.value === upiApp ? "text-on-lime" : "text-text"}>{app.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Payment details" accessibilityState={{ expanded: detailsOpen }}
+            className="min-h-12 w-full flex-row items-center justify-between gap-2 px-1 active:opacity-70"
+            onPress={() => {
+              Keyboard.dismiss();
+              setKeypadOpen(false);
+              setDetailsOpen(!detailsOpen);
+            }}>
+            <Text variant="label" className="shrink text-text-muted">
+              {detailsOpen ? "Hide details" : shopName.trim() || "Shop, items and notes"}
+            </Text>
+            {detailsOpen ? (
+              <ChevronDown size={18} className="text-neem" />
+            ) : (
+              <ChevronRight size={18} className="text-neem" />
+            )}
+          </Pressable>
           {keypadOpen && (
             <View className="w-full gap-2 pt-1">
               {KEYPAD_ROWS.map((row, rowIdx) => (
@@ -451,7 +487,7 @@ export function PaymentForm({
                         accessibilityRole="button"
                         accessibilityLabel={isBack ? "Backspace" : key === "." ? "Decimal point" : key}
                         onPress={() => handleKeypadKey(key)}
-                        className="min-h-14 flex-1 items-center justify-center rounded-full border border-border bg-surface-muted active:opacity-75"
+                        className="min-h-14 flex-1 items-center justify-center rounded-full bg-surface-muted active:opacity-75"
                       >
                         {isBack ? (
                           <Delete size={22} className="text-text" />
@@ -469,15 +505,22 @@ export function PaymentForm({
           )}
         </View>
 
+        {detailsOpen && <View className="gap-4">
         <View className="gap-2">
-          <Text variant="label" className="text-text-muted">
-            Shop or person
-          </Text>
+          <View className="flex-row flex-wrap items-center justify-between gap-x-2">
+            <Text variant="label" className="text-text-muted">
+              Shop or person
+            </Text>
+            {BETA_FEATURES.receiptShareOcr && !seed && onPasteReceipt && (
+              <TextButton onPress={onPasteReceipt}>Paste receipt</TextButton>
+            )}
+          </View>
           <View className="flex-row items-center gap-3 rounded-input border border-border bg-surface px-4">
             <Store size={20} className="text-neem" />
             <BottomSheetTextInput
+              ref={(field) => { shopField.current = field as unknown as { focus(): void } | null; }}
               accessibilityLabel="Paid to"
-              placeholder="Where did you pay?"
+              placeholder="Paid to"
               placeholderTextColor={colors.textFaint}
               value={shopName}
               onFocus={() => setKeypadOpen(false)}
@@ -568,76 +611,6 @@ export function PaymentForm({
         </View>
 
         <ListGroup className="mt-1">
-          <View className="flex-row flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-            <Text variant="caption" className="text-text-muted">
-              Paid via
-            </Text>
-            <View accessibilityRole="tablist" className="flex-row flex-wrap items-center gap-1.5">
-              {PAYMENT_METHODS.map((opt) => {
-                const isSelected = method === opt.id;
-                return (
-                  <Pressable
-                    key={opt.id}
-                    accessibilityRole="tab"
-                    accessibilityLabel={opt.label}
-                    accessibilityState={{ selected: isSelected }}
-                    hitSlop={{ top: 4, bottom: 4 }}
-                    onPress={() => chooseApp(opt.id === "upi" ? previousUpi.current : opt.id)}
-                    className={cn(
-                      "min-h-10 min-w-12 items-center justify-center rounded-full border px-3 py-1 active:opacity-80",
-                      isSelected ? "border-transparent bg-lime" : "border-border bg-surface",
-                    )}
-                  >
-                    <Text
-                      variant="caption"
-                      className={cn("font-sans-semibold", isSelected ? "text-on-lime" : "text-text")}
-                    >
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-          {method === "upi" && (
-            <>
-              <Divider className="mx-4" />
-              <View className="flex-row flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-                <Text variant="caption" className="text-text-muted">
-                  UPI app
-                </Text>
-                <View className="flex-row flex-wrap items-center justify-end gap-1.5">
-                  {UPI_APP_OPTIONS.filter((app, index) => index < 3 || app.value === upiApp).map((app) => {
-                    const isSelected = app.value === upiApp;
-                    return (
-                      <Pressable
-                        key={app.value}
-                        accessibilityRole="button"
-                        accessibilityLabel={app.label}
-                        accessibilityState={{ selected: isSelected }}
-                        hitSlop={{ top: 4, bottom: 4 }}
-                        onPress={() => chooseApp(app.value)}
-                        className={cn(
-                          "min-h-10 min-w-12 items-center justify-center rounded-full border px-3 py-1 active:opacity-80",
-                          isSelected ? "border-transparent bg-lime" : "border-border bg-surface",
-                        )}
-                      >
-                        <Text
-                          variant="caption"
-                          className={cn("font-sans-semibold", isSelected ? "text-on-lime" : "text-text")}
-                        >
-                          {app.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                  <TextButton chevron accessibilityLabel="Choose UPI app" onPress={() => setAppPickerOpen(true)}>
-                    More
-                  </TextButton>
-                </View>
-              </View>
-            </>
-          )}
           {(selected.length < 2 || !!onOpenOwed) && (
             <>
               <Divider className="mx-4" />
@@ -788,6 +761,7 @@ export function PaymentForm({
             }}
           />
         )}
+        </View>}
       </BottomSheetScrollView>
 
       <PickerSheet
@@ -825,7 +799,7 @@ export function PaymentForm({
       />
       <PickerSheet
         open={appPickerOpen}
-        title="UPI app"
+        title="Payment method"
         value={upiApp}
         options={UPI_APP_OPTIONS}
         onSelect={chooseApp}
@@ -857,10 +831,10 @@ export function PaymentForm({
         <Button
           size="lg"
           loading={showSlowSpinner}
-          disabled={saving || !amountPaise || !shopName.trim() || (status !== null && status.state !== "ok")}
-          onPress={() => save()}
+          disabled={saving || !amountPaise || (detailsOpen && !!shopName.trim() && status !== null && status.state !== "ok")}
+          onPress={() => { if (!detailsOpen && status && status.state !== "ok") { setDetailsOpen(true); setKeypadOpen(false); return; } save(); }}
         >
-          {amountPaise ? `Save ${formatINR(amountPaise)} payment` : "Save payment"}
+          {amountPaise && !shopName.trim() ? "Add shop to continue" : "Save payment"}
         </Button>
       </View>
     </View>
