@@ -61,7 +61,7 @@ export function Screen({
         ) : (
           <Text
             accessibilityRole="header"
-            variant="title"
+            variant="screen-title"
             className={cn(headerCenter ? "shrink" : "flex-1", lowercaseTitle && "tracking-tight")}
             numberOfLines={fontScale > 1.2 ? undefined : showSettings ? 1 : 2}
           >

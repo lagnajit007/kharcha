@@ -57,11 +57,12 @@ module.exports = {
       fontSize: {
         hero: ["44px", { lineHeight: "46px", letterSpacing: "-1.5px" }],
         title: ["28px", { lineHeight: "32px", letterSpacing: "-0.8px" }],
+        "screen-title": ["22px", { lineHeight: "28px", letterSpacing: "-0.4px" }],
         heading: ["20px", { lineHeight: "26px" }],
         "card-title": ["17px", { lineHeight: "23px" }],
         body: ["16px", { lineHeight: "22px" }],
         label: ["14px", { lineHeight: "18px" }],
-        caption: ["12px", { lineHeight: "16px" }],
+        caption: ["13px", { lineHeight: "18px" }],
       },
       spacing: { 18: "72px", ...Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v + "px"])) },
     },

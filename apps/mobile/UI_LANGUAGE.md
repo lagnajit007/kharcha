@@ -14,7 +14,7 @@ Run this every time you build or change any element, screen or sheet:
 
 ## 1. The look in one paragraph
 
-Kharcha looks like a calm, expensive fintech app: a pale sage canvas, white rounded surfaces, one bright lime used only for the thing you should tap, deep forest green for weight and brand, heavy tabular numbers as the hero of every screen, generous space, thin hairlines instead of boxes, pill-shaped controls, and a floating dark navigation pill. Depth comes from tone and spacing, with no glass or decorative gradients. Only floating controls and sheets cast shadows. Soft 3D clay art appears only on empty states, onboarding and nudge cards.
+Kharcha uses a near-white canvas, soft tonal surfaces, Inter type, generous spacing, and a lime selection or primary action. A single edge-to-edge lime-to-sage wash in light mode or forest wash in dark mode frames the main figure on overview screens. Use flat solid backgrounds for forms and transaction history. Reserve shadows for floating controls and sheets.
 
 ## 1b. What we borrow from the six references, and what we reject
 
@@ -22,7 +22,7 @@ Kharcha looks like a calm, expensive fintech app: a pale sage canvas, white roun
 |---|---|---|
 | 1. Account home, amount keypad, history | Sage canvas, big centred balance with small muted label above, delta chip, "View all >" section headers, day group labels, circular merchant avatars, type label under the amount, round back and search buttons, filter chips (selected lime), large pill keypad keys, quick-amount chips, full-width lime CTA | Send/Request/Exchange action row (not our job), "$" |
 | 2. Onboarding, home, analytics | Left-aligned heavy type, dark-green pill CTA language, hide-amount eye toggle, weekly bar chart with today highlighted, soft area-fade trend line with scrub tooltip, month pill dropdown, dot + name + amount breakdown list | Full-lime onboarding screen, wallet cards |
-| 3. Wallet | **Floating dark navigation pill with a lime active circle**, rounded list tiles, bold uppercase-style onboarding headline energy, 3D hero art on onboarding only | Card stack, condensed display font, Visa/Mastercard imagery |
+| 3. Wallet | **Floating surface navigation pill with a lime selection**, rounded list tiles, bold uppercase-style onboarding headline energy, 3D hero art on onboarding only | Card stack, condensed display font, Visa/Mastercard imagery |
 | 4. Reports | 2×2 KPI tiles (icon tile, label, big number, delta chip), segmented tab container, chart cards with a small dropdown pill, separate floating nav circles | Orange accent, green and red delta colours, card drop shadows |
 | 5. Profile sheet | Sheet anatomy (close left, help right, title below), settings rows with line icon, label and chevron, hairline dividers, deep-green promo card with art and one on-card button and a dismiss X | Gradient on the promo card, people photos |
 | 6. Savings | **Coloured hero area with a white sheet overlapping it**, goal rows with tinted icon tile and thin progress bar, detail page with big amount, progress and history list, two pinned bottom CTAs | Blue palette, glossy 3D bubble art, people avatars |
@@ -33,7 +33,7 @@ Rule: borrow anatomy, spacing and hierarchy. Never borrow another product's colo
 
 ### 2.1 Colour (unchanged from DESIGN.md unless noted)
 
-Light: canvas `#F4F6EF`, surface `#FFFFFF`, surface-muted `#ECEFE6`, border `neem 10%`, text `#101511`, text-muted `#5B655E`, text-faint `#606A63`.
+Light: canvas `#FAFCF8`, surface `#FFFFFF`, surface-muted `#F2F5F1`, border `neem 10%`, text `#101511`, text-muted `#5B655E`, text-faint `#606A63`.
 Dark: canvas `#0C110E`, surface `#151C18`, surface-muted `#1E2722`, border `white 8%`, text `#EEF2EC`, text-muted `#A3ADA6`, text-faint `#939F95`, hero card `#1B3A2F`.
 Brand: lime `#B6F36A`, lime-strong `#A3E555`, lime-soft `#E6FAD0`, neem `#12332A`, neem-strong `#0B231D`, haldi `#F4B740`, haldi-soft `#FDF0D2`, sindoor `#B32D36`, sindoor-soft `#FCE4E4`, credit `#206E3B`.
 Dark roles override the light palette. Use dark sindoor #FF878B, credit #5EBE78, neem foreground #B6F36A and lime-soft #233419. Keep the contrast-tested foreground values above instead of the original decorative swatches for faint, credit and error text. Always verify actual foreground/background pairs.
@@ -49,14 +49,14 @@ Delta chips (replaces the green/red of the references): **spend down** = lime-so
 | `rounded-sheet` (top) | 28 | **32** | Same |
 | `rounded-input` | 14 | **16** | Matches keypad and chip softness |
 | Unselected chip | surface-muted fill | **surface fill + 1 px border** | Cleaner on sage canvas (ref 1, 2) |
-| Bottom navigation | white bar, lime pill behind active icon | **Floating neem pill** (section 5.1) | Ref 3 and 4 |
-| Gradients | none | none, **except** one fade under a trend line (section 5.8) | Ref 2 |
+| Bottom navigation | white bar, lime pill behind active icon | **Floating surface pill** (section 5.1) | Ref 3 and 4 |
+| Gradients | chart only | One static overview header wash and the existing trend area fade |
 | Card shadow | none | none. Floating nav, FAB and sheets only | Ref 4 shadows rejected |
 
 ### 2.3 Type (Inter, tabular numerals on every amount)
 
-`hero` 44/46 w800 −1.5 · `title` 28/32 w800 −0.8 · `heading` 20/26 w700 · `body-strong` 16/22 w600 · `body` 16/22 w500 · `label` 14/18 w600 · `caption` 12/16 w500. Caps labels ("TODAY") are `caption` uppercase, letter-spacing +0.6, text-muted. Nothing below 12 sp.
-Numbers: Indian grouping (₹1,40,000), ₹ at 60% size and top-aligned in `hero` and `title`, paise hidden unless non-zero, compact in charts (₹1.4L). Money out has no sign, money in is `credit` with "+".
+`hero` 44/46 w800 −1.5 · `title` 28/32 w700 −0.8 · `screen-title` 22/28 w700 −0.4 · `heading` 20/26 w700 · `body-strong` 16/22 w600 · `body` 16/22 w500 · `label` 14/18 w600 · `caption` 13/18 w500. Caps labels ("TODAY") are `caption` uppercase, letter-spacing +0.6, text-muted. Nothing below 12 sp.
+Overview amounts use Indian grouping and 44 sp bold Inter with the symbol, rupees and paise on one baseline. Scale long values together. Other amounts use Indian grouping (₹1,40,000), ₹ at 60% size and top-aligned in `hero` and `title`, paise hidden unless non-zero, compact in charts (₹1.4L). Money out has no sign, money in is `credit` with "+".
 Rule of weight: one `hero` per screen at most. Labels are quiet (text-muted), numbers are loud.
 
 ### 2.4 Space and size
@@ -77,7 +77,7 @@ Shadow only on: floating nav (`0 8 24 neem@16%`), FAB, sheets.
 4. Never show a block before it has something to show. Never show an empty chart.
 5. Everything tappable has a pressed state (scale 0.98 or surface-muted wash), a 48 dp target and a visible result. A chevron means it navigates. A pill means it acts.
 6. Pushed screens have a circular back button top-left (48, surface, 1 px border). Sheets have a grabber and a close X.
-7. Screen header: back (if pushed), centred title `heading`, optional right circle button. Tab screens: left-aligned `title`.
+7. Screen header: back (if pushed), left-aligned `screen-title` (22 sp bold, calmer beneath the 44 sp hero amount), optional right circle button. Reserve `title` (28 sp) for standalone prompts such as Welcome, App Lock, and confirmation sheets.
 
 ## 4. Motion (cause, then effect)
 
@@ -86,20 +86,22 @@ Press 120 ms. Chips and toggles 200 ms. Sheets 280 ms spring (damping 20, stiffn
 ## 5. Patterns (build these exactly)
 
 ### 5.1 Floating navigation (replaces the bottom bar)
-Use a detached horizontal dock, 16 dp from each side, 12 dp above the safe inset. The left navigation capsule is 64 dp tall with 32 dp radius, neem fill in light mode, surface-muted plus a 1 dp border in dark mode. The separate lime Add payment circle is 56 dp, 8 dp to its right, vertically centred. Use a neem plus (on-lime in dark mode), an Add payment accessibility label and long-press hint. Show it on Home, Payments and Items. Open the existing payment form directly and retain the originating tab. Do not duplicate it in an empty state.
+Use a detached surface capsule with a hairline and a separate ringed lime Add payment button. Use the shared dock dimensions and system insets. Hide it when a keyboard or sheet would obscure it.
 
-Keep three destinations in order. Home uses a house, Payments a receipt and Items a four-tile grid. Give each a 48 dp minimum hit target. Slide a 44 dp lime circle behind the selected 24 dp icon over 175 ms. Fade only the selected label in beside it, 12 sp white. Inactive icons use white at 64% on neem, text-muted in dark mode. Let the bar grow and stack the active label below its icon where needed for enlarged fonts. Change content immediately. TalkBack announces every name and selected state. Hide the dock for the keyboard, sheets and pushed pages. Avoid movement under reduced motion.
+Keep Home, Payments and Items in order with persistent labels, lime selection, 48 dp targets and TalkBack selection state. Preserve the current navigation and reduced-motion behaviour.
 
 Play a single native icon animation on tab activation, plus press, search focus, filter activation or confirmed save. Keep a clear non-animated equivalent. Never confirm success on press.
 
 ### 5.2 Hero money card (Home)
-`neem` card, radius 24, padding 20, the only dark block on a light screen. Top row: caption "Spent in December" (white 72%) left, `MonthPill` hero tone right. Number: `hero` white. Below: delta chip (lime fill, neem text, arrow plus "12% vs November"). Optional 4 dp progress line (lime on white 15%) when a budget or goal exists. Top-right eye button toggles hiding amounts (shows ••••, persisted setting, applies app-wide).
+Every screen and major card answers one primary question. Give the main amount or action the strongest weight, followed by at most one short supporting line. Move detail to a separate section, Recap or an explicit disclosure. Allow wrapping for accessibility.
+
+Home centres a MonthPill, muted spending label, 44 sp hero, one optional comparison and a quiet Recap action. Keep privacy in the app bar. Use OverviewWash behind the header and hero on Home, Payments, Items, Recap, item detail, Owed and welcome. Fade to canvas by the end of the upper 42% of the screen. Light stops use #C8F58B, #E8F7D8, #FAFCF8. Dark stops use #1C422F, #173526, #0C110E. Keep refunds and averages in Recap, pending splits in their own section, and progress only for budgets and goals.
 
 ### 5.3 Section header
 Left `heading`, right "View all" `label` with a chevron (tertiary, 48 dp target). 24 above, 12 below.
 
 ### 5.4 Transaction row (inside one list-group card)
-Left: 44 dp circle avatar, surface-muted, merchant initials in neem `body-strong`; once tagged it shows the item emoji instead. Untagged: 6 dp haldi dot on the avatar's top-right. Middle: merchant `body-strong`; second line `caption` text-muted, either items ("Cigarettes × 1") or "Tap to tag" with a haldi dot, then time. Right: amount `body-strong` tabular; below it `caption` text-muted with the UPI app name ("GPay") or "Received". Credits `credit` with "+". Day groups: caps `caption` header, sticky, no divider above. Use right-swipe acceptance only where an existing suggestion and undo handler support it. Preserve left-swipe Edit and its accessible menu alternative in Payments.
+Left: 44 dp circle avatar, surface-muted, merchant initials in neem `body-strong`; once tagged it shows the item emoji instead. Untagged: 6 dp haldi dot on the avatar's top-right. Middle: merchant `body-strong`; second line `caption` text-muted, either items ("Cigarettes × 1") or "Tap to tag" with a haldi dot, then time. Right: amount `body-strong` tabular; below it `caption` text-muted with the UPI app name ("GPay") or "Received". Credits `credit` with "+". Day groups: quiet `caption` header, sticky, no divider above. Use right-swipe acceptance only where an existing suggestion and undo handler support it. Preserve left-swipe Edit and its accessible menu alternative in Payments.
 
 ### 5.5 Chips, filters, segmented controls
 - **Filter chips**: height 40, pill, 12 side padding, 8 gap, horizontal scroll. Selected = lime fill, neem text. Unselected = surface fill, 1 px border, text.
@@ -108,14 +110,14 @@ Left: 44 dp circle avatar, surface-muted, merchant initials in neem `body-strong
 - Month, app and similar pickers use `MonthPill` or a pill that opens a bottom sheet. Never a native dropdown.
 
 ### 5.6 KPI tiles (Item page, Recap)
-2×2 grid, gap 12. Tile: surface, radius 24, padding 16. Top row: 40 circle icon tile (surface-muted, neem line icon) and caption label. Number: `title`. Under it a delta chip (section 2.1). Tiles: Total, Count, Average price, vs last month. Never more than four.
+Use up to two columns of muted tiles with 12 dp gaps and a 32 dp icon circle. Values use heading type below the main hero. Stack for large text or long amounts.
 
 ### 5.7 Breakdown list (categories, shops, apps)
 Row: 10 dp category dot, name `body-strong`, amount right `body-strong`. Under: 6 dp bar in the category colour on surface-muted, width proportional to share. Max 5 rows plus "Other" with expand. Tap filters Payments.
 
 ### 5.8 Charts
 - **Weekly bars**: 7 bars, radius 6, today = neem fill, other days = lime-soft, labels `caption` below, no gridlines, amount tooltip on press.
-- **Trend line**: 2 px neem (dark: lime), area fade under it from 14% of the line colour to 0 (the single allowed gradient), end dot 8 dp lime with neem 2 px ring. Scrub with a finger: 1 px vertical hairline, tooltip pill (neem fill, white `label`), selection haptic per data point. Months on the x-axis, 5 labels max. Dropdown pill top-right of the chart card ("Last 6 months").
+- **Trend line**: 2 px neem (dark: lime), area fade under it from 14% of the line colour to 0, end dot 8 dp lime with neem 2 px ring. Scrub with a finger: 1 px vertical hairline, tooltip pill (neem fill, white `label`), selection haptic per data point. Months on the x-axis, 5 labels max. Dropdown pill top-right of the chart card ("Last 6 months").
 - No pie over 4 slices. No 3D charts. Axis `caption`, text-faint.
 
 ### 5.9 Goal and habit row
@@ -128,16 +130,16 @@ Header: back circle left, overflow circle right. Centre block: 72 dp tinted tile
 Radius 32 top, grabber 36×4, close IconButton left (48) and optional help or action right, `title` or `heading` below, content, one primary at the bottom. Dim scrim 40%. Swipe down closes. The Tag sheet: caption shop and time, `hero` amount, 3 chips plus More, secondary rows for Split and Paid for someone, "Save" only after a change.
 
 ### 5.12 Amount entry (Add payment, edit amount)
-Centre: caption "Enter amount", `hero` amount with ₹ prefix, thin lime caret. Row of quick-amount chips (learned amounts for this shop, else ₹10, ₹20, ₹50, ₹100, ₹200). In-app keypad: 3×4 grid, keys pill-shaped surface-muted, height 56, 8 gap, digits `heading`, backspace icon key. Full-width lime pill CTA "Save" at the bottom. The keypad replaces the system keyboard for amount only; every key has a TalkBack label and a selection haptic. Split amounts show a live remainder.
+Centre: caption "Enter amount", `hero` amount with ₹ prefix, thin lime caret. Row of quick-amount chips (learned amounts for this shop, else ₹10, ₹20, ₹50, ₹100, ₹200). In-app keypad: 3×4 grid, keys pill-shaped surface-muted, height 56, 8 gap, digits `heading`, backspace icon key. Full-width lime pill CTA "Save" at the bottom. New manual payments start with the keypad open and shop, items and note collapsed. Ask for a shop before saving. Keep edits and prefilled details accessible. The keypad replaces the system keyboard for amount only; every key has a TalkBack label and a selection haptic. Split amounts show a live remainder.
 
 ### 5.13 Settings and list rows
 Leading 20 dp line icon in neem, label `body`, optional value `caption` text-muted, trailing chevron. Row height 56 (64 if two lines). Hairline dividers inset 52. Group by purpose in cards, 7 groups max at top level. Switch rows use the shared `AppSwitch`.
 
 ### 5.14 Nudge and promo cards (backup, allow SMS, update)
-Flat `neem` card, radius 24, padding 20. Title white `heading`, body white 72%, one on-card pill button (surface fill, neem text, 44 high), 72 dp clay illustration bottom-right, dismiss X top-right (48 target). No gradient. Only one nudge visible at a time on Home (`pickHomeNotice`).
+Show a single muted, dismissible reminder below the overview with a short title, explanation and one low-emphasis action. Keep safety-critical alerts distinct.
 
 ### 5.15 Empty, loading, error
-Empty: clay illustration 120 to 160 dp, `heading` one line, `body` text-muted one line, one action. Loading: skeletons that match the final layout (same heights and radii). Error: plain sentence about what happened and what to do, one action, no jargon.
+Empty Home keeps the month and zero spend. Empty Payments keeps filters. When capture is supported, pair one primary action with a quiet alternative for manual entry or setup. Other empty states use a clay illustration 120 to 160 dp, `heading` one line, `body` text-muted one line, one action. Loading: skeletons that match the final layout (same heights and radii). Error: plain sentence about what happened and what to do, one action, no jargon.
 
 ### 5.16 Onboarding and lock
 Onboarding (3 screens max): canvas background, clay art top 50%, `title` headline (two lines max), `body` text-muted, 3 progress dots (active = neem, elongated), lime pill CTA, "Skip" tertiary top-right, back chevron top-left from screen 2. Lock: canvas, mark centred, "Unlock Kharcha", large fingerprint secondary pill, no amounts anywhere.
@@ -152,7 +154,7 @@ Plain, short, specific, neutral. "₹1,440 on cigarettes this month", "Nothing t
 
 ## 8. Never do this
 
-Blue or orange accents. Green and red delta chips. Gradients (except 5.8). Card shadows. Glass or blur. Emoji as UI chrome (only on item chips, tagged avatar tiles and item tiles). Icons without labels (except in the nav and IconButtons with accessibility labels). Photos or avatars of people. A second primary button. A card inside a card. Zig-zag or receipt edges inside containers. Dropdowns that are not sheets. A tappable-looking element with no action. Raw hex, magic numbers, or a one-off component.
+Blue or orange accents. Green and red delta chips. Gradients outside overview headers and charts. Card shadows. Glass or blur. Emoji as UI chrome (only on item chips, tagged avatar tiles and item tiles). Icons without labels (except in the nav and IconButtons with accessibility labels). Photos or avatars of people. A second primary button. A card inside a card. Zig-zag or receipt edges inside containers. Dropdowns that are not sheets. A tappable-looking element with no action. Raw hex, magic numbers, or a one-off component.
 
 ## 9. Pre-merge checklist
 

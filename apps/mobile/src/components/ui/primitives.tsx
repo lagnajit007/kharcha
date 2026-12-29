@@ -40,7 +40,8 @@ const textVariants = cva("font-sans text-body text-text", {
   variants: {
     variant: {
       hero: "font-sans-heavy text-hero",
-      title: "font-sans-heavy text-title",
+      title: "font-sans-bold text-title",
+      "screen-title": "font-sans-bold text-screen-title",
       heading: "font-sans-bold text-heading",
       "card-title": "font-sans-semibold text-card-title",
       "body-strong": "font-sans-semibold text-body",
@@ -239,7 +240,7 @@ export function SearchField({
   return (
     <View
       className={cn(
-        "min-h-12 flex-row items-center gap-2 rounded-input bg-surface-muted px-3",
+        "min-h-12 flex-row items-center gap-2 rounded-full bg-surface-muted px-4",
         fieldBorder(focused),
         className,
       )}
@@ -309,7 +310,7 @@ export function Chip({
         onPress?.();
       }}
       className={cn(
-        "my-1 min-h-compact min-w-12 flex-row items-center justify-center gap-2 rounded-full border border-transparent px-3",
+        "my-1 min-h-compact min-w-12 flex-row items-center justify-center gap-1.5 rounded-full border border-transparent px-3",
         !!onPress && "active:opacity-80",
         selected ? "bg-lime" : suggested ? "bg-lime-soft" : "border-border bg-surface",
         className,
@@ -373,19 +374,19 @@ export function Empty({
   action?: ReactNode;
   layout?: "compact" | "centered";
 }) {
-  const { height: windowHeight } = useWindowDimensions();
-  const compact = layout === "centered" && windowHeight < 650;
+  const { height: windowHeight, fontScale } = useWindowDimensions();
+  const compact = layout === "centered" && (windowHeight < 650 || fontScale > 1.3);
   return (
     <View
       className={cn(
         "items-center",
         compact ? "gap-2 px-5 py-2" : "gap-3 px-8",
-        layout === "centered" && "flex-1 justify-center",
+        layout === "centered" && "grow justify-center",
         !compact && (layout === "centered" ? "py-8" : "py-12"),
       )}
     >
       {illustration ? (
-        <IllustrationView key={illustration} id={illustration} accessibilityMode="decorative" />
+        <IllustrationView key={illustration} id={illustration} maxHeight={compact ? 120 : undefined} accessibilityMode="decorative" />
       ) : (
         icon && <View className="h-12 w-12 items-center justify-center rounded-tile bg-surface-muted">{icon}</View>
       )}
