@@ -144,3 +144,39 @@ export function recapWeek(now: number, offset: number) {
   });
   return {from:start, to:end, dates};
 }
+
+/**
+ * Returns the latest 7 elapsed days of the month; if all of them are ₹0 while an earlier day
+ * in the same month has spending, shifts to the 7-day window ending on the latest active day.
+ */
+export function activeRecapWeek(now: number, offset: number, totals: Record<string, number>) {
+  const base = recapWeek(now, offset);
+  if (base.dates.some((d) => (totals[d.key] ?? 0) > 0)) {
+    return { ...base, isFallback: false };
+  }
+  const { from } = monthRange(now, offset);
+  const days = recapDays(now, offset);
+  let lastActiveIdx = -1;
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const key = istDayKey(from + i * DAY_MS);
+    if ((totals[key] ?? 0) > 0) {
+      lastActiveIdx = i;
+      break;
+    }
+  }
+  if (lastActiveIdx < 0) return { ...base, isFallback: false };
+  const endIdx = lastActiveIdx;
+  const startIdx = Math.max(0, endIdx - 6);
+  const dates = Array.from({ length: endIdx - startIdx + 1 }, (_, i) => {
+    const time = from + (startIdx + i) * DAY_MS;
+    const key = istDayKey(time);
+    const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(time + IST_OFFSET_MS).getUTCDay()];
+    return { key, weekday, day: Number(key.slice(-2)) };
+  });
+  return {
+    from: from + startIdx * DAY_MS,
+    to: from + (endIdx + 1) * DAY_MS,
+    dates,
+    isFallback: true,
+  };
+}

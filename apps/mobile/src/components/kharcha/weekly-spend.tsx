@@ -3,10 +3,10 @@ import { Pressable, ScrollView, View } from "react-native";
 import { Card, Text, cn } from "@/components/ui/primitives";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { formatINR, formatINRCompact } from "@/lib/money";
-import { monthName, recapWeek } from "@/lib/days";
+import { activeRecapWeek, monthName } from "@/lib/days";
 
 export function WeeklySpend({ now, offset, totals }: { now: number; offset: number; totals: Record<string, number> }) {
-  const { dates } = recapWeek(now, offset);
+  const { dates, isFallback } = activeRecapWeek(now, offset, totals);
   const { hidden } = useHideAmounts();
   const [selection, select] = useState("");
   const current = dates.find((d) => d.key === selection) ?? dates[dates.length - 1];
@@ -22,7 +22,7 @@ export function WeeklySpend({ now, offset, totals }: { now: number; offset: numb
       <View className="flex-row items-start justify-between gap-3">
         <View className="flex-1 gap-1">
           <Text variant="caption" className="text-text-muted">
-            Weekly spending · {rangeLabel}
+            {isFallback ? `Weekly spending · ${rangeLabel} · Latest activity` : `Weekly spending · ${rangeLabel}`}
           </Text>
           {hidden ? (
             <Text variant="label">Amounts hidden</Text>

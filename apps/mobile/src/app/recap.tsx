@@ -5,7 +5,7 @@ import { ScrollView, Share, View } from "react-native";
 import { useQuery } from "@/db/provider";
 import { listDailySpendTotals, monthlyRecap, monthSummary } from "@/db/repo";
 import { formatINR } from "@/lib/money";
-import { recapWeek, monthAtOffset, monthName, recapOffset } from "@/lib/days";
+import { monthAtOffset, monthName, monthRange, recapOffset } from "@/lib/days";
 import { buildRecapImagePayload, buildRecapShareText } from "@/lib/recap-share";
 import { shareRecapImage, shareRecapImageAvailable } from "@/lib/files";
 import { useMonthPeriod } from "@/components/period/month-period";
@@ -31,8 +31,8 @@ export default function Recap() {
   const month = (value: number) => `${monthName(now, value)} ${monthAtOffset(now, value).year}`;
   const r = useQuery((db) => monthlyRecap(db, offset, now), [offset, now]);
 
-  const week = recapWeek(now, offset);
-  const dailyTotals = useQuery((db) => listDailySpendTotals(db, { from: week.from, to: week.to }), [week.from, week.to]);
+  const mRange = monthRange(now, offset);
+  const dailyTotals = useQuery((db) => listDailySpendTotals(db, { from: mRange.from, to: mRange.to }), [mRange.from, mRange.to]);
   const spending = useQuery((db) => monthSummary(db, now, offset, 0), [offset, now]);
 
   async function handleShareSummary() {

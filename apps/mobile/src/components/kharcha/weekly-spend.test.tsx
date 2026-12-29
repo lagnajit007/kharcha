@@ -13,6 +13,16 @@ it("selects an elapsed day, including zero-spend days", async () => {
   expect(ui.getByText(/· ₹123.45$/)).toBeTruthy();
 });
 
+it("auto-shifts to the latest active 7-day window when the last 7 days are zero", async () => {
+  const lateMonth = Date.parse("2026-12-30T15:00:00+05:30");
+  const ui = await render(
+    <WeeklySpend now={lateMonth} offset={0} totals={{ "2026-12-18": 4075, "2026-12-20": 12000 }} />,
+  );
+  expect(ui.getByText(/Dec 14–20 · Latest activity/)).toBeTruthy();
+  expect(ui.getByText(/· ₹120$/)).toBeTruthy();
+  expect(ui.getByText("₹160.75")).toBeTruthy();
+});
+
 it("hides both bar heights and spoken values", async () => {
   const ui = await render(
     <HideAmountsProvider value={{ hidden: true, toggle: jest.fn() }}>{chart}</HideAmountsProvider>,
