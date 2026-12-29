@@ -139,6 +139,7 @@ export function OwedForm({
   ]);
   const [reimbFrom, setReimbFrom] = useState(defaultPerson);
   const [editingPersonId, setEditingPersonId] = useState<string | null>(null);
+  const [newPersonTargetId, setNewPersonTargetId] = useState<string | null>(null);
   const [newPersonOpen, setNewPersonOpen] = useState(false);
   const [newPersonName, setNewPersonName] = useState("");
   const newPersonSheetRef = useRef<BottomSheetModal>(null);
@@ -517,6 +518,7 @@ export function OwedForm({
         footerAction={{
           label: "+ New person",
           onPress: () => {
+            setNewPersonTargetId(editingPersonId);
             setNewPersonName(editingTarget?.name ?? "");
             setNewPersonOpen(true);
             setTimeout(() => newPersonSheetRef.current?.present(), 80);
@@ -528,7 +530,10 @@ export function OwedForm({
         ref={newPersonSheetRef}
         enableDynamicSizing
         maxDynamicContentSize={280}
-        onDismiss={() => setNewPersonOpen(false)}
+        onDismiss={() => {
+          setNewPersonOpen(false);
+          setNewPersonTargetId(null);
+        }}
         keyboardBehavior="interactive"
         android_keyboardInputMode="adjustResize"
       >
@@ -549,11 +554,12 @@ export function OwedForm({
               size="lg"
               disabled={!newPersonName.trim()}
               onPress={() => {
-                const targetId = editingPersonId ?? friends[0]?.id;
+                const targetId = newPersonTargetId ?? editingPersonId ?? friends[0]?.id;
                 const clean = newPersonName.trim();
                 if (targetId && clean) {
                   setFriends((prev) => prev.map((f) => (f.id === targetId ? { ...f, name: clean } : f)));
                 }
+                setNewPersonTargetId(null);
                 setEditingPersonId(null);
                 newPersonSheetRef.current?.dismiss();
               }}

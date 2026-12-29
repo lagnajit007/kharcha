@@ -12,6 +12,7 @@ import {
   itemUsage,
   listItems,
   markPaidForOther,
+  setPaymentKind,
   shouldOfferAutoRule,
   skipPayment,
   tagCreditChoice,
@@ -108,7 +109,7 @@ export function TagSheet({
     onTagged(`Marked ${formatINR(p!.amountPaise)} as ${label}`, () =>
       mutate((db) => {
         if (choice === "ignore") unskipPayment(db, paymentId);
-        else tagCreditChoice(db, paymentId, prevKind === "refund" ? "refund" : "friend_paid_back");
+        else setPaymentKind(db, paymentId, prevKind);
         if (prevStatus === "untagged") untagPayment(db, paymentId);
       }),
     );

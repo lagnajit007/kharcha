@@ -83,7 +83,7 @@ const MAX_SHEET_HEIGHT = Math.round(Dimensions.get("window").height * 0.88);
 const isUntaggedSpend = (p: PaymentRow) => p.status === "untagged" && p.direction === "debit" && p.kind === "spend";
 
 export function PaymentsUiProvider({ children }: { children: ReactNode }) {
-  const { mutate } = useDb();
+  const { db, mutate } = useDb();
   const formRef = useRef<BottomSheetModal>(null);
   const detailRef = useRef<BottomSheetModal>(null);
   const tagRef = useRef<BottomSheetModal>(null);
@@ -180,22 +180,32 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
     formRef.current?.present();
   }, []);
 
+  const openTagById = useCallback(
+    (id: number) => {
+      if (!Number.isInteger(id) || id <= 0) return;
+      if (!getPayment(db, id)) return;
+      setTagId(id);
+      tagRef.current?.present();
+    },
+    [db],
+  );
+
   useEffect(() => {
     const handleUrl = (url?: string | null) => {
       if (!url) return;
       if (url.startsWith("kharcha://add") || url.includes("action=add")) {
         openAdd();
+        return;
+      }
+      const tagMatch = /^kharcha:\/\/tag\/(\d+)/.exec(url);
+      if (tagMatch) {
+        openTagById(Number(tagMatch[1]));
       }
     };
     Linking.getInitialURL().then(handleUrl).catch(() => {});
     const sub = Linking.addEventListener("url", (event) => handleUrl(event.url));
     return () => sub.remove();
-  }, [openAdd]);
-
-  const openTagById = useCallback((id: number) => {
-    setTagId(id);
-    tagRef.current?.present();
-  }, []);
+  }, [openAdd, openTagById]);
 
   const openTag = useCallback((p: PaymentRow) => openTagById(p.id), [openTagById]);
 
@@ -398,7 +408,7 @@ export function PaymentDetail({
   onNotify: (message: string, undo?: () => void) => void;
   onDeleted: (target: PaymentRow) => void;
 }) {
-  const { mutate } = useDb();
+  const { db, mutate } = useDb();
   const insets = useSafeAreaInsets();
   const now = useNow();
   const [owedMode, setOwedMode] = useState(initialOwedMode);

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Keyboard, View } from "react-native";
+import { AppState, Keyboard, View } from "react-native";
 import { Tabs, Redirect, router } from "expo-router";
 import { Dock, DockFade, FilterVisibility } from "@/components/navigation/dock";
 import { dimensions } from "@/components/ui/theme";
@@ -20,9 +20,13 @@ export default function TabsLayout() {
   useEffect(() => {
     const showSub = Keyboard.addListener("keyboardDidShow", () => setKeyboardOpen(true));
     const hideSub = Keyboard.addListener("keyboardDidHide", () => setKeyboardOpen(false));
+    const appSub = AppState.addEventListener("change", (next) => {
+      if (next === "active" && !Keyboard.isVisible()) setKeyboardOpen(false);
+    });
     return () => {
       showSub.remove();
       hideSub.remove();
+      appSub.remove();
     };
   }, []);
 
@@ -31,6 +35,7 @@ export default function TabsLayout() {
   return (
     <FilterVisibility.Provider value={setFilter}>
       <Tabs
+        backBehavior="initialRoute"
         detachInactiveScreens={false}
         screenOptions={{ headerShown: false, animation: "none", freezeOnBlur: true }}
         tabBar={({ state }) =>

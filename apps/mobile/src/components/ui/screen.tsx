@@ -51,8 +51,12 @@ export function Screen({
           headerInset === undefined ? undefined : { paddingHorizontal: headerInset, paddingVertical: headerVertical }
         }
       >
-        {showBack && canGoBack && (
-          <IconButton outlined label="Go back" onPress={() => router.back()}>
+        {showBack && (
+          <IconButton
+            outlined
+            label={canGoBack ? "Go back" : "Go to Home"}
+            onPress={() => (canGoBack ? router.back() : router.replace("/"))}
+          >
             <ChevronLeft size={24} className="text-text" />
           </IconButton>
         )}
