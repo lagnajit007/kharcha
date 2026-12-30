@@ -55,7 +55,13 @@ async function readPin(): Promise<PinRecord | null> {
  * App lock (A3): off by default; PIN or fingerprint/face; locks after the chosen time in the
  * background. While on, FLAG_SECURE hides amounts from the recent-apps preview and screenshots.
  */
-export function LockProvider({ children }: { children: ReactNode }) {
+export function LockProvider({
+  children,
+  splashSettled = true,
+}: {
+  children: ReactNode;
+  splashSettled?: boolean;
+}) {
   const { mutate } = useDb();
   const settings = useQuery<LockSettings>((db) => ({
     enabled: getSetting(db, "lock.enabled", "0") === "1",
@@ -136,7 +142,9 @@ export function LockProvider({ children }: { children: ReactNode }) {
       >
         {children}
       </View>
-      {settings.enabled && locked && <LockScreen biometric={settings.biometric} onUnlock={unlock} />}
+      {settings.enabled && locked && (
+        <LockScreen biometric={settings.biometric} splashSettled={splashSettled} onUnlock={unlock} />
+      )}
       {settings.enabled && covered && !locked && <View className="absolute inset-0 bg-canvas" style={ON_TOP} />}
     </LockContext.Provider>
   );
@@ -147,7 +155,15 @@ const ON_TOP = { zIndex: 1000, elevation: 1000 } as const;
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "bio", "0", "del"] as const;
 
-function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () => void }) {
+function LockScreen({
+  biometric,
+  splashSettled = true,
+  onUnlock,
+}: {
+  biometric: boolean;
+  splashSettled?: boolean;
+  onUnlock: () => void;
+}) {
   const [pin, setPin] = useState("");
   const [pinLength, setPinLength] = useState(6);
   const [error, setError] = useState<string>();
@@ -199,10 +215,10 @@ function LockScreen({ biometric, onUnlock }: { biometric: boolean; onUnlock: () 
   }, [onUnlock]);
 
   useEffect(() => {
-    if (!biometric) return;
+    if (!biometric || !splashSettled) return;
     const timer = setTimeout(() => void tryBiometric(), 0);
     return () => clearTimeout(timer);
-  }, [biometric, tryBiometric]);
+  }, [biometric, splashSettled, tryBiometric]);
 
   // The digits live in a ref so fast taps never build on a stale render, and taps made while a
   // (blocking) check runs are ignored instead of being queued onto the old PIN.
