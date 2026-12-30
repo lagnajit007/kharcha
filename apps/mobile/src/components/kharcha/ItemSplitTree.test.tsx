@@ -12,6 +12,7 @@ jest.mock("@gorhom/bottom-sheet", () => {
 
 jest.mock("@/components/ui/icons", () => ({
   Check: () => null,
+  X: () => null,
 }));
 
 jest.mock("@/components/ui/theme", () => ({
@@ -65,5 +66,39 @@ describe("Spec 04 ItemSplitTree UI", () => {
     const splitRow = coffeeInput.parent?.parent;
     expect(splitRow?.props.className).toContain("flex-wrap");
     expect(splitRow?.props.className).toContain("min-h-12");
+  });
+
+  it("shows remove buttons only when 2+ rows exist and calls onRemoveItem", async () => {
+    const onRemoveItem = jest.fn();
+    const { getByLabelText, queryByLabelText, rerender } = await render(
+      <ItemSplitTree
+        editable
+        shopLabel="Blue Bottle"
+        totalPaise={10_000}
+        rows={[
+          { key: "id:1", label: "Coffee", qty: 1, amountText: "50" },
+          { key: "id:2", label: "Snacks", qty: 1, amountText: "50" },
+        ]}
+        status={{ state: "ok", diff: 0 }}
+        onChangeAmount={jest.fn()}
+        onRemoveItem={onRemoveItem}
+      />,
+    );
+
+    await fireEvent.press(getByLabelText("Remove Snacks"));
+    expect(onRemoveItem).toHaveBeenCalledWith("id:2");
+
+    await rerender(
+      <ItemSplitTree
+        editable
+        shopLabel="Blue Bottle"
+        totalPaise={10_000}
+        rows={[{ key: "id:1", label: "Coffee", qty: 1, amountText: "50" }]}
+        status={{ state: "left", diff: 5_000 }}
+        onChangeAmount={jest.fn()}
+        onRemoveItem={onRemoveItem}
+      />,
+    );
+    expect(queryByLabelText("Remove Coffee")).toBeNull();
   });
 });

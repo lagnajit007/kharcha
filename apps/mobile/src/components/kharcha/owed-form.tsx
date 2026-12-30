@@ -1,8 +1,7 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
-import { BottomSheetModal, BottomSheetTextInput, BottomSheetView } from "@gorhom/bottom-sheet";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { formatINR, parseRupees } from "@/lib/money";
 import { sanitizeDecimalInput } from "@/lib/split";
 import {
@@ -13,7 +12,6 @@ import {
 } from "@/lib/split-math";
 import { Check, ChevronLeft, X } from "@/components/ui/icons";
 import { PickerSheet, type PickerOption } from "@/components/ui/PickerSheet";
-import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import {
   Button,
   Card,
@@ -124,7 +122,6 @@ export function OwedForm({
   }) => void;
 }) {
   const colors = useThemeColors();
-  const insets = useSafeAreaInsets();
   const { reduced } = useMotion();
   const lineColor = colors.border;
 
@@ -142,7 +139,6 @@ export function OwedForm({
   const [newPersonTargetId, setNewPersonTargetId] = useState<string | null>(null);
   const [newPersonOpen, setNewPersonOpen] = useState(false);
   const [newPersonName, setNewPersonName] = useState("");
-  const newPersonSheetRef = useRef<BottomSheetModal>(null);
 
   const isSplit = flow === "owed_to_me" && splitMode !== "full";
 
@@ -521,37 +517,40 @@ export function OwedForm({
             setNewPersonTargetId(editingPersonId);
             setNewPersonName(editingTarget?.name ?? "");
             setNewPersonOpen(true);
-            setTimeout(() => newPersonSheetRef.current?.present(), 80);
           },
         }}
       />
 
-      <AppBottomSheetModal
-        ref={newPersonSheetRef}
-        enableDynamicSizing
-        maxDynamicContentSize={280}
-        onDismiss={() => {
-          setNewPersonOpen(false);
-          setNewPersonTargetId(null);
-        }}
-        keyboardBehavior="interactive"
-        android_keyboardInputMode="adjustResize"
-      >
-        {newPersonOpen ? (
-          <BottomSheetView className="gap-4 px-5 pb-6 pt-1" style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
-            <Text variant="heading">New person</Text>
-            <BottomSheetTextInput
-              accessibilityLabel="Person name"
-              placeholder="Name"
-              placeholderTextColor={colors.textFaint}
-              value={newPersonName}
-              onChangeText={setNewPersonName}
-              autoFocus
-              maxLength={80}
-              className={inputClass}
-            />
+      {newPersonOpen ? (
+        <Card className="gap-3 bg-surface-muted">
+          <Text variant="label" className="text-text-muted">
+            New person
+          </Text>
+          <BottomSheetTextInput
+            accessibilityLabel="Person name"
+            placeholder="Name"
+            placeholderTextColor={colors.textFaint}
+            value={newPersonName}
+            onChangeText={setNewPersonName}
+            autoFocus
+            maxLength={80}
+            className={inputClass}
+          />
+          <View className="flex-row gap-2">
             <Button
-              size="lg"
+              variant="secondary"
+              size="md"
+              className="flex-1"
+              onPress={() => {
+                setNewPersonOpen(false);
+                setNewPersonTargetId(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="md"
+              className="flex-1"
               disabled={!newPersonName.trim()}
               onPress={() => {
                 const targetId = newPersonTargetId ?? editingPersonId ?? friends[0]?.id;
@@ -559,16 +558,16 @@ export function OwedForm({
                 if (targetId && clean) {
                   setFriends((prev) => prev.map((f) => (f.id === targetId ? { ...f, name: clean } : f)));
                 }
+                setNewPersonOpen(false);
                 setNewPersonTargetId(null);
                 setEditingPersonId(null);
-                newPersonSheetRef.current?.dismiss();
               }}
             >
               Use name
             </Button>
-          </BottomSheetView>
-        ) : null}
-      </AppBottomSheetModal>
+          </View>
+        </Card>
+      ) : null}
     </View>
   );
 }

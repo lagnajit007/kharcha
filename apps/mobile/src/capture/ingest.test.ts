@@ -19,6 +19,8 @@ import {
   monthSummary,
   purgeMessageText,
   renameShop,
+  resolveUnrecognised,
+  restoreUnrecognised,
   savePayment,
   seedStarter,
 } from "@/db/repo";
@@ -343,6 +345,29 @@ describe("unrecognised messages (B9, edge 8)", () => {
     expect(reparseStored(db)).toBe(1);
     expect(payments(db)[0]).toMatchObject({ amountPaise: 4200 });
     expect(countUnrecognised(db)).toBe(0);
+  });
+
+  it("resolves an unrecognised message when added by hand and restores it on undo", async () => {
+    const db = await fresh();
+    ingestMessages(db, [odd]);
+    expect(countUnrecognised(db)).toBe(1);
+    const [row] = listUnrecognised(db);
+    const paymentId = savePayment(db, {
+      amountPaise: 5000,
+      shopName: "Chai Point",
+      upiApp: "gpay",
+      lines: [],
+      occurredAt: T0,
+    });
+    resolveUnrecognised(db, row.id, paymentId);
+    expect(countUnrecognised(db)).toBe(0);
+    expect(listUnrecognised(db)).toHaveLength(0);
+
+    const updated = db.select().from(sourceEvent).where(eq(sourceEvent.id, row.id)).get();
+    expect(updated).toMatchObject({ status: "txn", reason: "manual", paymentId });
+
+    restoreUnrecognised(db, row.id);
+    expect(countUnrecognised(db)).toBe(1);
   });
 });
 

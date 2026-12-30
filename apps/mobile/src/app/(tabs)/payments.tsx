@@ -39,18 +39,8 @@ import {
 } from "@/components/payments/filter-sheet";
 import { useNow } from "@/hooks/use-now";
 import { TransactionRow } from "@/components/kharcha/transaction-row";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-
-
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { MonthPill, Button, Chip, Empty, SearchField, Text, cn } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
-import { Copy, EllipsisVertical, Pencil, Trash2 } from "@/components/ui/icons";
 
 type ListEntry =
   | { type: "day"; key: string; label: string; total: number }
@@ -66,7 +56,7 @@ export default function Payments() {
   const {monthOffset,openMonthPicker}=useMonthPeriod();const setFilter = useContext(FilterVisibility);
   const [filterActive, activate] = useState(false);
   const paddingBottom = useDockPadding();
-  const { openAdd, sheetOpen, openDetail, openEdit, openDuplicate, scheduleDelete, isPendingDelete } = usePaymentsUi();
+  const { openAdd, sheetOpen, openDetail, openEdit, isPendingDelete } = usePaymentsUi();
   const motion = useMotionEnabled();
   const [swipes] = useState(createSwipeGroup);
   useFocusEffect(useCallback(() => () => swipes.close(), [swipes]));
@@ -348,48 +338,10 @@ export default function Payments() {
               >
                 <SwipeEdit group={swipes} identity={e.key} onEdit={() => openEdit(e.payment)}>
                   <TransactionRow
-                    className="pl-4 pr-1"
+                    className="px-4"
                     payment={e.payment}
                     onPress={openDetail}
                     showDivider={!e.isLastInDay}
-                    actions={
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Pressable
-                            accessibilityRole="button"
-                            hitSlop={6}
-                            accessibilityLabel={`More actions for ${e.payment.shopName ?? "payment"}`}
-                            className="h-12 w-9 items-center justify-center rounded-full active:bg-surface-muted"
-                          >
-                            <EllipsisVertical size={18} className="text-text-muted" />
-                          </Pressable>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem
-                            icon={<Pencil size={16} className="text-text-muted" />}
-                            onPress={() => openEdit(e.payment)}
-                          >
-                            Edit
-                          </DropdownMenuItem>
-                          {e.payment.direction === "debit" && (
-                            <DropdownMenuItem
-                              icon={<Copy size={16} className="text-text-muted" />}
-                              onPress={() => openDuplicate(e.payment)}
-                            >
-                              Duplicate
-                            </DropdownMenuItem>
-                          )}
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            variant="destructive"
-                            icon={<Trash2 size={16} className="text-sindoor" />}
-                            onPress={() => scheduleDelete(e.payment)}
-                          >
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    }
                   />
                 </SwipeEdit>
               </View>

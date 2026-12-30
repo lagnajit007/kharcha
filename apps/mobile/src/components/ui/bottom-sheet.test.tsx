@@ -41,6 +41,13 @@ describe("AppBottomSheetModal", () => {
         backdropComponent: expect.any(Function),
         backgroundComponent: expect.any(Function),
         handleComponent: expect.any(Function),
+        style: expect.arrayContaining([
+          expect.objectContaining({
+            overflow: "hidden",
+            borderTopLeftRadius: 32,
+            borderTopRightRadius: 32,
+          }),
+        ]),
       }),
     );
   });

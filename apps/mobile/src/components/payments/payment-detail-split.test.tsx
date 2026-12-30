@@ -199,4 +199,42 @@ describe("PaymentDetail split visual tree UX", () => {
     const saveBtn = screen.getByRole("button", { name: /Save/ });
     expect(saveBtn.props.accessibilityState?.disabled).toBe(true);
   });
+
+  it("shows circular Delete button beside Edit instead of Payment actions menu, and opens split inline", async () => {
+    mockActivePayment = itemizedPayment;
+    const onEdit = jest.fn();
+    const onDeleted = jest.fn();
+    await render(<PaymentDetail id={1} onEdit={onEdit} onNotify={jest.fn()} onDeleted={onDeleted} />);
+
+    expect(screen.queryByRole("button", { name: "Payment actions" })).toBeNull();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Delete payment" }));
+    expect(onDeleted).toHaveBeenCalledWith(itemizedPayment);
+
+    await fireEvent.press(screen.getByText("+ Split into items"));
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(screen.getByText("Save split")).toBeTruthy();
+    expect(screen.getByText("Cancel")).toBeTruthy();
+  });
+
+  it("shows Edit split for 2+ item payments and lets users remove a row while keeping remaining amount", async () => {
+    mockActivePayment = {
+      ...itemizedPayment,
+      id: 3,
+      lines: [
+        { id: 10, itemId: 2, itemName: "Coffee", amountPaise: 14_700, qty: 1 },
+        { id: 11, itemId: 3, itemName: "Cookie", amountPaise: 10_000, qty: 1 },
+      ],
+    };
+    const onEdit = jest.fn();
+    await render(<PaymentDetail id={3} onEdit={onEdit} onNotify={jest.fn()} onDeleted={jest.fn()} />);
+
+    await fireEvent.press(screen.getByText("Edit split"));
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(screen.getByText("Save split")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: /Remove .*Cookie/ }));
+    expect(screen.queryByRole("button", { name: /Remove .*Coffee/ })).toBeNull();
+    expect(screen.getByDisplayValue("147")).toBeTruthy();
+  });
 });

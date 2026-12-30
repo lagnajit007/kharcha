@@ -7,6 +7,7 @@ import {
   type BottomSheetBackgroundProps,
   type BottomSheetModalProps,
 } from "@gorhom/bottom-sheet";
+import dimensions from "./dimensions.json";
 import { cn } from "./primitives";
 
 const backdrop = (props: React.ComponentProps<typeof BottomSheetBackdrop>) => (
@@ -68,6 +69,14 @@ export const AppBottomSheetModal = forwardRef<
       {...props}
       ref={assignRef}
       onChange={handleChange}
+      style={[
+        {
+          overflow: "hidden",
+          borderTopLeftRadius: dimensions.sheet,
+          borderTopRightRadius: dimensions.sheet,
+        },
+        props.style,
+      ]}
       backdropComponent={backdrop}
       backgroundComponent={renderBackground}
       handleComponent={seamlessHandle}

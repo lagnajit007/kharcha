@@ -2,6 +2,7 @@ import { Pressable, TextInput, View } from "react-native";
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { SplitProgress } from "@/components/payments/split-progress";
 import { Money } from "@/components/ui/money";
+import { X } from "@/components/ui/icons";
 import { Text, cn, inputClass } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
 import { sanitizeDecimalInput, type SplitState } from "@/lib/split";
@@ -28,6 +29,7 @@ export function ItemSplitTree({
   onChangeAmount,
   onSwapItem,
   onChangeQty,
+  onRemoveItem,
   onSplitEqually,
   onFillRemainder,
   onAddItem,
@@ -41,6 +43,7 @@ export function ItemSplitTree({
   onChangeAmount?: (key: string, next: string) => void;
   onSwapItem?: (key: string) => void;
   onChangeQty?: (key: string, delta: number) => void;
+  onRemoveItem?: (key: string) => void;
   onSplitEqually?: () => void;
   onFillRemainder?: () => void;
   onAddItem?: () => void;
@@ -118,6 +121,18 @@ export function ItemSplitTree({
               ) : (
                 <Money paise={row.amountPaise ?? 0} />
               )}
+
+              {editable && onRemoveItem && rows.length >= 2 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${row.label}`}
+                  hitSlop={6}
+                  onPress={() => onRemoveItem(row.key)}
+                  className="h-11 w-11 items-center justify-center rounded-full active:bg-surface-muted"
+                >
+                  <X size={16} className="text-text-muted" />
+                </Pressable>
+              ) : null}
             </View>
           </View>
         ))}

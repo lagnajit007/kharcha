@@ -15,6 +15,8 @@ import {
   InputError,
   listItems,
   listShops,
+  resolveUnrecognised,
+  restoreUnrecognised,
   savePayment,
   setSetting,
   shopQuickAmounts,
@@ -23,6 +25,7 @@ import {
   type PaymentRow,
 } from "@/db/repo";
 import { formatINR, parseRupees } from "@/lib/money";
+import { dayLabel, istDayKey } from "@/lib/days";
 import { fillLastWithRemainder } from "@/lib/split";
 import { ItemSplitTree } from "@/components/kharcha/ItemSplitTree";
 import { BETA_FEATURES } from "@/lib/features";
@@ -106,6 +109,9 @@ export function PaymentForm({
   editing,
   duplicate,
   prefillAmountPaise,
+  prefillUnrecognisedId,
+  prefillOccurredAt,
+  prefillRawText,
   onDone,
   onCancel,
   onPasteReceipt,
@@ -115,6 +121,12 @@ export function PaymentForm({
   duplicate?: PaymentRow | null;
   /** Starting amount, e.g. from an unrecognised bank SMS. */
   prefillAmountPaise?: number | null;
+  /** Source event ID when adding an unrecognised SMS manually so saving marks it resolved. */
+  prefillUnrecognisedId?: number | null;
+  /** Original SMS received timestamp when adding an unrecognised message by hand. */
+  prefillOccurredAt?: number | null;
+  /** Raw SMS snippet shown for reference when adding an unrecognised message by hand. */
+  prefillRawText?: string | null;
   onDone: (message: string, undo?: () => void) => void;
   onCancel?: () => void;
   onPasteReceipt?: () => void;
@@ -148,6 +160,7 @@ export function PaymentForm({
   const [itemDraft, setItemDraft] = useState("");
   const [note, setNote] = useState(seed?.note ?? "");
   const [dayOffset, setDayOffset] = useState(0);
+  const [usePrefillDate, setUsePrefillDate] = useState(Boolean(!seed && prefillOccurredAt));
   const [appPickerOpen, setAppPickerOpen] = useState(false);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [itemPickerOpen, setItemPickerOpen] = useState(false);
@@ -314,14 +327,20 @@ export function PaymentForm({
       upiApp,
       note,
       discountPaise,
-      occurredAt: editing ? undefined : dayOffset ? daysAgo(Date.now(), dayOffset) : undefined,
+      occurredAt: editing
+        ? undefined
+        : usePrefillDate && prefillOccurredAt
+          ? prefillOccurredAt
+          : dayOffset
+            ? daysAgo(Date.now(), dayOffset)
+            : undefined,
       selected,
       splitText,
       qtyByKey,
       unlinkedKeys,
     });
     if (!built.ok) { setDetailsOpen(true); setKeypadOpen(false); return setError(built.error); }
-    if (!editing && !skipDupConfirm && dayOffset === 0) {
+    if (!editing && !skipDupConfirm && !usePrefillDate && dayOffset === 0) {
       const existing = findTodayDuplicate(db, built.input.amountPaise, "debit");
       if (existing) {
         Alert.alert(
@@ -350,9 +369,12 @@ export function PaymentForm({
         } else {
           insertedId = savePayment(db, {
             ...built.input,
-            occurredAt: daysAgo(submissionTime!, dayOffset),
+            occurredAt: usePrefillDate && prefillOccurredAt ? prefillOccurredAt : daysAgo(submissionTime!, dayOffset),
             idempotencyKey: submissionKey,
           });
+          if (prefillUnrecognisedId) {
+            resolveUnrecognised(db, prefillUnrecognisedId, insertedId);
+          }
           savedRow = getPayment(db, insertedId);
         }
       });
@@ -374,7 +396,10 @@ export function PaymentForm({
         insertedId !== null
           ? () => {
               const createdId = insertedId!;
-              mutate((db) => deletePayment(db, createdId));
+              mutate((db) => {
+                deletePayment(db, createdId);
+                if (prefillUnrecognisedId) restoreUnrecognised(db, prefillUnrecognisedId);
+              });
             }
           : undefined;
       onDone(
@@ -397,7 +422,7 @@ export function PaymentForm({
   };
 
   return (
-    <View className="flex-1 bg-canvas">
+    <View className="flex-1">
       <View className="flex-row items-center gap-2 px-5 py-1">
         {onCancel ? (
           <Pressable
@@ -521,6 +546,16 @@ export function PaymentForm({
         </View>
 
         {detailsOpen && <View className="gap-4">
+        {!seed && prefillRawText ? (
+          <View className="gap-1 rounded-input border border-border bg-surface-muted px-3.5 py-2.5">
+            <Text variant="label" className="text-text-muted">
+              From unrecognised message
+            </Text>
+            <Text variant="caption" className="text-text" selectable>
+              {prefillRawText}
+            </Text>
+          </View>
+        ) : null}
         <View className="gap-2">
           <View className="flex-row flex-wrap items-center justify-between gap-x-2">
             <Text variant="label" className="text-text-muted">
@@ -689,13 +724,19 @@ export function PaymentForm({
                 </Text>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Date: ${DAY_CHOICES[dayOffset] ?? "Today"}`}
+                  accessibilityLabel={`Date: ${
+                    usePrefillDate && prefillOccurredAt
+                      ? dayLabel(istDayKey(prefillOccurredAt), Date.now())
+                      : (DAY_CHOICES[dayOffset] ?? "Today")
+                  }`}
                   onPress={() => setDatePickerOpen(true)}
                   className="min-h-12 flex-row items-center gap-1.5 px-1 active:opacity-75"
                 >
                   <Calendar size={15} className="text-neem" />
                   <Text variant="label" className="text-neem">
-                    {DAY_CHOICES[dayOffset] ?? "Today"}
+                    {usePrefillDate && prefillOccurredAt
+                      ? dayLabel(istDayKey(prefillOccurredAt), Date.now())
+                      : (DAY_CHOICES[dayOffset] ?? "Today")}
                   </Text>
                 </Pressable>
               </View>
@@ -823,9 +864,12 @@ export function PaymentForm({
       <PickerSheet
         open={datePickerOpen}
         title="Date"
-        value={String(dayOffset)}
+        value={usePrefillDate ? null : String(dayOffset)}
         options={DATE_OPTIONS}
-        onSelect={(v) => setDayOffset(Number(v) || 0)}
+        onSelect={(v) => {
+          setUsePrefillDate(false);
+          setDayOffset(Number(v) || 0);
+        }}
         onClose={() => setDatePickerOpen(false)}
       />
 
