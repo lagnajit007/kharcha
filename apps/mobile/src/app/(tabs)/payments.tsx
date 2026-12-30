@@ -91,6 +91,9 @@ export default function Payments() {
       setStaged({
         ...EMPTY_STAGED_FILTERS,
         status: nextStatus,
+        // Home's "To tag" count spans all months; keep Payments in sync when reviewing untagged items.
+        useGlobalMonth: nextStatus === "untagged" ? false : true,
+        datePreset: "all",
         categoryIds: catId && Number.isInteger(catId) ? [catId] : [],
         shopId: sId && Number.isInteger(sId) ? sId : undefined,
         itemId: iId && Number.isInteger(iId) ? iId : undefined,
