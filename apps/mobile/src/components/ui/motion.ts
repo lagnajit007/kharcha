@@ -1,24 +1,24 @@
 import { createContext, useContext } from "react";
-import { Easing, useReducedMotion, withSpring, withTiming } from "react-native-reanimated";
+import { useReducedMotion, withSpring, withTiming } from "react-native-reanimated";
+import { duration, easing, spring } from "@/theme/motion";
 
 export const ReducePreview = createContext(false);
 
 /**
- * Standard interaction durations matching DESIGN.md §7 and kharcha-android-motion (StageShow Android).
- * Automatically collapses to 0ms when Android Reduce Motion is enabled.
+ * Compatibility layer re-exporting tokens from `@/theme/motion` (single source of truth).
  */
 export const MOTION = {
-  buttonPressMs: 120,
-  chipSelectMs: 200,
-  iconMs: 220,
-  tabSwitchMs: 175,
-  sheetOpenMs: 280,
-  sheetCloseMs: 280,
-  dismissMs: 210,
-  entranceMs: 220,
-  stepMs: 220,
-  barFillMs: 260,
-  toastMs: 220,
+  buttonPressMs: duration.press,
+  chipSelectMs: duration.chip,
+  iconMs: duration.fade,
+  tabSwitchMs: duration.fade,
+  sheetOpenMs: duration.sheetOpen,
+  sheetCloseMs: duration.sheetClose,
+  dismissMs: duration.exit,
+  entranceMs: duration.enter,
+  stepMs: duration.enter,
+  barFillMs: duration.sheetOpen,
+  toastMs: duration.toastIn,
 } as const;
 
 export const STAGE_MOTION = {
@@ -30,11 +30,11 @@ export const STAGE_MOTION = {
   entranceOffsetY: 12,
   monthSlideOffsetX: 16,
   swipeTagThresholdDp: 84,
-  crispSpring: { damping: 22, stiffness: 260, mass: 0.85 },
-  sheetSpring: { damping: 20, stiffness: 220, mass: 0.9 },
-  dismissSpring: { damping: 20, stiffness: 220, mass: 0.9 },
-  easeOutCubic: Easing.out(Easing.cubic),
-  easeInOutCubic: Easing.inOut(Easing.cubic),
+  crispSpring: spring.crisp,
+  sheetSpring: spring.sheet,
+  dismissSpring: spring.sheet,
+  easeOutCubic: easing.emphasizedDecel,
+  easeInOutCubic: easing.standard,
 } as const;
 
 export function useMotionEnabled() {
@@ -54,5 +54,5 @@ export function causalSpring(toValue: number, enabled: boolean, config = STAGE_M
 
 /** UI-thread timing helper that snaps immediately when Reduce Motion is active. */
 export function causalTiming(toValue: number, enabled: boolean, durationMs: number = MOTION.entranceMs) {
-  return enabled ? withTiming(toValue, { duration: durationMs, easing: STAGE_MOTION.easeOutCubic }) : toValue;
+  return enabled ? withTiming(toValue, { duration: durationMs, easing: easing.emphasizedDecel }) : toValue;
 }

@@ -93,10 +93,16 @@ export function updateSplitForSelection(
   }
   if (added.length > 0) {
     const remaining = Math.max(0, totalPaise + discountPaise - keptSum);
-    const parts = remaining > 0 ? splitEvenly(remaining, added.length) : added.map(() => 0);
-    added.forEach((k, i) => {
-      next[k] = paiseToInput(parts[i]);
-    });
+    if (remaining > 0) {
+      const parts = splitEvenly(remaining, added.length);
+      added.forEach((k, i) => {
+        next[k] = paiseToInput(parts[i]);
+      });
+    } else {
+      added.forEach((k) => {
+        next[k] = "";
+      });
+    }
   }
   return next;
 }

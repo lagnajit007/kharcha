@@ -33,7 +33,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useDelayedLoading } from "@/hooks/use-delayed-loading";
 import type { ErrorBoundaryProps } from "expo-router";
 import { Search, Target, X } from "@/components/ui/icons";
-import { Card, Chip, Empty, IconButton, SearchField, Section, SegmentedControl, Text, TextButton } from "@/components/ui/primitives";
+import { Card, Chip, Empty, IconButton, SearchField, SegmentedControl, Text, TextButton } from "@/components/ui/primitives";
 
 import { Screen } from "@/components/ui/screen";
 
@@ -122,6 +122,7 @@ export default function Items() {
       ? data.byItem.map((i) => ({
           key: i.id,
           label: i.name,
+          emoji: itemEmoji(i.name, i.categoryName),
           totalPaise: i.totalPaise,
           countLabel: itemCaption(i.id, i.qty || i.count, i.totalPaise),
           sharePct: Math.max(1, Math.round((i.totalPaise / denominator) * 100)),
@@ -282,123 +283,124 @@ export default function Items() {
             </>
           )}
           {BETA_FEATURES.goals && left === 0 && (
-            <View>
-              <Section
-                title={monthOffset === 0 ? "Habit goals" : "Current month goals"}
-                action={
-                  <TextButton
-                    onPress={() => {
-                      resetGoal();
-                      setAddingGoal(!addingGoal);
-                    }}
-                  >
-                    {addingGoal ? "Cancel" : "+ Set goal"}
-                  </TextButton>
-                }
-              >
-                {addingGoal && (
-                  <Reveal>
-                    <View className="gap-3 rounded-input bg-surface-muted p-3">
-                      <View className="flex-row gap-2">
-                        <Chip
-                          label="Item"
-                          selected={goalType === "item"}
-                          onPress={() => {
-                            setGoalType("item");
-                            setPickedId(null);
-                          }}
-                        />
-                        <Chip
-                          label="Category"
-                          selected={goalType === "category"}
-                          onPress={() => {
-                            setGoalType("category");
-                            setPickedId(null);
-                          }}
-                        />
-                      </View>
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
-                        {(goalType === "item" ? allItems : allCategories).map((entry) => (
-                          <Chip
-                            key={entry.id}
-                            label={entry.name}
-                            emoji={goalType === "item" ? itemEmoji(entry.name) : undefined}
-                            selected={pickedId === entry.id}
-                            onPress={() => setPickedId(entry.id)}
-                          />
-                        ))}
-                      </ScrollView>
-                      <GoalEditor
-                        itemId={goalType === "item" ? pickedId : null}
-                        categoryId={goalType === "category" ? pickedId : null}
-                        onSaved={resetGoal}
+            <View className="gap-3 pt-2">
+              <View className="flex-row items-center justify-between gap-2">
+                <Text variant="heading">
+                  {monthOffset === 0 ? "Habit goals" : "Current month goals"}
+                </Text>
+                <TextButton
+                  onPress={() => {
+                    resetGoal();
+                    setAddingGoal(!addingGoal);
+                  }}
+                >
+                  {addingGoal ? "Cancel" : "+ Set goal"}
+                </TextButton>
+              </View>
+              {addingGoal && (
+                <Reveal>
+                  <Card className="gap-3">
+                    <View className="flex-row gap-2">
+                      <Chip
+                        label="Item"
+                        selected={goalType === "item"}
+                        onPress={() => {
+                          setGoalType("item");
+                          setPickedId(null);
+                        }}
+                      />
+                      <Chip
+                        label="Category"
+                        selected={goalType === "category"}
+                        onPress={() => {
+                          setGoalType("category");
+                          setPickedId(null);
+                        }}
                       />
                     </View>
-                  </Reveal>
-                )}
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+                      {(goalType === "item" ? allItems : allCategories).map((entry) => (
+                        <Chip
+                          key={entry.id}
+                          label={entry.name}
+                          emoji={goalType === "item" ? itemEmoji(entry.name) : undefined}
+                          selected={pickedId === entry.id}
+                          onPress={() => setPickedId(entry.id)}
+                        />
+                      ))}
+                    </ScrollView>
+                    <GoalEditor
+                      itemId={goalType === "item" ? pickedId : null}
+                      categoryId={goalType === "category" ? pickedId : null}
+                      onSaved={resetGoal}
+                    />
+                  </Card>
+                </Reveal>
+              )}
 
-                {goals.length === 0 && !addingGoal ? (
+              {goals.length === 0 && !addingGoal ? (
+                <Card>
                   <Text variant="caption">
                     Set a monthly limit on an item or category to watch habits calmly without surprise alerts.
                   </Text>
-                ) : (
-                  <View className="gap-3">
-                    {goals.map((g) => (
-                      <View key={g.id} className="gap-2">
-                        <PressableSpring
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            g.itemId
-                              ? `${g.name} goal, view item details`
-                              : `${g.name} category goal, view matching payments`
-                          }
-                          className="active:opacity-80"
-                          onPress={() => {
-                            if (g.itemId) router.push({ pathname: "/item/[id]", params: { id: String(g.itemId) } });
-                            else if (g.categoryId)
-                              router.navigate({ pathname: "/payments", params: { categoryId: String(g.categoryId) } });
-                          }}
-                        >
-                          <GoalCard
-                            name={g.name}
-                            emoji={g.itemId ? itemEmoji(g.name, g.categoryName) : undefined}
-                            icon={g.itemId ? undefined : <Target size={20} className="text-text" />}
-                            spentPaise={g.spentPaise}
-                            limitPaise={g.limitPaise ?? 0}
-                            spentCount={g.count}
-                            limitCount={g.limitCount ?? undefined}
-                            countLabel={g.count ? countTimesLabel(g.count) : undefined}
-                          />
-                        </PressableSpring>
-                        {editingId === g.id ? (
-                          <>
-                            <GoalEditor goal={g} itemId={g.itemId} categoryId={g.categoryId} onSaved={resetGoal} />
-                            <TextButton onPress={resetGoal}>Cancel</TextButton>
-                          </>
-                        ) : (
-                          <View className="flex-row flex-wrap justify-end gap-4">
-                            <TextButton
-                              accessibilityLabel={`Edit goal for ${g.name}`}
-                              onPress={() => {
-                                resetGoal();
-                                setEditingId(g.id);
-                              }}
-                            >
-                              Edit goal
-                            </TextButton>
-                            <TextButton
-                              accessibilityLabel={`Remove goal for ${g.name}`}
-                              onPress={() => confirmGoalRemoval(g, () => mutate((db) => deleteGoal(db, g.id)))}
-                            >
-                              Remove
-                            </TextButton>
-                          </View>
-                        )}
-                      </View>
-                    ))}
-                  </View>
-                )}
-              </Section>
+                </Card>
+              ) : (
+                <View className="gap-3">
+                  {goals.map((g) => (
+                    <View key={g.id} className="gap-2">
+                      <PressableSpring
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          g.itemId
+                            ? `${g.name} goal, view item details`
+                            : `${g.name} category goal, view matching payments`
+                        }
+                        className="active:opacity-80"
+                        onPress={() => {
+                          if (g.itemId) router.push({ pathname: "/item/[id]", params: { id: String(g.itemId) } });
+                          else if (g.categoryId)
+                            router.navigate({ pathname: "/payments", params: { categoryId: String(g.categoryId) } });
+                        }}
+                      >
+                        <GoalCard
+                          name={g.name}
+                          emoji={g.itemId ? itemEmoji(g.name, g.categoryName) : undefined}
+                          icon={g.itemId ? undefined : <Target size={20} className="text-text" />}
+                          spentPaise={g.spentPaise}
+                          limitPaise={g.limitPaise ?? 0}
+                          spentCount={g.count}
+                          limitCount={g.limitCount ?? undefined}
+                          countLabel={g.count ? countTimesLabel(g.count) : undefined}
+                        />
+                      </PressableSpring>
+                      {editingId === g.id ? (
+                        <>
+                          <GoalEditor goal={g} itemId={g.itemId} categoryId={g.categoryId} onSaved={resetGoal} />
+                          <TextButton onPress={resetGoal}>Cancel</TextButton>
+                        </>
+                      ) : (
+                        <View className="flex-row flex-wrap justify-end gap-4">
+                          <TextButton
+                            accessibilityLabel={`Edit goal for ${g.name}`}
+                            onPress={() => {
+                              resetGoal();
+                              setEditingId(g.id);
+                            }}
+                          >
+                            Edit goal
+                          </TextButton>
+                          <TextButton
+                            accessibilityLabel={`Remove goal for ${g.name}`}
+                            onPress={() => confirmGoalRemoval(g, () => mutate((db) => deleteGoal(db, g.id)))}
+                          >
+                            Remove
+                          </TextButton>
+                        </View>
+                      )}
+                    </View>
+                  ))}
+                </View>
+              )}
             </View>
           )}
         </ScrollView>

@@ -100,7 +100,7 @@ export default function Recap() {
               )}
             </View>
 
-            {(r.topShop || r.topApp) && (
+            {(r.topShop || (r.topApp && r.topApp.app !== "other")) && (
               <View className="gap-2 border-t border-border pt-4">
                 {r.topShop && (
                   <View className="flex-row items-center justify-between py-0.5">
@@ -113,7 +113,7 @@ export default function Recap() {
                     <Money paise={r.topShop.totalPaise} />
                   </View>
                 )}
-                {r.topApp && (
+                {r.topApp && r.topApp.app !== "other" && (
                   <View className="flex-row items-center justify-between py-0.5">
                     <View className="flex-1">
                       <Text variant="caption">Top UPI app</Text>
@@ -150,9 +150,23 @@ export default function Recap() {
               </View>
             )}
 
+            {r.receivedPaise > 0 && (
+              <View className="gap-1 border-t border-border pt-3">
+                <View className="flex-row items-center justify-between">
+                  <Text variant="label" className="text-text-muted">
+                    Money received {offset === 0 ? "this month" : `in ${monthName(now, offset)}`}
+                  </Text>
+                  <Money paise={r.receivedPaise} credit />
+                </View>
+                <Text variant="caption">
+                  Spending totals are never reduced by money received.
+                </Text>
+              </View>
+            )}
+
             {r.owedCount > 0 && (
               <View className="gap-1 rounded-input bg-haldi-soft p-3.5">
-                <Text variant="label">Still owed to you · all months</Text>
+                <Text variant="label">Owed to me · all months</Text>
                 <Text>
                   {hidden
                     ? `Pending across ${r.owedCount} ${r.owedCount === 1 ? "payment" : "payments"}.`

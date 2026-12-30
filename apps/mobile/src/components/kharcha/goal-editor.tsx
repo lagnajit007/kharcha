@@ -77,7 +77,7 @@ export function GoalEditor({
         }}
         error={goalError}
       />
-      <Button size="md" disabled={!itemId && !categoryId} onPress={saveGoal}>
+      <Button variant="secondary" size="md" disabled={!itemId && !categoryId} onPress={saveGoal}>
         Save goal
       </Button>
     </View>

@@ -130,11 +130,13 @@ export default function FeedbackScreen() {
       <Screen title={SCREEN_COPY.feedback.title} subtitle={SCREEN_COPY.feedback.subtitle} showSettings={false}>
         <View className="flex-1 justify-center gap-4 px-5 pb-10">
           <Card className="gap-2">
-            <Text variant="heading">Thanks. We got it.</Text>
+            <Text variant="heading">
+              {endpointConfigured ? "Thanks. We got it." : "Opened GitHub Issues"}
+            </Text>
             <Text variant="caption">
               {endpointConfigured
                 ? "Your message was sent without any payment or balance data."
-                : "Opened a prefilled note without any payment or balance data."}
+                : "Review and tap Submit on GitHub to send your report. No payment or balance data was included."}
             </Text>
           </Card>
           <Button onPress={() => router.back()}>Done</Button>

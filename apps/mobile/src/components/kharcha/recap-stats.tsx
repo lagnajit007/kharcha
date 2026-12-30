@@ -48,8 +48,10 @@ export function RecapStats({
   const highlights: Tile[] = [
     tiles[1],
     tiles[3],
-    { label: "Top item", Icon: ChartColumn, value: top?.name ?? "—" },
-    { label: "Owed to you", Icon: Wallet, amount: data.owedUnsettledPaise, note: "All months" },
+    ...(top ? [{ label: "Top item", Icon: ChartColumn, value: top.name }] : []),
+    ...((data.owedUnsettledPaise ?? 0) > 0
+      ? [{ label: "Owed to me", Icon: Wallet, amount: data.owedUnsettledPaise, note: "All months" }]
+      : []),
   ];
   return (
     <View className="gap-4">
@@ -59,10 +61,16 @@ export function RecapStats({
         </Text>
         <Money paise={thisMonthPaise} size="overview" />
         {!hidden && paymentCount > 0 && previous > 0 && (
-          <Text variant="label" className="text-center text-text-muted">
+          <Text
+            variant="label"
+            className={cn(
+              "text-center",
+              difference === 0 ? "text-text-muted" : difference < 0 ? "text-credit" : "text-sindoor",
+            )}
+          >
             {difference === 0
               ? "Same as "
-              : `${formatINR(Math.abs(difference))} ${difference < 0 ? "less" : "more"} than `}
+              : `${difference < 0 ? "▼" : "▲"} ${formatINR(Math.abs(difference))} ${difference < 0 ? "less" : "more"} than `}
             {monthName(now, monthOffset - 1)}
           </Text>
         )}
@@ -104,10 +112,10 @@ export function ItemStats({
 }) {
   const { totalPaise, count, qty, avgPaise } = detail.thisMonth;
   const prevTotalPaise = detail.sixMonths.at(-2)?.totalPaise ?? 0;
-  const tiles = [
+  const tiles: Tile[] = [
     { label: "Payments", Icon: ReceiptText, count, note: qty ? `${qty} bought` : undefined },
     { label: "Per unit", Icon: ChartColumn, amount: qty ? avgPaise : null },
-    { label: monthName(now, monthOffset - 1), Icon: Calendar, amount: prevTotalPaise },
+    ...(prevTotalPaise > 0 ? [{ label: monthName(now, monthOffset - 1), Icon: Calendar, amount: prevTotalPaise }] : []),
   ];
   return (
     <View className="gap-4">
@@ -180,14 +188,18 @@ function StatsGrid({
           </View>
         ))}
       {!hidden && !suppressComparison && prevTotalPaise > 0 && paymentCount > 0 && (
-        <View className={cn("self-start rounded-full px-3 py-2", delta > 0 ? "bg-haldi-soft" : "bg-lime-soft")}>
-          <Text variant="label" className="text-neem">
-            {delta === 0
-              ? `Same as ${previous}`
-              : `${delta > 0 ? "↑" : "↓"} ${formatINR(Math.abs(delta))} ${delta > 0 ? "more" : "less"} than ${previous}`}
-            {beforeRefunds && " before refunds"}
-          </Text>
-        </View>
+        <Text
+          variant="label"
+          className={cn(
+            "self-start",
+            delta === 0 ? "text-text-muted" : delta > 0 ? "text-sindoor" : "text-credit",
+          )}
+        >
+          {delta === 0
+            ? `Same as ${previous}`
+            : `${delta > 0 ? "▲" : "▼"} ${formatINR(Math.abs(delta))} ${delta > 0 ? "more" : "less"} than ${previous}`}
+          {beforeRefunds && " before refunds"}
+        </Text>
       )}
     </View>
   );

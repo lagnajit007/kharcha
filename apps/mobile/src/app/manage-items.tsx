@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { BackHandler, Pressable, ScrollView, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { useDb, useQuery } from "@/db/provider";
 import {
@@ -66,6 +66,14 @@ export default function ManageItems() {
   const autoRules = useQuery(listAutoRules);
   const categories = useQuery(listCategories);
   const [selected, setSelected] = useState<ItemRow | null>(null);
+  useEffect(() => {
+    if (!selected) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setSelected(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [selected]);
   const [query, setQuery] = useState("");
   const [mergeQuery, setMergeQuery] = useState("");
   const [draft, setDraft] = useState("");
@@ -329,7 +337,7 @@ export default function ManageItems() {
                   const catUses = catItems.reduce((sum, it) => sum + (usage.get(it.id)?.uses ?? 0), 0);
                   return (
                     <View key={c.id}>
-                      {idx > 0 && <Divider className="mx-4" />}
+                      {idx > 0 && <Divider />}
                       <Pressable
                         accessibilityRole="button"
                         onPress={() => {

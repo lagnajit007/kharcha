@@ -78,7 +78,15 @@ export default function AboutScreen() {
                 Verify the signed APK checksum on GitHub before installing.
               </Text>
             </View>
-            <Button size="md" onPress={() => Linking.openURL(updateResult.releaseUrl).catch(() => {})}>
+            <Button
+              size="md"
+              onPress={() => {
+                const url = updateResult.releaseUrl;
+                if (typeof url === "string" && url.startsWith("https://github.com/lagnajit007/kharcha/")) {
+                  Linking.openURL(url).catch(() => {});
+                }
+              }}
+            >
               View release on GitHub
             </Button>
           </Card>
@@ -104,7 +112,7 @@ export default function AboutScreen() {
               </Text>
             </Pressable>
           </View>
-          <Divider className="mx-4" />
+          <Divider />
           <Pressable
             accessibilityRole="button"
             onPress={handleCheckUpdates}
@@ -118,7 +126,7 @@ export default function AboutScreen() {
             </View>
             <ChevronRight size={18} className="text-text-muted" />
           </Pressable>
-          <Divider className="mx-4" />
+          <Divider />
           <Pressable
             accessibilityRole="button"
             onPress={() => Linking.openURL(KHARCHA_REPO_URL).catch(() => {})}

@@ -16,6 +16,52 @@ export function invalidateMerchantCache(shopId?: number): void {
   else presentationCache.clear();
 }
 
+/**
+ * Upgrades an unconfirmed shop name when a fuller payee string arrives later
+ * (e.g. UPI notification "Kainath Ice Cream" enriching 16-char bank SMS "Kainath Ice Crea").
+ * Never overwrites `userConfirmed` shops or unrelated names.
+ */
+export function upgradeTruncatedShopName(
+  tx: Db,
+  shopId: number | null,
+  fullerRawPayee: string | null | undefined,
+  now = Date.now(),
+): boolean {
+  if (!shopId || !fullerRawPayee) return false;
+  const candidate = formatDisplayName(extractMerchantFields({ payee: fullerRawPayee }).candidateName ?? fullerRawPayee);
+  if (!candidate) return false;
+
+  const existing = tx.select().from(shop).where(eq(shop.id, shopId)).get();
+  if (!existing || existing.userConfirmed) return false;
+
+  const current = existing.displayName.trim();
+  if (candidate.length <= current.length) return false;
+  if (!candidate.toLowerCase().startsWith(current.toLowerCase())) return false;
+
+  const clash = tx
+    .select({ id: shop.id })
+    .from(shop)
+    .where(and(sql`lower(${shop.displayName}) = lower(${candidate})`, sql`${shop.id} <> ${shopId}`))
+    .get();
+  if (clash) return false;
+
+  const nextAliases = uniq([...jsonList(existing.aliases), current]);
+  const { key } = canonicalizeName(candidate);
+  tx.update(shop)
+    .set({
+      displayName: candidate,
+      aliases: nextAliases,
+      canonicalKey: key || existing.canonicalKey,
+    })
+    .where(eq(shop.id, shopId))
+    .run();
+
+  upsertAlias(tx, shopId, candidate, candidate, "name", "auto", 0.95, now);
+  upsertAlias(tx, shopId, current, current, "name", "auto", 0.85, now);
+  invalidateMerchantCache(shopId);
+  return true;
+}
+
 export function clearMerchantCacheForTests(): void {
   presentationCache.clear();
 }

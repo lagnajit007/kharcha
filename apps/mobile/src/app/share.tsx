@@ -655,7 +655,7 @@ function ShareReceiptDevelopmentScreen() {
                       accessibilityLabel={`Remove ${l.name || "item"}`}
                       hitSlop={8}
                       onPress={() => removeLine(l.key)}
-                      className="h-11 w-11 items-center justify-center rounded-full active:bg-surface-muted"
+                      className="h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
                     >
                       <X size={16} className="text-text-muted" />
                     </Pressable>
@@ -666,9 +666,8 @@ function ShareReceiptDevelopmentScreen() {
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={`Decrease quantity for ${l.name || "item"}`}
-                        hitSlop={6}
                         onPress={() => updateLineQty(l.key, -1)}
-                        className="h-8 w-8 items-center justify-center rounded-full border border-border active:bg-surface-muted"
+                        className="h-12 w-12 items-center justify-center rounded-full border border-border active:bg-surface-muted"
                       >
                         <Text variant="body-strong">-</Text>
                       </Pressable>
@@ -678,9 +677,8 @@ function ShareReceiptDevelopmentScreen() {
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={`Increase quantity for ${l.name || "item"}`}
-                        hitSlop={6}
                         onPress={() => updateLineQty(l.key, 1)}
-                        className="h-8 w-8 items-center justify-center rounded-full border border-border active:bg-surface-muted"
+                        className="h-12 w-12 items-center justify-center rounded-full border border-border active:bg-surface-muted"
                       >
                         <Text variant="body-strong">+</Text>
                       </Pressable>

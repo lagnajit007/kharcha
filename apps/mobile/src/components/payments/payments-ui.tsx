@@ -13,11 +13,14 @@ import { useDb, useQuery } from "@/db/provider";
 import {
   confirmTransferPair,
   deletePayment,
+  dismissDuplicatePair,
+  findPossibleDuplicatePayments,
   getPayment,
   InputError,
   listShops,
   markPaidForOther,
   matchingOwedForCredit,
+  mergeDuplicatePayments,
   setPaymentKind,
   settleOwedPayment,
   undoPaidForOtherSplit,
@@ -83,7 +86,7 @@ const MAX_SHEET_HEIGHT = Math.round(Dimensions.get("window").height * 0.88);
 const isUntaggedSpend = (p: PaymentRow) => p.status === "untagged" && p.direction === "debit" && p.kind === "spend";
 
 export function PaymentsUiProvider({ children }: { children: ReactNode }) {
-  const { mutate } = useDb();
+  const { db, mutate } = useDb();
   const formRef = useRef<BottomSheetModal>(null);
   const detailRef = useRef<BottomSheetModal>(null);
   const tagRef = useRef<BottomSheetModal>(null);
@@ -180,22 +183,32 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
     formRef.current?.present();
   }, []);
 
+  const openTagById = useCallback(
+    (id: number) => {
+      if (!Number.isInteger(id) || id <= 0) return;
+      if (!getPayment(db, id)) return;
+      setTagId(id);
+      tagRef.current?.present();
+    },
+    [db],
+  );
+
   useEffect(() => {
     const handleUrl = (url?: string | null) => {
       if (!url) return;
       if (url.startsWith("kharcha://add") || url.includes("action=add")) {
         openAdd();
+        return;
+      }
+      const tagMatch = /^kharcha:\/\/tag\/(\d+)/.exec(url);
+      if (tagMatch) {
+        openTagById(Number(tagMatch[1]));
       }
     };
     Linking.getInitialURL().then(handleUrl).catch(() => {});
     const sub = Linking.addEventListener("url", (event) => handleUrl(event.url));
     return () => sub.remove();
-  }, [openAdd]);
-
-  const openTagById = useCallback((id: number) => {
-    setTagId(id);
-    tagRef.current?.present();
-  }, []);
+  }, [openAdd, openTagById]);
 
   const openTag = useCallback((p: PaymentRow) => openTagById(p.id), [openTagById]);
 
@@ -419,6 +432,8 @@ export function PaymentDetail({
     (db) => (p?.direction === "credit" ? matchingOwedForCredit(db, p.id) : []),
     [p?.id, p?.direction],
   );
+  const possibleDups =
+    useQuery((db) => (p ? findPossibleDuplicatePayments(db, p.id) : []), [p?.id]) ?? [];
   if (!p) return null;
 
   const sourceLabel =
@@ -434,7 +449,7 @@ export function PaymentDetail({
     p.kind === "paid_for_other"
       ? p.settledAt
         ? "Settled"
-        : "Owed to you"
+        : "Owed to me"
       : p.kind === "reimbursable"
         ? p.settledAt
           ? "Settled"
@@ -507,6 +522,40 @@ export function PaymentDetail({
           <DashedDivider className="mt-1" />
         </View>
 
+        {possibleDups.length > 0 && (
+          <Card className="gap-3 bg-haldi-soft">
+            <Text variant="body-strong">Possible duplicate</Text>
+            <Text variant="caption">
+              Same amount recorded with {possibleDups[0]!.shopName ?? "another payment"} at{" "}
+              {dayLabel(istDayKey(possibleDups[0]!.occurredAt), now)} · {formatTime(possibleDups[0]!.occurredAt)}.
+            </Text>
+            <View className="flex-row gap-3">
+              <Button
+                className="flex-1"
+                size="md"
+                onPress={() => {
+                  const other = possibleDups[0]!;
+                  mutate((db) => mergeDuplicatePayments(db, p.id, other.id));
+                  onNotify("Merged duplicate payment");
+                }}
+              >
+                Merge
+              </Button>
+              <Button
+                variant="secondary"
+                size="md"
+                className="flex-1"
+                onPress={() => {
+                  const other = possibleDups[0]!;
+                  mutate((db) => dismissDuplicatePair(db, p.id, other.id));
+                }}
+              >
+                Keep both
+              </Button>
+            </View>
+          </Card>
+        )}
+
         {p.transferPeerId && p.kind === "spend" && (
           <Card className="gap-3">
             <Text variant="body-strong">Moved between your own accounts?</Text>
@@ -575,7 +624,7 @@ export function PaymentDetail({
         )}
         {owedMatches.length > 0 && (
           <Card className="gap-2 bg-haldi-soft">
-            <Text variant="body-strong">Settling something owed to you?</Text>
+            <Text variant="body-strong">Settling something owed to me?</Text>
             {owedMatches.slice(0, 2).map((o) => (
               <View key={o.id} className="flex-row items-center justify-between gap-2">
                 <Text variant="caption" className="flex-1" numberOfLines={1}>
@@ -674,7 +723,7 @@ export function PaymentDetail({
                       <ChevronRight size={16} className="text-text-muted" />
                     </Pressable>
                   ))}
-                  <Divider className="mx-4" />
+                  <Divider />
                   <View className="px-4 py-1">
                     <TextButton onPress={() => onEdit(p)} className="self-start">
                       + Split into items
@@ -706,33 +755,28 @@ export function PaymentDetail({
               </View>
               <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
                 <Text variant="label" className="text-text-muted">
-                  Paid with
-                </Text>
-                <Text variant="body-strong">
-                  {p.upiApp ? appLabel(p.upiApp) : (p.accountLabel ?? appLabel(null))}
-                </Text>
-              </View>
-              <Divider className="mx-4" />
-              <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
-                <Text variant="label" className="text-text-muted">
                   Source
                 </Text>
                 <Text variant="body-strong">{sourceLabel}</Text>
               </View>
-              <Divider className="mx-4" />
-              <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
-                <Text variant="label" className="text-text-muted">
-                  Status
-                </Text>
-                <View className="rounded-full bg-surface-muted px-2.5 py-1">
-                  <Text variant="caption" className="font-sans-semibold text-text">
-                    {statusLabel}
-                  </Text>
-                </View>
-              </View>
+              {(p.kind === "paid_for_other" || p.kind === "reimbursable") && (
+                <>
+                  <Divider />
+                  <View className="min-h-12 flex-row items-center justify-between px-4 py-2.5">
+                    <Text variant="label" className="text-text-muted">
+                      Status
+                    </Text>
+                    <View className="rounded-full bg-surface-muted px-2.5 py-1">
+                      <Text variant="caption" className="font-sans-semibold text-text">
+                        {statusLabel}
+                      </Text>
+                    </View>
+                  </View>
+                </>
+              )}
               {p.note ? (
                 <>
-                  <Divider className="mx-4" />
+                  <Divider />
                   <View className="gap-0.5 px-4 py-3">
                     <Text variant="label" className="text-text-muted">
                       Note
@@ -743,7 +787,7 @@ export function PaymentDetail({
               ) : null}
               {(p.rawPayee && p.rawPayee !== p.shopName) || p.rawUpiId || p.source === "sms" ? (
                 <>
-                  <Divider className="mx-4" />
+                  <Divider />
                   <View className="px-4 py-2.5">
                     <Pressable
                       accessibilityRole="button"

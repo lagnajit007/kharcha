@@ -1,4 +1,4 @@
-import { STAGE_MOTION, useMotionEnabled } from "./motion";
+import { spring, useMotion } from "@/theme/motion";
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, View } from "react-native";
 import {
@@ -21,7 +21,7 @@ export const AppBottomSheetModal = forwardRef<
   BottomSheetModal,
   BottomSheetModalProps & { surfaceClassName?: string }
 >(({ onChange, surfaceClassName = "bg-surface-raised", ...props }, ref) => {
-  const motion = useMotionEnabled();
+  const { reduced } = useMotion();
   const innerRef = useRef<BottomSheetModal>(null);
   const [open, setOpen] = useState(false);
 
@@ -64,7 +64,7 @@ export const AppBottomSheetModal = forwardRef<
 
   return (
     <BottomSheetModal
-      animationConfigs={motion ? STAGE_MOTION.sheetSpring : { duration: 1 }}
+      animationConfigs={!reduced ? spring.sheet : { duration: 1 }}
       {...props}
       ref={assignRef}
       onChange={handleChange}

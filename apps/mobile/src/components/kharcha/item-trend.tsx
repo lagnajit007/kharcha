@@ -107,24 +107,22 @@ export function ItemTrend({ points, anchor }: { points: Point[]; anchor: number 
                 cy={coords[index].y}
                 r={5}
                 fill={colors.lime}
-                stroke={colors.neem}
+                stroke={colors.onLime}
                 strokeWidth={2}
               />
             </Svg>
           )}
         </View>
-        <View pointerEvents="none" className="flex-row justify-between">
-          {points.map((p, i) =>
-            fontScale > 1.3 && i !== 0 && i !== last ? null : (
-              <Text
-                key={p.offset}
-                variant="caption"
-                className={i !== 0 && i !== last && i % 2 !== 0 ? "opacity-0" : undefined}
-              >
+        <View pointerEvents="none" className="flex-row justify-between px-1">
+          {points.map((p, i) => {
+            const visible = fontScale > 1.3 ? i === 0 || i === last : i === 0 || i === last || i % 2 === 0;
+            if (!visible) return null;
+            return (
+              <Text key={p.offset} variant="caption">
                 {monthName(anchor, p.offset).slice(0, 3)}
               </Text>
-            ),
-          )}
+            );
+          })}
         </View>
       </View>
     </View>

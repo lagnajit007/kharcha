@@ -184,7 +184,7 @@ export default function Settings() {
               hint="Not in this build. Add payments manually."
             />
           )}
-          <Divider className="ml-16 mr-4" />
+          <Divider />
           <Row
             icon={<Bell size={20} className="text-neem" />}
             label="Prompts & auto-tag rules"
@@ -193,7 +193,7 @@ export default function Settings() {
           />
           {BETA_FEATURES.aiReceiptLookup && (
             <>
-              <Divider className="ml-16 mr-4" />
+              <Divider />
               <Row
                 icon={<Sparkles size={20} className="text-neem" />}
                 label="AI receipt fallback"
@@ -215,7 +215,13 @@ export default function Settings() {
           />
           {lock.settings.enabled && (
             <>
-              <Divider className="ml-16 mr-4" />
+              <Divider />
+              <Row
+                label="Change PIN"
+                hint="Replace your current app lock PIN"
+                onPress={() => router.push({ pathname: "/lock-setup", params: { mode: "change" } })}
+              />
+              <Divider />
               <Row
                 label="Fingerprint or face"
                 right={
@@ -226,7 +232,7 @@ export default function Settings() {
                   />
                 }
               />
-              <Divider className="mx-4" />
+              <Divider />
               <View className="gap-2 px-4 py-3">
                 <Text variant="label" className="text-text-muted">
                   Lock after leaving the app
@@ -244,7 +250,7 @@ export default function Settings() {
               </View>
             </>
           )}
-          <Divider className="ml-16 mr-4" />
+          <Divider />
           <Row
             icon={<ShieldCheck size={20} className="text-neem" />}
             label="Backup and restore"
@@ -278,7 +284,7 @@ export default function Settings() {
             hint="Rename shops or merge duplicates"
             onPress={() => router.push("/shops")}
           />
-          <Divider className="ml-16 mr-4" />
+          <Divider />
           <Row
             icon={<LayoutGrid size={20} className="text-neem" />}
             label="Categories and items"
@@ -287,7 +293,7 @@ export default function Settings() {
           />
           {BETA_FEATURES.csvExport && (
             <>
-              <Divider className="ml-16 mr-4" />
+              <Divider />
               <Row
                 icon={<Download size={20} className="text-neem" />}
                 label="Export to CSV"
@@ -305,14 +311,14 @@ export default function Settings() {
             hint="App scope, data storage and backup limits"
             onPress={() => router.push("/about" as Href)}
           />
-          <Divider className="ml-16 mr-4" />
+          <Divider />
           <Row
             icon={<Share2 size={20} className="text-neem" />}
             label="Send feedback"
             hint="Report an issue or share an idea"
             onPress={() => router.push("/feedback" as Href)}
           />
-          <Divider className="ml-16 mr-4" />
+          <Divider />
           <Row
             icon={<House size={20} className="text-neem" />}
             label={COMMON_COPY.replayIntro}
@@ -340,9 +346,9 @@ export default function Settings() {
                 : "Kharcha keeps all payment records in an encrypted database on this phone, and exported files stay where you save them."}
             </Text>
           </View>
-          <Divider className="ml-16 mr-4" />
+          <Divider />
           <Row icon={<ShieldCheck size={20} className="text-neem" />} label="Delete stored messages" hint="Remove saved message text and keep payments" onPress={purge} />
-          <Divider className="ml-16 mr-4" />
+          <Divider />
           <Row
             icon={<Trash2 size={20} className="text-sindoor" />}
             label="Delete everything"

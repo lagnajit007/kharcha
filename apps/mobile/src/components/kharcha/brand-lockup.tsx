@@ -1,12 +1,10 @@
-import { Image, Text, View, useColorScheme } from "react-native";
+import { Text, View } from "react-native";
+import { KharchaRupeeMark } from "@/components/kharcha/brand-mark";
+import { useThemeColors } from "@/components/ui/theme";
 
-const LOGO_LIGHT = require("../../../assets/images/brand/kharcha-logo-light.png");
-const LOGO_DARK = require("../../../assets/images/brand/kharcha-logo-dark.png");
-
-/** Theme-aware wordmark and optional compact Beta badge for header/about placement. */
+/** Theme-aware wordmark and optional compact Beta badge for header/about/error placement. */
 export function BrandLockup({ showBadge = true }: { showBadge?: boolean }) {
-  const scheme = useColorScheme();
-  const isDark = scheme === "dark";
+  const colors = useThemeColors();
 
   return (
     <View
@@ -15,12 +13,15 @@ export function BrandLockup({ showBadge = true }: { showBadge?: boolean }) {
       accessibilityLabel={showBadge ? "Kharcha, Beta" : "Kharcha"}
       className="flex-row items-center gap-2"
     >
-      <Image
+      <KharchaRupeeMark size={26} color={colors.neem} />
+      <Text
         accessible={false}
-        source={isDark ? LOGO_DARK : LOGO_LIGHT}
-        resizeMode="contain"
-        style={{ width: 104, height: 34 }}
-      />
+        maxFontSizeMultiplier={1.4}
+        className="font-sans-bold text-screen-title tracking-tight text-neem"
+        style={{ color: colors.neem }}
+      >
+        Kharcha
+      </Text>
       {showBadge ? (
         <View className="rounded-full bg-lime-soft px-2 py-1">
           <Text maxFontSizeMultiplier={1.2} className="font-sans-semibold text-caption text-neem">

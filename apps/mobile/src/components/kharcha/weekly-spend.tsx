@@ -83,7 +83,7 @@ export function WeeklySpend({ now, offset, totals }: { now: number; offset: numb
                   accessibilityState={{ selected: active }}
                   accessibilityLabel={`${d.weekday} ${month} ${d.day}, ${formatINR(value)}`}
                   onPress={() => select(d.key)}
-                  className="min-h-12 min-w-10 flex-1 items-center gap-2 active:opacity-70"
+                  className="min-h-12 min-w-12 flex-1 items-center gap-2 active:opacity-70"
                 >
                   <View className="h-32 w-6 justify-end overflow-hidden rounded-full bg-surface-muted">
                     {pct > 0 ? (

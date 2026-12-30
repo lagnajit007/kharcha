@@ -17,6 +17,7 @@ const sampleRecap: MonthlyRecap = {
   biggestDrop: null,
   owedUnsettledPaise: 0,
   owedCount: 0,
+  receivedPaise: 0,
 };
 
 describe("recap share helpers", () => {

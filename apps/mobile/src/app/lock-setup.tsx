@@ -1,20 +1,23 @@
 import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { isValidPin } from "@/lib/pin";
-import { useLock } from "@/lock/lock";
+import { useLock, verifyStoredPin } from "@/lock/lock";
 import { AppSwitch, Button, Input, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { SCREEN_COPY } from "@/i18n/strings";
 
 /** Choose a PIN (and optionally fingerprint/face) to turn on the app lock (A3). */
 export default function LockSetup() {
-  const { enable } = useLock();
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const isChange = mode === "change";
+  const { enable, settings } = useLock();
+  const [currentPin, setCurrentPin] = useState("");
   const [pin, setPin] = useState("");
   const [confirm, setConfirm] = useState("");
   const [canBio, setCanBio] = useState(false);
-  const [bio, setBio] = useState(false);
+  const [bio, setBio] = useState(isChange ? settings.biometric : false);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
 
@@ -27,6 +30,11 @@ export default function LockSetup() {
 
   async function save() {
     if (saving) return;
+    if (isChange) {
+      if (!isValidPin(currentPin)) return setError("Enter your current PIN first");
+      const ok = await verifyStoredPin(currentPin).catch(() => false);
+      if (!ok) return setError("Current PIN is incorrect");
+    }
     if (!isValidPin(pin)) return setError("Use 4 to 6 digits");
     if (pin !== confirm) return setError("The PINs don't match");
     setError(undefined);
@@ -42,12 +50,30 @@ export default function LockSetup() {
   }
 
   return (
-    <Screen title={SCREEN_COPY.lockSetup.title} subtitle={SCREEN_COPY.lockSetup.subtitle} showSettings={false}>
+    <Screen
+      title={isChange ? "Change PIN" : SCREEN_COPY.lockSetup.title}
+      subtitle={isChange ? "Choose a new 4–6 digit PIN for Kharcha" : SCREEN_COPY.lockSetup.subtitle}
+      showSettings={false}
+    >
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pt-2 pb-6">
         <Text variant="caption">
           Kharcha will ask for this PIN when you open it. If you forget it, use fingerprint or face unlock if enabled.
           Otherwise, reinstalling requires a backup to recover your payments. Changes since that backup will be lost.
         </Text>
+        {isChange && (
+          <Input
+            label="Current PIN"
+            value={currentPin}
+            editable={!saving}
+            onChangeText={(value) => {
+              setError(undefined);
+              setCurrentPin(value);
+            }}
+            keyboardType="number-pad"
+            secureTextEntry
+            maxLength={6}
+          />
+        )}
         <Input
           label="PIN (4–6 digits)"
           value={pin}
@@ -89,7 +115,7 @@ export default function LockSetup() {
           </Text>
         )}
         <Button size="lg" onPress={save} loading={saving}>
-          Turn on app lock
+          {isChange ? "Save new PIN" : "Turn on app lock"}
         </Button>
         <Button disabled={saving} variant="tertiary" onPress={() => router.back()}>
           Not now

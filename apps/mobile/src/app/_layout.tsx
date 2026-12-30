@@ -1,7 +1,9 @@
 import { BrandLockup } from "@/components/kharcha/brand-lockup";
+import { KharchaRupeeMark } from "@/components/kharcha/brand-mark";
+import { BrandSplashOverlay, SPLASH_MARK_SIZE } from "@/components/kharcha/brand-splash";
 import "../global.css";
-import { useEffect } from "react";
-import { ScrollView, useColorScheme, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { Appearance, ScrollView, useColorScheme, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -24,20 +26,24 @@ import { PaymentsUiProvider } from "@/components/payments/payments-ui";
 import { CaptureProvider } from "@/capture/capture-provider";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Illustration } from "@/components/kharcha/illustrations";
-import { MOTION, useMotionEnabled } from "@/components/ui/motion";
+import { useMotionEnabled } from "@/components/ui/motion";
 import { SpringControls } from "@/components/ui/PressableSpring";
-import { Button, Spinner, Text } from "@/components/ui/primitives";
-import { useDelayedLoading } from "@/hooks/use-delayed-loading";
-import { ThemeProvider } from "@/components/ui/theme";
+import { Button, Text } from "@/components/ui/primitives";
+import { THEME_COLORS, ThemeProvider } from "@/components/ui/theme";
 import { HIDE_AMOUNTS_KEY, HideAmountsProvider } from "@/components/ui/hide-amounts";
 import { MonthPeriodProvider } from "@/components/period/month-period";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+try {
+  SplashScreen.setOptions?.({ duration: 0, fade: false });
+} catch {
+  // Ignore when native splash module is unavailable.
+}
 
-function HideSplash() {
+function StartupSignal({ onSettled }: { onSettled: () => void }) {
   useEffect(() => {
-    SplashScreen.hideAsync().catch(() => {});
-  }, []);
+    onSettled();
+  }, [onSettled]);
   return null;
 }
 
@@ -60,7 +66,6 @@ function ErrorScreen({ reason, retry }: { reason: keyof typeof ERRORS; retry: ()
   return (
     <SafeAreaView className="flex-1 bg-canvas">
       <ScrollView contentContainerClassName="grow items-center justify-center gap-3 px-5 py-6">
-        <HideSplash />
         <BrandLockup showBadge={false} />
         <Illustration name="genericError" size={120} />
         <Text variant="title" className="text-center">
@@ -81,7 +86,6 @@ function ErrorScreen({ reason, retry }: { reason: keyof typeof ERRORS; retry: ()
 }
 
 function LoadingScreen() {
-  const showSkeleton = useDelayedLoading(true);
   return (
     <SafeAreaView
       edges={["top", "bottom"]}
@@ -89,17 +93,21 @@ function LoadingScreen() {
       accessibilityRole="progressbar"
       accessibilityLabel="Opening Kharcha"
     >
-      <HideSplash />
-      {showSkeleton ? <Skeleton.Home /> : null}
+      <Skeleton.Home />
     </SafeAreaView>
   );
 }
 
-function FontLoadingScreen() {
+function FontLoadingScreen({ dark }: { dark: boolean }) {
+  const palette = THEME_COLORS[dark ? "dark" : "light"];
   return (
-    <View className="flex-1 items-center justify-center bg-canvas">
-      <HideSplash />
-      <Spinner size={20} />
+    <View
+      className="flex-1 items-center justify-center"
+      style={{ backgroundColor: dark ? palette.canvas : palette.lime }}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <KharchaRupeeMark size={SPLASH_MARK_SIZE} color={dark ? palette.lime : palette.onLime} />
     </View>
   );
 }
@@ -114,15 +122,25 @@ function DbHideAmounts({ children }: { children: React.ReactNode }) {
   return <HideAmountsProvider value={{ hidden, toggle }}>{children}</HideAmountsProvider>;
 }
 
-function ThemedApplication() {
+function ThemedApplication({
+  initialDark,
+  splashDismissed,
+  onSettled,
+}: {
+  initialDark: boolean;
+  splashDismissed: boolean;
+  onSettled: () => void;
+}) {
   const { db } = useDb();
   const motion = useMotionEnabled();
   const dark = useColorScheme() === "dark";
+  const statusBarStyle = splashDismissed ? (dark ? "light" : "dark") : initialDark ? "light" : "dark";
+  const activeCanvas = THEME_COLORS[splashDismissed ? (dark ? "dark" : "light") : initialDark ? "dark" : "light"].canvas;
   return (
     <ThemeProvider db={db}>
       <DbHideAmounts>
-        <HideSplash />
-        <LockProvider>
+        <StartupSignal onSettled={onSettled} />
+        <LockProvider splashSettled={splashDismissed}>
           <CaptureProvider>
             <SpringControls.Provider value>
               <BottomSheetModalProvider>
@@ -131,10 +149,9 @@ function ThemedApplication() {
                     <Stack
                       screenOptions={{
                         headerShown: false,
-                        statusBarStyle: dark ? "light" : "dark",
-                        contentStyle: { backgroundColor: "transparent" },
+                        statusBarStyle,
+                        contentStyle: { backgroundColor: activeCanvas },
                         animation: motion ? "slide_from_right" : "none",
-                        animationDuration: motion ? MOTION.entranceMs : 0,
                       }}
                     >
                       <Stack.Screen name="(tabs)" options={{ animation: "none" }} />
@@ -160,23 +177,46 @@ function ThemedApplication() {
 export default function RootLayout() {
   // DESIGN.md §3: Inter 500–800, bundled with the app (no network). The splash stays until they load.
   const [fontsLoaded, fontError] = useFonts({ Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold });
+  const [initialDark] = useState(() => Appearance.getColorScheme() === "dark");
+  const [startupReady, setStartupReady] = useState(false);
+  const [splashDismissed, setSplashDismissed] = useState(false);
+
+  const markStartupReady = useCallback(() => setStartupReady(true), []);
+  const handleSplashDismissed = useCallback(() => setSplashDismissed(true), []);
+
   if (!fontsLoaded && !fontError) {
     return (
       <GestureHandlerRootView className="flex-1">
-        <StatusBar style="auto" />
-        <FontLoadingScreen />
+        <StatusBar style={initialDark ? "light" : "dark"} />
+        <FontLoadingScreen dark={initialDark} />
       </GestureHandlerRootView>
     );
   }
   return (
     <GestureHandlerRootView className="flex-1">
-      <StatusBar style="auto" />
+      <StatusBar style={splashDismissed ? "auto" : initialDark ? "light" : "dark"} />
       <DatabaseProvider
-        renderLoading={() => <LoadingScreen />}
-        renderError={(reason, retry) => <ErrorScreen reason={reason} retry={retry} />}
+        renderLoading={() => (splashDismissed ? <LoadingScreen /> : null)}
+        renderError={(reason, retry) => (
+          <>
+            <StartupSignal onSettled={markStartupReady} />
+            <ErrorScreen reason={reason} retry={retry} />
+          </>
+        )}
       >
-        <ThemedApplication />
+        <ThemedApplication
+          initialDark={initialDark}
+          splashDismissed={splashDismissed}
+          onSettled={markStartupReady}
+        />
       </DatabaseProvider>
+      {!splashDismissed ? (
+        <BrandSplashOverlay
+          dark={initialDark}
+          startupReady={startupReady}
+          onDismissed={handleSplashDismissed}
+        />
+      ) : null}
     </GestureHandlerRootView>
   );
 }

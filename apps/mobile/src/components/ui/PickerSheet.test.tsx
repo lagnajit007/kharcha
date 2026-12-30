@@ -2,6 +2,21 @@ import { fireEvent, render } from "@testing-library/react-native";
 import { PickerSheet } from "./PickerSheet";
 
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
+jest.mock("@gorhom/bottom-sheet", () => {
+  const React = jest.requireActual("react");
+  const RN = jest.requireActual<typeof import("react-native")>("react-native");
+  const MockSheet = React.forwardRef((props: { children?: React.ReactNode }, ref: unknown) => {
+    React.useImperativeHandle(ref, () => ({ present: jest.fn(), dismiss: jest.fn() }));
+    return <RN.View>{props.children}</RN.View>;
+  });
+  MockSheet.displayName = "MockSheet";
+  return {
+    BottomSheetBackdrop: () => null,
+    BottomSheetModal: MockSheet,
+    BottomSheetScrollView: RN.ScrollView,
+    BottomSheetTextInput: RN.TextInput,
+  };
+});
 jest.mock("./icons", () => ({ Check: () => null, Search: () => null, X: () => null }));
 
 it("filters items, returns the chosen key and clears search on close", async () => {

@@ -1,8 +1,19 @@
 import { useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
 import { useDb, useQuery } from "@/db/provider";
-import { deleteAutoRule, listAutoRules, toggleAutoRule } from "@/db/repo";
-import { formatINR } from "@/lib/money";
+import {
+  deleteAutoRule,
+  getSetting,
+  listAutoRules,
+  setSetting,
+  toggleAutoRule,
+} from "@/db/repo";
+import {
+  BUDGET_MONTHLY_PAISE_KEY,
+  HEALTH_ALERTS_ENABLED_KEY,
+  LARGE_PAYMENT_PAISE_KEY,
+} from "@/lib/alerts";
+import { formatINR, parseRupees } from "@/lib/money";
 import {
   hasPostNotificationPermission,
   readPromptSettings,
@@ -19,7 +30,7 @@ import {
 import type { PromptMode } from "@/lib/prompts";
 import { useLock } from "@/lock/lock";
 import { Delete } from "@/components/ui/icons";
-import { AppSwitch, Button, Chip, IconButton, Section, SegmentedControl, Text } from "@/components/ui/primitives";
+import { AppSwitch, Button, Chip, IconButton, Input, Section, SegmentedControl, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 import { SCREEN_COPY } from "@/i18n/strings";
 
@@ -42,6 +53,10 @@ export default function PromptsAndRules() {
   const settings = useQuery(readPromptSettings);
   const evening = useQuery(readEveningReminderSettings);
   const rules = useQuery(listAutoRules);
+  const budgetPaise = useQuery((db) => Number(getSetting(db, BUDGET_MONTHLY_PAISE_KEY, "0")), [], ["settings"]);
+  const largePaise = useQuery((db) => Number(getSetting(db, LARGE_PAYMENT_PAISE_KEY, "0")), [], ["settings"]);
+  const healthAlertsOn = useQuery((db) => getSetting(db, HEALTH_ALERTS_ENABLED_KEY, "1") === "1", [], ["settings"]);
+  const [budgetText, setBudgetText] = useState(() => (budgetPaise > 0 ? String(Math.round(budgetPaise / 100)) : ""));
   const [notifAllowed, setNotifAllowed] = useState(hasPostNotificationPermission);
   const eveningInQuietHours =
     evening.enabled && isEveningTimeInQuietHours(evening.hour, settings.quietStartHour, settings.quietEndHour);
@@ -110,9 +125,11 @@ export default function PromptsAndRules() {
                 ))}
               </View>
               {eveningInQuietHours && (
-                <Text variant="caption" className="text-haldi">
-                  Your quiet hours cover this time, so the reminder won&apos;t fire until quiet hours end.
-                </Text>
+                <View className="rounded-input bg-haldi-soft px-3 py-2">
+                  <Text variant="caption" className="text-neem">
+                    Your quiet hours cover this time, so the reminder won&apos;t fire until quiet hours end.
+                  </Text>
+                </View>
               )}
             </>
           )}
@@ -153,6 +170,73 @@ export default function PromptsAndRules() {
               onValueChange={(v) => {
                 mutate((db) => writePromptSettings(db, { showDetailsWhenLocked: v }));
               }}
+            />
+          </View>
+        </Section>
+
+        <Section title="Spending & health alerts">
+          <View className="gap-2">
+            <Text variant="body-strong">Monthly budget warning</Text>
+            <Text variant="caption">
+              {budgetPaise > 0
+                ? `Warns once at 80% and 100% of ${formatINR(budgetPaise)}.`
+                : "Off until you set a monthly limit."}
+            </Text>
+            <View className="flex-row items-end gap-2">
+              <View className="flex-1">
+                <Input
+                  label="Monthly limit (₹)"
+                  keyboardType="number-pad"
+                  placeholder="Off"
+                  value={budgetText}
+                  onChangeText={setBudgetText}
+                />
+              </View>
+              <Button
+                variant="secondary"
+                size="md"
+                onPress={() => {
+                  const trimmed = budgetText.trim();
+                  const next = trimmed ? (parseRupees(trimmed) ?? 0) : 0;
+                  mutate((db) => setSetting(db, BUDGET_MONTHLY_PAISE_KEY, String(next)), ["settings"]);
+                }}
+              >
+                {budgetText.trim() ? "Save" : "Turn off"}
+              </Button>
+            </View>
+          </View>
+          <View className="gap-2 pt-2">
+            <Text variant="body-strong">Large payment alert</Text>
+            <Text variant="caption">
+              {largePaise > 0
+                ? `Alerts for any single spend of ${formatINR(largePaise)} or more.`
+                : "Off. Choose a threshold to get notified."}
+            </Text>
+            <View className="flex-row flex-wrap gap-2">
+              {[
+                { label: "Off", paise: 0 },
+                { label: "₹1,000", paise: 100_000 },
+                { label: "₹2,000", paise: 200_000 },
+                { label: "₹5,000", paise: 500_000 },
+              ].map((opt) => (
+                <Chip
+                  key={opt.paise}
+                  label={opt.label}
+                  selected={largePaise === opt.paise}
+                  onPress={() => mutate((db) => setSetting(db, LARGE_PAYMENT_PAISE_KEY, String(opt.paise)), ["settings"])}
+                />
+              ))}
+            </View>
+          </View>
+          <View className="flex-row items-center justify-between gap-3 pt-2">
+            <View className="flex-1 gap-0.5">
+              <Text>Backup &amp; capture health alerts</Text>
+              <Text variant="caption">Quiet reminder at most once a week if overdue</Text>
+            </View>
+            <AppSwitch
+              accessibilityLabel="Backup and capture health alerts"
+              value={healthAlertsOn}
+              onValueChange={(v) => mutate((db) => setSetting(db, HEALTH_ALERTS_ENABLED_KEY, v ? "1" : "0"), ["settings"])}
             />
           </View>
         </Section>

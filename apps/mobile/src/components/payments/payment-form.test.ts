@@ -149,7 +149,7 @@ describe("payment form helpers (A4)", () => {
     ).toEqual({
       "id:1": "80",
       "id:2": "35",
-      "new:Eggs": "0",
+      "new:Eggs": "",
     });
   });
 });

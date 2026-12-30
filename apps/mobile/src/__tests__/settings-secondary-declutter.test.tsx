@@ -37,6 +37,21 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
+jest.mock("@gorhom/bottom-sheet", () => {
+  const React = jest.requireActual("react");
+  const Native = jest.requireActual("react-native");
+  const MockSheet = React.forwardRef((props: { children?: React.ReactNode }, ref: unknown) => {
+    React.useImperativeHandle(ref, () => ({ present: jest.fn(), dismiss: jest.fn() }));
+    return React.createElement(Native.View, null, props.children);
+  });
+  MockSheet.displayName = "MockSheet";
+  return {
+    BottomSheetBackdrop: () => null,
+    BottomSheetModal: MockSheet,
+    BottomSheetScrollView: Native.ScrollView,
+  };
+});
+
 jest.mock("react-native-reanimated", () => {
   const React = jest.requireActual("react");
   const Native = jest.requireActual("react-native");

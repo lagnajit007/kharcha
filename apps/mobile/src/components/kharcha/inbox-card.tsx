@@ -89,7 +89,7 @@ export function InboxCard({
               layout={motion ? LinearTransition.duration(MOTION.dismissMs) : undefined}
               exiting={motion ? FadeOut.duration(MOTION.dismissMs) : undefined}
             >
-              {idx > 0 && <Divider className="ml-16 mr-4" />}
+              {idx > 0 && <Divider />}
               <ReanimatedSwipeable
                 enabled={!!top || !!onSkip}
                 friction={1.5}
