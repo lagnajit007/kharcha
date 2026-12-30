@@ -352,7 +352,6 @@ export default function Payments() {
               >
                 <SwipeEdit group={swipes} identity={e.key} onEdit={() => openEdit(e.payment)}>
                   <TransactionRow
-                    className="px-4"
                     payment={e.payment}
                     onPress={openDetail}
                     showDivider={!e.isLastInDay}

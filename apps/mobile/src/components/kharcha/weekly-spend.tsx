@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { type ComponentRef, useRef, useState } from "react";
+import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { Card, Text, cn } from "@/components/ui/primitives";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { formatINR, formatINRCompact } from "@/lib/money";
@@ -8,6 +8,8 @@ import { activeRecapWeek, monthName } from "@/lib/days";
 export function WeeklySpend({ now, offset, totals }: { now: number; offset: number; totals: Record<string, number> }) {
   const { dates, isFallback } = activeRecapWeek(now, offset, totals);
   const { hidden } = useHideAmounts();
+  const bars = useRef<ComponentRef<typeof ScrollView>>(null);
+  const { fontScale } = useWindowDimensions();
   const [selection, select] = useState("");
   const current = dates.find((d) => d.key === selection) ?? dates[dates.length - 1];
   const values = dates.map((d) => totals[d.key] ?? 0);
@@ -19,8 +21,8 @@ export function WeeklySpend({ now, offset, totals }: { now: number; offset: numb
 
   return (
     <Card className="gap-4 p-4">
-      <View className="flex-row items-start justify-between gap-3">
-        <View className="flex-1 gap-1">
+      <View className={fontScale > 1.3 ? "gap-2" : "flex-row items-start justify-between gap-3"}>
+        <View className={cn("gap-1", fontScale <= 1.3 && "flex-1")}>
           <Text variant="caption" className="text-text-muted">
             {isFallback ? `Weekly spending · ${rangeLabel} · Latest activity` : `Weekly spending · ${rangeLabel}`}
           </Text>
@@ -67,10 +69,15 @@ export function WeeklySpend({ now, offset, totals }: { now: number; offset: numb
           )}
 
           <ScrollView
+            ref={bars}
             horizontal
+            onContentSizeChange={() => {
+              // The initial selection is the newest day, which can be offscreen on a narrow phone.
+              if (current.key === dates[dates.length - 1].key) bars.current?.scrollToEnd({ animated: false });
+            }}
             className="flex-1"
             contentContainerClassName="grow items-end justify-around gap-1"
-            showsHorizontalScrollIndicator={false}
+            showsHorizontalScrollIndicator
           >
             {dates.map((d) => {
               const value = totals[d.key] ?? 0;

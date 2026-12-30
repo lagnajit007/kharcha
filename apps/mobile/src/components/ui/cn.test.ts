@@ -19,3 +19,11 @@ describe("cn with DESIGN.md tokens", () => {
     expect(cn("text-body", "text-caption")).toBe("text-caption");
   });
 });
+
+it("reserves text-hero for sizing so the signed amount keeps its credit color", () => {
+  const { theme } = jest.requireActual("../../../tailwind.config.js");
+  expect(theme.extend.fontSize.hero).toBeDefined();
+  expect(theme.extend.colors.hero).toBeUndefined();
+  expect(theme.extend.backgroundColor.hero).toContain("--hero");
+  expect(classes(cn("text-hero", "text-credit"))).toEqual(classes("text-hero text-credit"));
+});

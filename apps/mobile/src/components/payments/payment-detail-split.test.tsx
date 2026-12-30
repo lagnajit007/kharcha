@@ -1,3 +1,4 @@
+import { HideAmountsProvider } from "../ui/hide-amounts";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { type PaymentRow } from "@/db/repo";
 import { PaymentDetail } from "./payments-ui";
@@ -151,7 +152,10 @@ jest.mock("@/db/provider", () => ({
     const text = fn.toString();
     if (text.includes("listShops")) return [{ id: 1, displayName: "Nidhi", aliases: [] }];
     if (text.includes("matchingOwedForCredit")) return [];
-    if (text.includes("getPayment") && !text.includes("linkedPaymentId")) return mockActivePayment;
+    if (text.includes("getPayment")) {
+      if (text.includes("linkedPaymentId")) return mockActivePayment.linkedPaymentId ? itemizedPayment : undefined;
+      return mockActivePayment;
+    }
     return undefined;
   },
 }));
@@ -237,4 +241,24 @@ describe("PaymentDetail split visual tree UX", () => {
     expect(screen.queryByRole("button", { name: /Remove .*Coffee/ })).toBeNull();
     expect(screen.getByDisplayValue("147")).toBeTruthy();
   });
+});
+
+it("uses the credit token for the full signed refund without a duplicate label", async () => {
+  mockActivePayment = { ...untaggedPayment, direction: "credit", kind: "refund", amountPaise: 100 };
+  await render(
+    <PaymentDetail id={2} onEdit={jest.fn()} onNotify={jest.fn()} onDeleted={jest.fn()} />,
+  );
+  expect(screen.getAllByText("Refund")).toHaveLength(1);
+  expect(screen.getByText("+\u20b91").props.className).toContain("text-credit");
+});
+
+it("keeps the original payment private in the linked refund caption", async () => {
+  mockActivePayment = { ...untaggedPayment, direction: "credit", kind: "refund", amountPaise: 100, linkedPaymentId: 1 };
+  await render(
+    <HideAmountsProvider value={{ hidden: true, toggle: jest.fn() }}>
+      <PaymentDetail id={2} onEdit={jest.fn()} onNotify={jest.fn()} onDeleted={jest.fn()} />
+    </HideAmountsProvider>,
+  );
+  expect(screen.getByText(/Refund for payment to Beta QA Cafe/)).toBeTruthy();
+  expect(screen.queryByText(/\u20b9[0-9]/)).toBeNull();
 });

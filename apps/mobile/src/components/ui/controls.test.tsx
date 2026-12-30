@@ -43,7 +43,7 @@ function luminance(hex: string) {
 it.each(["light", "dark"] as const)("keeps %s text legible on all neutral surfaces", (mode) => {
   const c = THEME_COLORS[mode];
   for (const fg of [c.text, c.textMuted, c.textFaint, c.neem, c.sindoor, c.credit]) {
-    for (const bg of [c.surface, c.surfaceMuted, c.canvas]) {
+    for (const bg of [c.surface, c.surfaceRaised, c.surfaceMuted, c.canvas]) {
       const a = luminance(fg),
         b = luminance(bg);
       expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(4.5);

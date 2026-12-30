@@ -23,7 +23,6 @@ import { formatINR, parseRupees } from "@/lib/money";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { useNow } from "@/hooks/use-now";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
-import { ReceiptEdge } from "@/components/kharcha/receipt-edge";
 import { Button, Card, Chip, Input, Section, Text, cn, inputClass } from "@/components/ui/primitives";
 import { useThemeColors } from "@/components/ui/theme";
 import { Screen } from "@/components/ui/screen";
@@ -548,214 +547,211 @@ function ShareReceiptDevelopmentScreen() {
           )}
         </Section>
 
-        <View>
-          <View className="gap-4 rounded-t-card bg-surface p-5">
-            <View className="flex-row items-center justify-between gap-2">
-              <Text variant="heading">Receipt breakdown</Text>
-              <Text variant="caption">{templateVersion}</Text>
-            </View>
+        <View className="gap-4 rounded-card bg-surface p-5">
+          <View className="flex-row items-center justify-between gap-2">
+            <Text variant="heading">Receipt breakdown</Text>
+            <Text variant="caption">{templateVersion}</Text>
+          </View>
 
-            <View className="flex-row gap-3">
-              <View className="flex-1">
-                <Input
-                  label="Shop or app"
-                  placeholder="e.g. Zepto"
-                  value={shopDraft}
-                  onChangeText={(t) => {
-                    markManual();
-                    setShopDraft(t);
-                  }}
-                  maxLength={120}
-                />
-              </View>
-              <View className="w-32">
-                <Input
-                  label="Grand total (₹)"
-                  placeholder="0"
-                  keyboardType="decimal-pad"
-                  value={grandTotalText}
-                  onChangeText={(t) => {
-                    markManual();
-                    setGrandTotalText(t);
-                  }}
-                />
-              </View>
+          <View className="flex-row gap-3">
+            <View className="flex-1">
+              <Input
+                label="Shop or app"
+                placeholder="e.g. Zepto"
+                value={shopDraft}
+                onChangeText={(t) => {
+                  markManual();
+                  setShopDraft(t);
+                }}
+                maxLength={120}
+              />
             </View>
-
-            <View className="flex-row items-end gap-3">
-              <View className="flex-1">
-                <Input
-                  label="Discount (₹)"
-                  placeholder="0"
-                  keyboardType="decimal-pad"
-                  value={discountText}
-                  onChangeText={(t) => {
-                    markManual();
-                    setDiscountText(t);
-                  }}
-                />
-              </View>
-              <View className="flex-1">
-                <Input
-                  label="Refund (₹)"
-                  placeholder="0"
-                  keyboardType="decimal-pad"
-                  value={refundText}
-                  onChangeText={(t) => {
-                    markManual();
-                    setRefundText(t);
-                  }}
-                />
-              </View>
+            <View className="w-32">
+              <Input
+                label="Grand total (₹)"
+                placeholder="0"
+                keyboardType="decimal-pad"
+                value={grandTotalText}
+                onChangeText={(t) => {
+                  markManual();
+                  setGrandTotalText(t);
+                }}
+              />
             </View>
-            {upiRef ? <Text variant="caption">UPI Ref: {upiRef}</Text> : null}
+          </View>
 
-            <View className="gap-2">
-              <View className="flex-row items-center justify-between">
-                <Text variant="label" className="text-text-muted">
-                  Extracted items &amp; fees
+          <View className="flex-row items-end gap-3">
+            <View className="flex-1">
+              <Input
+                label="Discount (₹)"
+                placeholder="0"
+                keyboardType="decimal-pad"
+                value={discountText}
+                onChangeText={(t) => {
+                  markManual();
+                  setDiscountText(t);
+                }}
+              />
+            </View>
+            <View className="flex-1">
+              <Input
+                label="Refund (₹)"
+                placeholder="0"
+                keyboardType="decimal-pad"
+                value={refundText}
+                onChangeText={(t) => {
+                  markManual();
+                  setRefundText(t);
+                }}
+              />
+            </View>
+          </View>
+          {upiRef ? <Text variant="caption">UPI Ref: {upiRef}</Text> : null}
+
+          <View className="gap-2">
+            <View className="flex-row items-center justify-between">
+              <Text variant="label" className="text-text-muted">
+                Extracted items &amp; fees
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add receipt item"
+                hitSlop={8}
+                onPress={() => addCustomLine()}
+                className="rounded-pill flex-row items-center gap-1 px-2.5 py-1.5 active:bg-surface-muted"
+              >
+                <Plus size={14} className="text-neem" />
+                <Text variant="label" className="text-neem">
+                  Add item
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Add receipt item"
-                  hitSlop={8}
-                  onPress={() => addCustomLine()}
-                  className="rounded-pill flex-row items-center gap-1 px-2.5 py-1.5 active:bg-surface-muted"
-                >
-                  <Plus size={14} className="text-neem" />
-                  <Text variant="label" className="text-neem">
-                    Add item
-                  </Text>
-                </Pressable>
-              </View>
+              </Pressable>
+            </View>
 
-              {draftLines.map((l) => (
-                <View key={l.key} className="gap-2 border-b border-border py-2">
+            {draftLines.map((l) => (
+              <View key={l.key} className="gap-2 border-b border-border py-2">
+                <View className="flex-row items-center gap-2">
+                  <TextInput
+                    accessibilityLabel={`Item name ${l.name || "row"}`}
+                    placeholder="Item name"
+                    placeholderTextColor={colors.textFaint}
+                    value={l.name}
+                    onChangeText={(t) => updateLineName(l.key, t)}
+                    className={cn(inputClass, "min-h-11 flex-1 px-3")}
+                    maxLength={60}
+                  />
+                  <TextInput
+                    accessibilityLabel={`Amount for ${l.name || "item"}`}
+                    placeholder="0"
+                    placeholderTextColor={colors.textFaint}
+                    keyboardType="decimal-pad"
+                    value={l.amountText}
+                    onChangeText={(t) => updateLineAmount(l.key, t)}
+                    className={cn(inputClass, "min-h-11 w-24 px-3 text-right")}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${l.name || "item"}`}
+                    hitSlop={8}
+                    onPress={() => removeLine(l.key)}
+                    className="h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
+                  >
+                    <X size={16} className="text-text-muted" />
+                  </Pressable>
+                </View>
+                <View className="flex-row items-center justify-between">
+                  <Text variant="caption">{l.isFee ? "Fee / charge" : "Item"}</Text>
                   <View className="flex-row items-center gap-2">
-                    <TextInput
-                      accessibilityLabel={`Item name ${l.name || "row"}`}
-                      placeholder="Item name"
-                      placeholderTextColor={colors.textFaint}
-                      value={l.name}
-                      onChangeText={(t) => updateLineName(l.key, t)}
-                      className={cn(inputClass, "min-h-11 flex-1 px-3")}
-                      maxLength={60}
-                    />
-                    <TextInput
-                      accessibilityLabel={`Amount for ${l.name || "item"}`}
-                      placeholder="0"
-                      placeholderTextColor={colors.textFaint}
-                      keyboardType="decimal-pad"
-                      value={l.amountText}
-                      onChangeText={(t) => updateLineAmount(l.key, t)}
-                      className={cn(inputClass, "min-h-11 w-24 px-3 text-right")}
-                    />
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={`Remove ${l.name || "item"}`}
-                      hitSlop={8}
-                      onPress={() => removeLine(l.key)}
-                      className="h-12 w-12 items-center justify-center rounded-full active:bg-surface-muted"
+                      accessibilityLabel={`Decrease quantity for ${l.name || "item"}`}
+                      onPress={() => updateLineQty(l.key, -1)}
+                      className="h-12 w-12 items-center justify-center rounded-full border border-border active:bg-surface-muted"
                     >
-                      <X size={16} className="text-text-muted" />
+                      <Text variant="body-strong">-</Text>
                     </Pressable>
-                  </View>
-                  <View className="flex-row items-center justify-between">
-                    <Text variant="caption">{l.isFee ? "Fee / charge" : "Item"}</Text>
-                    <View className="flex-row items-center gap-2">
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Decrease quantity for ${l.name || "item"}`}
-                        onPress={() => updateLineQty(l.key, -1)}
-                        className="h-12 w-12 items-center justify-center rounded-full border border-border active:bg-surface-muted"
-                      >
-                        <Text variant="body-strong">-</Text>
-                      </Pressable>
-                      <Text variant="label" style={{ fontVariant: ["tabular-nums"] }}>
-                        Qty {l.qty}
-                      </Text>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Increase quantity for ${l.name || "item"}`}
-                        onPress={() => updateLineQty(l.key, 1)}
-                        className="h-12 w-12 items-center justify-center rounded-full border border-border active:bg-surface-muted"
-                      >
-                        <Text variant="body-strong">+</Text>
-                      </Pressable>
-                    </View>
+                    <Text variant="label" style={{ fontVariant: ["tabular-nums"] }}>
+                      Qty {l.qty}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Increase quantity for ${l.name || "item"}`}
+                      onPress={() => updateLineQty(l.key, 1)}
+                      className="h-12 w-12 items-center justify-center rounded-full border border-border active:bg-surface-muted"
+                    >
+                      <Text variant="body-strong">+</Text>
+                    </Pressable>
                   </View>
                 </View>
-              ))}
-            </View>
-
-            <View className="gap-1.5 rounded-input bg-surface-muted p-3">
-              <SummaryLine label="Items subtotal" paise={itemsSubtotalPaise} />
-              <SummaryLine label="Fees & charges" paise={feesPaise} />
-              <SummaryLine label="Discounts" paise={discountPaise} negative />
-              {refundPaise > 0 && <SummaryLine label="Refunds" paise={refundPaise} negative />}
-              <View className="mt-1 border-t border-border pt-2">
-                <SummaryLine label="Grand total" paise={grandTotalPaise ?? 0} strong />
               </View>
-            </View>
-
-            {discrepancyPaise !== 0 && (
-              <Card className="gap-2 bg-haldi-soft">
-                <Text variant="body-strong">
-                  {discrepancyPaise > 0
-                    ? `${formatINR(discrepancyPaise)} unaccounted vs grand total`
-                    : `${formatINR(Math.abs(discrepancyPaise))} higher than grand total`}
-                </Text>
-                <Text variant="caption">
-                  Extracted item prices were kept exact. Edit an item amount, update the grand total, or balance it
-                  explicitly.
-                </Text>
-                {discrepancyPaise > 0 && (
-                  <Button variant="secondary" size="md" onPress={addRemainingAsOther}>
-                    Add {formatINR(discrepancyPaise)} as Other
-                  </Button>
-                )}
-              </Card>
-            )}
-
-            {candidates.length > 0 && (
-              <View className="gap-2" accessibilityRole="radiogroup">
-                <Text variant="label" className="text-text-muted">
-                  Matching payments (last 24h · optional)
-                </Text>
-                {candidates.map((c) => {
-                  const chosen = selectedPaymentId === c.id;
-                  const exactRef = Boolean(upiRef && c.upiRef === upiRef);
-                  return (
-                    <Pressable
-                      key={c.id}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: chosen }}
-                      onPress={() => {
-                        markManual();
-                        setSelectedPaymentId(chosen ? null : c.id);
-                      }}
-                      className={cn(
-                        "min-h-14 flex-row items-center gap-3 rounded-input border px-3 py-2.5",
-                        chosen ? "border-neem bg-lime-soft" : "border-border bg-surface",
-                      )}
-                    >
-                      <View className="flex-1 gap-0.5">
-                        <Text variant="body-strong" numberOfLines={1}>
-                          {c.shopName ?? "Payment"} · {formatINR(c.amountPaise)}
-                        </Text>
-                        <Text variant="caption">
-                          {dayLabel(istDayKey(c.occurredAt), now)}, {formatTime(c.occurredAt)}
-                          {exactRef ? " · Exact UPI ref match" : c.status === "untagged" ? " · Untagged" : " · Tagged"}
-                        </Text>
-                      </View>
-                      {chosen && <Check size={18} className="text-neem" />}
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
+            ))}
           </View>
-          <ReceiptEdge />
+
+          <View className="gap-1.5 rounded-input bg-surface-muted p-3">
+            <SummaryLine label="Items subtotal" paise={itemsSubtotalPaise} />
+            <SummaryLine label="Fees & charges" paise={feesPaise} />
+            <SummaryLine label="Discounts" paise={discountPaise} negative />
+            {refundPaise > 0 && <SummaryLine label="Refunds" paise={refundPaise} negative />}
+            <View className="mt-1 border-t border-border pt-2">
+              <SummaryLine label="Grand total" paise={grandTotalPaise ?? 0} strong />
+            </View>
+          </View>
+
+          {discrepancyPaise !== 0 && (
+            <Card className="gap-2 bg-haldi-soft">
+              <Text variant="body-strong">
+                {discrepancyPaise > 0
+                  ? `${formatINR(discrepancyPaise)} unaccounted vs grand total`
+                  : `${formatINR(Math.abs(discrepancyPaise))} higher than grand total`}
+              </Text>
+              <Text variant="caption">
+                Extracted item prices were kept exact. Edit an item amount, update the grand total, or balance it
+                explicitly.
+              </Text>
+              {discrepancyPaise > 0 && (
+                <Button variant="secondary" size="md" onPress={addRemainingAsOther}>
+                  Add {formatINR(discrepancyPaise)} as Other
+                </Button>
+              )}
+            </Card>
+          )}
+
+          {candidates.length > 0 && (
+            <View className="gap-2" accessibilityRole="radiogroup">
+              <Text variant="label" className="text-text-muted">
+                Matching payments (last 24h · optional)
+              </Text>
+              {candidates.map((c) => {
+                const chosen = selectedPaymentId === c.id;
+                const exactRef = Boolean(upiRef && c.upiRef === upiRef);
+                return (
+                  <Pressable
+                    key={c.id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: chosen }}
+                    onPress={() => {
+                      markManual();
+                      setSelectedPaymentId(chosen ? null : c.id);
+                    }}
+                    className={cn(
+                      "min-h-14 flex-row items-center gap-3 rounded-input border px-3 py-2.5",
+                      chosen ? "border-neem bg-lime-soft" : "border-border bg-surface",
+                    )}
+                  >
+                    <View className="flex-1 gap-0.5">
+                      <Text variant="body-strong" numberOfLines={1}>
+                        {c.shopName ?? "Payment"} · {formatINR(c.amountPaise)}
+                      </Text>
+                      <Text variant="caption">
+                        {dayLabel(istDayKey(c.occurredAt), now)}, {formatTime(c.occurredAt)}
+                        {exactRef ? " · Exact UPI ref match" : c.status === "untagged" ? " · Untagged" : " · Tagged"}
+                      </Text>
+                    </View>
+                    {chosen && <Check size={18} className="text-neem" />}
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
         </View>
       </ScrollView>
 

@@ -10,10 +10,7 @@ const TintedPath = Path as unknown as ComponentType<{ d: string; className?: str
 const TOOTH = 16; // width of one tooth; DESIGN.md §5.2 asks for 8 px teeth (height)
 const DEPTH = 8;
 
-/**
- * The torn-receipt bottom edge (DESIGN.md §5.2). Only on the payment detail sheet, the tag sheet
- * and the monthly recap card. Draw it right under a surface of the same colour.
- */
+/** For the standalone payment receipt only. List cards have continuous rounded corners. */
 export function ReceiptEdge({ className = "fill-surface" }: { className?: string }) {
   const [width, setWidth] = useState(0);
   const teeth = Math.max(1, Math.ceil(width / TOOTH));

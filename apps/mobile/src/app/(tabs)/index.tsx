@@ -1,6 +1,6 @@
 import {useDockPadding} from "@/components/navigation/dock";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
 import { BottomSheetModal, BottomSheetView } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -46,7 +46,7 @@ import { TransactionRow } from "@/components/kharcha/transaction-row";
 import { MoneyCard } from "@/components/kharcha/money-card";
 import { InboxCard } from "@/components/kharcha/inbox-card";
 import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
-import { Button, Card, DashedDivider, Empty, IconButton, Text, TextButton, cn } from "@/components/ui/primitives";
+import { Button, ListGroup, DashedDivider, Empty, IconButton, Text, TextButton, cn } from "@/components/ui/primitives";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { Screen } from "@/components/ui/screen";
 import { Check, Eye, EyeOff } from "@/components/ui/icons";
@@ -72,6 +72,8 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const { openAdd, openDetail, notify, isPendingDelete } = usePaymentsUi();
   const now = useNow();
+  const { width, fontScale } = useWindowDimensions();
+  const stackHighlights = width / fontScale < 300;
   const paddingBottom=useDockPadding(); const { monthOffset, isSwitchingMonth, openMonthPicker } = useMonthPeriod();
   const [timelineOwed, setTimelineOwed] = useState<PaymentRow | null>(null);
   const [showAllOwed, setShowAllOwed] = useState(false);
@@ -368,21 +370,24 @@ export default function Home() {
         />
 
         {showTopTiles && (topCat || topItem) && (
-          <View className="flex-row gap-3">
+          <View className={cn("gap-3", !stackHighlights && "flex-row")}>
             {topCat && (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={amountsHidden ? `Top category: ${topCat.name}` : `Top category: ${topCat.name}, ${formatINR(topCat.totalPaise)}`}
                 onPress={() => router.navigate({ pathname: "/payments", params: { categoryId: String(topCat.id) } })}
-                className="flex-1 justify-between gap-2 rounded-card border border-border bg-surface p-4 active:bg-surface-muted/60"
+                className={cn(
+                  "justify-between gap-2 rounded-card border border-border bg-surface p-4 active:bg-surface-muted/60",
+                  !stackHighlights && "flex-1",
+                )}
               >
-                <Text variant="caption" numberOfLines={1}>
+                <Text variant="caption" numberOfLines={stackHighlights ? 2 : 1}>
                   Top category
                 </Text>
                 <View className="gap-1">
                   <View className="flex-row items-center gap-1.5">
                     <View className={cn("h-2.5 w-2.5 rounded-full", categoryColour(topCat.name))} />
-                    <Text variant="body-strong" className="flex-1" numberOfLines={1}>
+                    <Text variant="body-strong" className="flex-1" numberOfLines={stackHighlights ? 2 : 1}>
                       {topCat.name}
                     </Text>
                   </View>
@@ -408,13 +413,16 @@ export default function Home() {
                     : `Top item: ${topItem.name}, ${formatINR(topItem.totalPaise)}, ${countTimesLabel(topItem.count)}`
                 }
                 onPress={() => router.push(`/item/${topItem.id}` as never)}
-                className="flex-1 justify-between gap-2 rounded-card border border-border bg-surface p-4 active:bg-surface-muted/60"
+                className={cn(
+                  "justify-between gap-2 rounded-card border border-border bg-surface p-4 active:bg-surface-muted/60",
+                  !stackHighlights && "flex-1",
+                )}
               >
-                <Text variant="caption" numberOfLines={1}>
+                <Text variant="caption" numberOfLines={stackHighlights ? 2 : 1}>
                   Top item
                 </Text>
                 <View className="gap-1">
-                  <Text variant="body-strong" numberOfLines={1}>
+                  <Text variant="body-strong" numberOfLines={stackHighlights ? 2 : 1}>
                     {`${itemEmoji(topItem.name, topItem.categoryName)} ${topItem.name}`}
                   </Text>
                   <View className="flex-row flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
@@ -422,7 +430,7 @@ export default function Home() {
                       {amountsHidden ? "₹••••" : formatINRCompact(topItem.totalPaise)}
                     </Text>
                     <View className="flex-row items-center gap-1">
-                      <Text variant="caption" numberOfLines={1}>
+                      <Text variant="caption" numberOfLines={stackHighlights ? 2 : 1}>
                         {countTimesLabel(topItem.qty > topItem.count ? topItem.qty : topItem.count)}
                       </Text>
                       {itemDelta && !amountsHidden ? (
@@ -439,8 +447,8 @@ export default function Home() {
         )}
 
         {owedRows.length > 0 && (
-          <Card className="gap-1">
-            <View className="flex-row items-center justify-between gap-2 pb-1">
+          <ListGroup>
+            <View className="flex-row items-center justify-between gap-2 px-4 pb-1 pt-4">
               <View className="gap-0.5">
                 <Text variant="heading">Owed to me</Text>
                 <Text variant="caption" className="text-text-muted" style={{ fontVariant: ["tabular-nums"] }}>
@@ -460,16 +468,16 @@ export default function Home() {
               />
             ))}
             {owedRows.length > 3 ? (
-              <TextButton onPress={() => setShowAllOwed((v) => !v)} className="self-start">
+              <TextButton onPress={() => setShowAllOwed((v) => !v)} className="mb-2 ml-4 self-start">
                 {showAllOwed ? "Show less" : `Show all (${owedRows.length})`}
               </TextButton>
             ) : null}
-          </Card>
+          </ListGroup>
         )}
 
         {recentRows.length > 0 && (
-          <Card className="gap-1">
-            <View className="flex-row items-center justify-between gap-2 pb-1">
+          <ListGroup>
+            <View className="flex-row items-center justify-between gap-2 px-4 pb-1 pt-4">
               <Text variant="heading">Recent</Text>
               <TextButton chevron onPress={() => router.navigate("/payments")}>
                 See all
@@ -483,7 +491,7 @@ export default function Home() {
                 showDivider={i < arr.length - 1}
               />
             ))}
-          </Card>
+          </ListGroup>
         )}
       </ScrollView>
 

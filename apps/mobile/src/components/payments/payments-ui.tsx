@@ -34,6 +34,7 @@ import { formatINR, parseRupees } from "@/lib/money";
 import { fillLastWithRemainder } from "@/lib/split";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { appLabel, itemEmoji } from "@/lib/starter";
+import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { Money } from "@/components/ui/money";
 import { Button, Card, DashedDivider, Divider, ListGroup, Text, TextButton, cn, inputClass } from "@/components/ui/primitives";
 import { PickerSheet, type PickerOption } from "@/components/ui/PickerSheet";
@@ -368,6 +369,7 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
 
       <AppBottomSheetModal
         ref={detailRef}
+        surfaceClassName="bg-surface"
         enableDynamicSizing
         maxDynamicContentSize={MAX_SHEET_HEIGHT}
         onDismiss={() => {
@@ -466,6 +468,7 @@ export function PaymentDetail({
   const { mutate } = useDb();
   const insets = useSafeAreaInsets();
   const now = useNow();
+  const { hidden } = useHideAmounts();
   const [owedMode, setOwedMode] = useState(initialOwedMode);
   const [splitMode, setSplitMode] = useState(false);
   const [splitSelected, setSplitSelected] = useState<string[]>([]);
@@ -716,11 +719,11 @@ export function PaymentDetail({
             </Button>
           </View>
         )}
-        {p.kind === "refund" && (
+        {p.kind === "refund" && linked && (
           <Text variant="caption">
-            {linked
-              ? `Refund of ${formatINR(linked.amountPaise)} paid to ${linked.shopName ?? "a payee"}, ${dayLabel(istDayKey(linked.occurredAt), now)}`
-              : "Refund"}
+            {hidden
+              ? `Refund for payment to ${linked.shopName ?? "a payee"}, ${dayLabel(istDayKey(linked.occurredAt), now)}`
+              : `Refund of ${formatINR(linked.amountPaise)} paid to ${linked.shopName ?? "a payee"}, ${dayLabel(istDayKey(linked.occurredAt), now)}`}
           </Text>
         )}
         {(p.kind === "paid_for_other" || p.kind === "reimbursable") && (
