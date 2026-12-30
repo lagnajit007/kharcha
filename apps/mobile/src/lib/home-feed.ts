@@ -35,6 +35,21 @@ export function shouldShowSmsGapBanner(opts: {
 
 export type HomeNoticeKind = "balanceGap" | "batteryTip" | "smsGap" | "backupReminder";
 
+/** Returns all active Home notices in strict priority order for the stacked card deck. */
+export function listHomeNotices(flags: {
+  hasBalanceGap: boolean;
+  showBatteryTip: boolean;
+  showSmsGapBanner: boolean;
+  showBackupReminder: boolean;
+}): HomeNoticeKind[] {
+  const out: HomeNoticeKind[] = [];
+  if (flags.hasBalanceGap) out.push("balanceGap");
+  if (flags.showBatteryTip) out.push("batteryTip");
+  if (flags.showSmsGapBanner) out.push("smsGap");
+  if (flags.showBackupReminder) out.push("backupReminder");
+  return out;
+}
+
 /** Shows at most one calm Home notice above To-tag in strict priority order. */
 export function pickHomeNotice(flags: {
   hasBalanceGap: boolean;
@@ -42,9 +57,5 @@ export function pickHomeNotice(flags: {
   showSmsGapBanner: boolean;
   showBackupReminder: boolean;
 }): HomeNoticeKind | null {
-  if (flags.hasBalanceGap) return "balanceGap";
-  if (flags.showBatteryTip) return "batteryTip";
-  if (flags.showSmsGapBanner) return "smsGap";
-  if (flags.showBackupReminder) return "backupReminder";
-  return null;
+  return listHomeNotices(flags)[0] ?? null;
 }
