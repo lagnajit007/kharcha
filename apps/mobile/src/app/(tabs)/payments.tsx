@@ -69,6 +69,7 @@ export default function Payments() {
     upiApp?: string;
     itemId?: string;
     status?: string;
+    navToken?: string;
   }>();
   const filterSheetRef = useRef<BottomSheetModal>(null);
   const listRef = useRef<ComponentRef<typeof FlashList<ListEntry>>>(null);
@@ -101,7 +102,7 @@ export default function Payments() {
       });
     }, 0);
     return () => clearTimeout(t);
-  }, [params.categoryId, params.shopId, params.upiApp, params.itemId, params.status]);
+  }, [params.categoryId, params.shopId, params.upiApp, params.itemId, params.status, params.navToken]);
 
   const sqlFilters = useMemo(
     () => toPaymentFilters(staged, deferredQuery, filterNow,monthOffset),
@@ -145,19 +146,29 @@ export default function Payments() {
 
   const activeChips = useMemo(() => {
     const list: { key: string; label: string; clear: () => void }[] = [];
-    if (staged.status) {
+    const combinedToTagAll =
+      staged.status === "untagged" && !staged.useGlobalMonth && staged.datePreset === "all";
+    if (combinedToTagAll) {
       list.push({
-        key: "status",
-        label: `${staged.status === "untagged" ? "To tag" : "Tagged"} ×`,
-        clear: () => setStaged((s) => ({ ...s, status: undefined })),
+        key: "status-all",
+        label: "To tag · All time ×",
+        clear: () => setStaged((s) => ({ ...s, status: undefined, useGlobalMonth: true, datePreset: "all" })),
       });
-    }
-    if (!staged.useGlobalMonth) {
-      list.push({
-        key: "date",
-        label: `${periodLabel} ×`,
-        clear: () => setStaged((s) => ({ ...s,useGlobalMonth:true, datePreset: "all" })),
-      });
+    } else {
+      if (staged.status) {
+        list.push({
+          key: "status",
+          label: `${staged.status === "untagged" ? "To tag" : "Tagged"} ×`,
+          clear: () => setStaged((s) => ({ ...s, status: undefined })),
+        });
+      }
+      if (!staged.useGlobalMonth) {
+        list.push({
+          key: "date",
+          label: `${periodLabel} ×`,
+          clear: () => setStaged((s) => ({ ...s, useGlobalMonth: true, datePreset: "all" })),
+        });
+      }
     }
     if (staged.direction) {
       list.push({

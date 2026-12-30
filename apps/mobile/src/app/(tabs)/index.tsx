@@ -1,4 +1,3 @@
-import {RowLink} from "@/components/ui/RowLink";
 import {useDockPadding} from "@/components/navigation/dock";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -100,6 +99,8 @@ export default function Home() {
   const backupRemindedAt = useQuery((db) => Number(getSetting(db, BACKUP_REMINDED_AT_KEY, "0")), [], ["settings"]);
   const promptSettings = useQuery(readPromptSettings, [], ["settings"]);
   const firstPaymentAt = useQuery((db) => Number(getSetting(db, "backup.firstActivityAt", "0")), [], ["settings"]);
+  const recapDismissedMonth = useQuery((db) => getSetting(db, "home.recapBannerDismissedMonth", ""), [], ["settings"]);
+  const currentMonthKey = istDayKey(now).slice(0, 7);
   const showBackupReminder = shouldShowBackupReminder({
     now,
     paymentCount: totalPayments,
@@ -184,7 +185,11 @@ export default function Home() {
   const itemDelta = topItem ? deltaLabel(topItem.totalPaise, prevTopItemPaise) : null;
 
   const hasInboxBlock = toTag.length > 0 || monthOffset === 0;
-  const showRecapBanner = BETA_FEATURES.monthlyRecap && monthOffset === 0 && isRecapWindow(now);
+  const showRecapBanner =
+    BETA_FEATURES.monthlyRecap &&
+    monthOffset === 0 &&
+    isRecapWindow(now) &&
+    recapDismissedMonth !== currentMonthKey;
   const noticeItems: NoticeStackItem[] = [];
   for (const kind of activeNotices) {
     if (kind === "balanceGap" && balanceGaps[0]) {
@@ -198,17 +203,16 @@ export default function Home() {
         dismissLabel: "Dismiss missing payment suggestion",
         onDismiss: () => mutate((db) => dismissBalanceGap(db, gap.id)),
         action: (
-          <Button
-            size="md"
-            variant="secondary"
-            className="self-start border-transparent bg-surface-muted"
+          <TextButton
+            chevron
+            className="self-start px-0"
             onPress={() => {
               mutate((db) => dismissBalanceGap(db, gap.id));
               openAdd({ amountPaise: gap.missingPaise });
             }}
           >
             Add payment
-          </Button>
+          </TextButton>
         ),
       });
     } else if (kind === "batteryTip") {
@@ -219,14 +223,13 @@ export default function Home() {
         dismissLabel: "Dismiss battery tip",
         onDismiss: () => mutate((db) => setSetting(db, "capture.batteryTipDismissed", "1"), ["settings"]),
         action: (
-          <Button
-            size="md"
-            variant="secondary"
-            className="self-start border-transparent bg-surface-muted"
+          <TextButton
+            chevron
+            className="self-start px-0"
             onPress={openBatterySettings}
           >
             Open battery settings
-          </Button>
+          </TextButton>
         ),
       });
     } else if (kind === "smsGap") {
@@ -264,12 +267,17 @@ export default function Home() {
       id: "recapBanner",
       title: `${monthName(now, -1)} recap`,
       body: "Top items, drops, and delivery charges",
-      dismissLabel: "Open recap",
+      dismissLabel: "Dismiss recap reminder",
+      onDismiss: () =>
+        mutate((db) => setSetting(db, "home.recapBannerDismissedMonth", currentMonthKey), ["settings"]),
       action: (
-        <RowLink
-          label={`Open ${monthName(now, -1)} recap`}
+        <TextButton
+          chevron
+          className="self-start px-0"
           onPress={() => router.push("/recap?period=previous")}
-        />
+        >
+          Open recap
+        </TextButton>
       ),
     });
   }
@@ -322,7 +330,12 @@ export default function Home() {
           showHint={shouldShowSwipeHint(swipeHintSessions, hasSwiped)}
           topSuggestion={(id) => tops.get(id) ?? null}
           onOpen={openDetail}
-          onReviewAll={() => router.navigate({ pathname: "/payments", params: { status: "untagged" } })}
+          onReviewAll={() =>
+            router.navigate({
+              pathname: "/payments",
+              params: { status: "untagged", navToken: String(Date.now()) },
+            })
+          }
           onAccept={(p, tag) => {
             const offer = mutate((db) => {
               tagPayment(db, p.id, [tag.itemId]);
