@@ -6,9 +6,9 @@ import * as Haptics from "expo-haptics";
 import { formatINR } from "@/lib/money";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { Money } from "@/components/ui/money";
+import { duration, easing, useMotion } from "@/theme/motion";
 import { STAGE_MOTION } from "@/components/ui/motion";
 import { MonthPill, Text, cn } from "@/components/ui/primitives";
-import { useMotion } from "@/theme/motion";
 
 export function MoneyCard({
   monthLabel,
@@ -68,8 +68,8 @@ export function MoneyCard({
       const dir = monthOffset === prevOffset ? 0 : monthOffset < prevOffset ? -1 : 1;
       shiftX.value = dir * STAGE_MOTION.entranceOffsetY;
       amountOpacity.value = 0.25;
-      shiftX.value = withTiming(0, { duration: 180, easing: STAGE_MOTION.easeOutCubic });
-      amountOpacity.value = withTiming(1, { duration: 180, easing: STAGE_MOTION.easeOutCubic });
+      shiftX.value = withTiming(0, { duration: duration.chip, easing: easing.emphasizedDecel });
+      amountOpacity.value = withTiming(1, { duration: duration.chip, easing: easing.emphasizedDecel });
     }
   }, [amountOpacity, monthLabel, monthOffset, reduced, shiftX, thisMonthPaise]);
 

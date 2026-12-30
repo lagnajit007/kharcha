@@ -2,15 +2,22 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Db } from "./types";
 import { EncryptionUnavailableError, KeyMismatchError, openDatabase } from "./client";
 
+export type DbTopic = "payments" | "items" | "settings" | "goals";
+export const ALL_TOPICS: readonly DbTopic[] = ["payments", "items", "settings", "goals"];
+
+type TopicVersions = Record<DbTopic, number>;
+
 type DbState =
   { status: "loading" } | { status: "error"; reason: "encryption" | "key" | "other" } | { status: "ready"; db: Db };
 
 type Ctx = {
   db: Db;
-  /** Bumps after every change, so screens re-read. */
+  /** Bumps after every change (kept for compatibility). */
   version: number;
-  /** Run a change, then refresh screens. Errors propagate to the caller. */
-  mutate: <T>(fn: (db: Db) => T) => T;
+  /** Per-topic revision counters so settings writes do not invalidate payment queries. */
+  topicVersions: TopicVersions;
+  /** Run a change, then refresh only the touched topics (all topics when omitted). */
+  mutate: <T>(fn: (db: Db) => T, topics?: readonly DbTopic[]) => T;
 };
 
 const DbContext = createContext<Ctx | null>(null);
@@ -37,14 +44,35 @@ function depToken(v: unknown): string {
   return `${typeof v}:${String(v)}`;
 }
 
-/** Re-runs `read` whenever the database changes. Reads are synchronous and indexed, so this is cheap. */
-export function useQuery<T>(read: (db: Db) => T, deps: unknown[] = []): T {
+function timedRead<T>(read: (db: Db) => T, db: Db, topics: readonly DbTopic[]): T {
+  if (__DEV__) {
+    const start = performance.now();
+    const value = read(db);
+    const elapsed = performance.now() - start;
+    if (elapsed > 4) {
+      console.warn(`[useQuery] slow read ${elapsed.toFixed(1)}ms (topics=${topics.join(",")})`);
+    }
+    return value;
+  }
+  return read(db);
+}
+
+/**
+ * Re-runs `read` whenever the subscribed topics (default: all) change.
+ * In `__DEV__`, logs synchronous reads exceeding 4 ms to surface JS-thread blockers.
+ */
+export function useQuery<T>(
+  read: (db: Db) => T,
+  deps: unknown[] = [],
+  topics: readonly DbTopic[] = ALL_TOPICS,
+): T {
   // Reads hit the database, which React Compiler can't see; it would cache stale results.
   "use no memo";
-  const { db, version } = useDb();
+  const { db, topicVersions } = useDb();
   const depsKey = deps.map(depToken).join("\u0001");
+  const topicKey = topics.map((t) => topicVersions[t]).join(",");
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => read(db), [db, version, depsKey]);
+  return useMemo(() => timedRead(read, db, topics), [db, topicKey, depsKey]);
 }
 
 export function DatabaseProvider({
@@ -58,7 +86,12 @@ export function DatabaseProvider({
 }) {
   const [state, setState] = useState<DbState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const [version, setVersion] = useState(0);
+  const [topicVersions, setTopicVersions] = useState<TopicVersions>({
+    payments: 0,
+    items: 0,
+    settings: 0,
+    goals: 0,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -77,14 +110,20 @@ export function DatabaseProvider({
 
   const db = state.status === "ready" ? state.db : null;
   const mutate = useCallback(
-    <T,>(fn: (d: Db) => T): T => {
+    <T,>(fn: (d: Db) => T, topics: readonly DbTopic[] = ALL_TOPICS): T => {
       if (!db) throw new Error("Database not ready");
       const result = fn(db);
-      setVersion((v) => v + 1);
+      setTopicVersions((prev) => {
+        const next = { ...prev };
+        for (const t of topics) next[t] = prev[t] + 1;
+        return next;
+      });
       return result;
     },
     [db],
   );
+
+  const version = topicVersions.payments + topicVersions.items + topicVersions.settings + topicVersions.goals;
 
   if (state.status === "loading") return <>{renderLoading()}</>;
   if (state.status === "error")
@@ -96,5 +135,5 @@ export function DatabaseProvider({
         })}
       </>
     );
-  return <DbContext.Provider value={{ db: state.db, version, mutate }}>{children}</DbContext.Provider>;
+  return <DbContext.Provider value={{ db: state.db, version, topicVersions, mutate }}>{children}</DbContext.Provider>;
 }

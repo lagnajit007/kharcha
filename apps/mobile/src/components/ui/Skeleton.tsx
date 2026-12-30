@@ -1,18 +1,17 @@
 import { useEffect } from "react";
 import { View } from "react-native";
 import Animated, {
-  Easing,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import { useMotion } from "@/theme/motion";
+import { duration as motionDuration, easing, useMotion } from "@/theme/motion";
 import { useThemeColors } from "@/components/ui/theme";
 import { cn } from "@/lib/utils";
 
 function SkeletonBox({ className }: { className?: string }) {
-  const { reduced, duration } = useMotion();
+  const { reduced } = useMotion();
   const colors = useThemeColors();
   const progress = useSharedValue(0);
 
@@ -21,13 +20,13 @@ function SkeletonBox({ className }: { className?: string }) {
       progress.value = 0.25;
       return;
     }
-    const linear = Easing.linear ?? Easing.inOut(Easing.ease);
+    const linear = easing.linear;
     progress.value = withRepeat(
-      withTiming(1, { duration: duration.skeleton || 1200, easing: linear }),
+      withTiming(1, { duration: motionDuration.shimmer, easing: linear }),
       -1,
       true,
     );
-  }, [reduced, duration.skeleton, progress]);
+  }, [reduced, progress]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: reduced ? 0.75 : 0.45 + progress.value * 0.45,

@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
+import { duration as motionDuration, easing as motionEasing } from "@/theme/motion";
 import { useMotionEnabled } from "./motion";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -28,7 +29,12 @@ export function PressableSpring({
     opacity: motion ? 1 : value.get(),
   }));
   function press(down: boolean) {
-    value.set(withTiming(down ? (motion ? 0.965 : 0.75) : 1, { duration: 150 }));
+    value.set(
+      withTiming(down ? (motion ? 0.965 : 0.75) : 1, {
+        duration: down ? motionDuration.press : motionDuration.chip,
+        easing: motionEasing.standard,
+      }),
+    );
   }
   return (
     <AnimatedPressable
@@ -70,7 +76,7 @@ export function Reveal({ children, fadeOnly = false }: { children: ReactNode; fa
   const motion = useMotionEnabled();
   const entering =
     motion && !fadeOnly
-      ? FadeInDown.withInitialValues({ opacity: 0, transform: [{ translateY: 6 }] }).duration(180)
-      : FadeIn.duration(180);
+      ? FadeInDown.withInitialValues({ opacity: 0, transform: [{ translateY: 6 }] }).duration(motionDuration.fade)
+      : FadeIn.duration(motionDuration.fade);
   return <Animated.View entering={entering}>{children}</Animated.View>;
 }

@@ -26,7 +26,7 @@ import { PaymentsUiProvider } from "@/components/payments/payments-ui";
 import { CaptureProvider } from "@/capture/capture-provider";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Illustration } from "@/components/kharcha/illustrations";
-import { MOTION, useMotionEnabled } from "@/components/ui/motion";
+import { useMotionEnabled } from "@/components/ui/motion";
 import { SpringControls } from "@/components/ui/PressableSpring";
 import { Button, Text } from "@/components/ui/primitives";
 import { THEME_COLORS, ThemeProvider } from "@/components/ui/theme";
@@ -135,6 +135,7 @@ function ThemedApplication({
   const motion = useMotionEnabled();
   const dark = useColorScheme() === "dark";
   const statusBarStyle = splashDismissed ? (dark ? "light" : "dark") : initialDark ? "light" : "dark";
+  const activeCanvas = THEME_COLORS[splashDismissed ? (dark ? "dark" : "light") : initialDark ? "dark" : "light"].canvas;
   return (
     <ThemeProvider db={db}>
       <DbHideAmounts>
@@ -149,9 +150,8 @@ function ThemedApplication({
                       screenOptions={{
                         headerShown: false,
                         statusBarStyle,
-                        contentStyle: { backgroundColor: "transparent" },
+                        contentStyle: { backgroundColor: activeCanvas },
                         animation: motion ? "slide_from_right" : "none",
-                        animationDuration: motion ? MOTION.entranceMs : 0,
                       }}
                     >
                       <Stack.Screen name="(tabs)" options={{ animation: "none" }} />

@@ -85,13 +85,13 @@ export default function Home() {
 
   const totalPayments = useQuery((db) => countPayments(db));
   const balanceGaps = useQuery(listPendingBalanceGaps);
-  const batteryTipDismissed = useQuery((db) => getSetting(db, "capture.batteryTipDismissed", "0") === "1");
+  const batteryTipDismissed = useQuery((db) => getSetting(db, "capture.batteryTipDismissed", "0") === "1", [], ["settings"]);
   const showBatteryTip = capture.enabled && hasSmsPermission() && batteryRestricted() && !batteryTipDismissed;
-  const lastBackupAt = useQuery((db) => Number(getSetting(db, "backup.lastAt", "0")));
-  const backupDismissedAt = useQuery((db) => Number(getSetting(db, BACKUP_REMINDER_DISMISSED_AT_KEY, "0")));
-  const backupRemindedAt = useQuery((db) => Number(getSetting(db, BACKUP_REMINDED_AT_KEY, "0")));
-  const promptSettings = useQuery(readPromptSettings);
-  const firstPaymentAt = useQuery((db) => Number(getSetting(db, "backup.firstActivityAt", "0")));
+  const lastBackupAt = useQuery((db) => Number(getSetting(db, "backup.lastAt", "0")), [], ["settings"]);
+  const backupDismissedAt = useQuery((db) => Number(getSetting(db, BACKUP_REMINDER_DISMISSED_AT_KEY, "0")), [], ["settings"]);
+  const backupRemindedAt = useQuery((db) => Number(getSetting(db, BACKUP_REMINDED_AT_KEY, "0")), [], ["settings"]);
+  const promptSettings = useQuery(readPromptSettings, [], ["settings"]);
+  const firstPaymentAt = useQuery((db) => Number(getSetting(db, "backup.firstActivityAt", "0")), [], ["settings"]);
   const showBackupReminder = shouldShowBackupReminder({
     now,
     paymentCount: totalPayments,
@@ -105,7 +105,7 @@ export default function Home() {
 
   useEffect(() => {
     if (totalPayments > 0 && !firstPaymentAt) {
-      mutate((db) => setSetting(db, "backup.firstActivityAt", String(now)));
+      mutate((db) => setSetting(db, "backup.firstActivityAt", String(now)), ["settings"]);
     }
   }, [totalPayments, firstPaymentAt, now, mutate]);
 
@@ -143,15 +143,15 @@ export default function Home() {
     dismissedAt: gapSignals.dismissedAt,
     now,
   });
-  const swipeHintSessions = useQuery((db) => Number(getSetting(db, "home.swipeHintSessions", "0")));
-  const hasSwiped = useQuery((db) => getSetting(db, "home.swipeHintSwiped", "0") === "1");
+  const swipeHintSessions = useQuery((db) => Number(getSetting(db, "home.swipeHintSessions", "0")), [], ["settings"]);
+  const hasSwiped = useQuery((db) => getSetting(db, "home.swipeHintSwiped", "0") === "1", [], ["settings"]);
   const countedSessionRef = useRef(false);
 
   useEffect(() => {
     if (countedSessionRef.current || toTag.length === 0 || hasSwiped) return;
     countedSessionRef.current = true;
     if (swipeHintSessions < 4) {
-      mutate((db) => setSetting(db, "home.swipeHintSessions", String(swipeHintSessions + 1)));
+      mutate((db) => setSetting(db, "home.swipeHintSessions", String(swipeHintSessions + 1)), ["settings"]);
     }
   }, [hasSwiped, mutate, swipeHintSessions, toTag.length]);
 
@@ -254,7 +254,7 @@ export default function Home() {
               <IconButton
                 label="Dismiss battery tip"
                 icon={<X size={18} className="text-text-muted" />}
-                onPress={() => mutate((db) => setSetting(db, "capture.batteryTipDismissed", "1"))}
+                onPress={() => mutate((db) => setSetting(db, "capture.batteryTipDismissed", "1"), ["settings"])}
               />
             </View>
             <Button size="md" variant="secondary" className="self-start border-transparent bg-surface" onPress={openBatterySettings}>
@@ -303,7 +303,7 @@ export default function Home() {
             <IconButton
               label="Dismiss reminder"
               icon={<X size={18} className="text-text-muted" />}
-              onPress={() => mutate((db) => setSetting(db, SMS_GAP_DISMISSED_AT_KEY, String(now)))}
+              onPress={() => mutate((db) => setSetting(db, SMS_GAP_DISMISSED_AT_KEY, String(now)), ["settings"])}
             />
           </View>
         )}
@@ -322,14 +322,14 @@ export default function Home() {
               <IconButton
                 label="Dismiss backup reminder"
                 icon={<X size={18} className="text-text-muted" />}
-                onPress={() => mutate((db) => setSetting(db, BACKUP_REMINDER_DISMISSED_AT_KEY, String(now)))}
+                onPress={() => mutate((db) => setSetting(db, BACKUP_REMINDER_DISMISSED_AT_KEY, String(now)), ["settings"])}
               />
             </View>
             <TextButton
               chevron
               className="self-start px-0"
               onPress={() => {
-                mutate((db) => setSetting(db, BACKUP_REMINDED_AT_KEY, String(now)));
+                mutate((db) => setSetting(db, BACKUP_REMINDED_AT_KEY, String(now)), ["settings"]);
                 router.push("/backup");
               }}
             >
