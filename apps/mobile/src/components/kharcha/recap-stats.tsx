@@ -61,10 +61,16 @@ export function RecapStats({
         </Text>
         <Money paise={thisMonthPaise} size="overview" />
         {!hidden && paymentCount > 0 && previous > 0 && (
-          <Text variant="label" className="text-center text-text-muted">
+          <Text
+            variant="label"
+            className={cn(
+              "text-center",
+              difference === 0 ? "text-text-muted" : difference < 0 ? "text-credit" : "text-sindoor",
+            )}
+          >
             {difference === 0
               ? "Same as "
-              : `${formatINR(Math.abs(difference))} ${difference < 0 ? "less" : "more"} than `}
+              : `${difference < 0 ? "▼" : "▲"} ${formatINR(Math.abs(difference))} ${difference < 0 ? "less" : "more"} than `}
             {monthName(now, monthOffset - 1)}
           </Text>
         )}
@@ -182,14 +188,18 @@ function StatsGrid({
           </View>
         ))}
       {!hidden && !suppressComparison && prevTotalPaise > 0 && paymentCount > 0 && (
-        <View className={cn("self-start rounded-full px-3 py-2", delta > 0 ? "bg-haldi-soft" : "bg-lime-soft")}>
-          <Text variant="label" className="text-neem">
-            {delta === 0
-              ? `Same as ${previous}`
-              : `${delta > 0 ? "↑" : "↓"} ${formatINR(Math.abs(delta))} ${delta > 0 ? "more" : "less"} than ${previous}`}
-            {beforeRefunds && " before refunds"}
-          </Text>
-        </View>
+        <Text
+          variant="label"
+          className={cn(
+            "self-start",
+            delta === 0 ? "text-text-muted" : delta > 0 ? "text-sindoor" : "text-credit",
+          )}
+        >
+          {delta === 0
+            ? `Same as ${previous}`
+            : `${delta > 0 ? "▲" : "▼"} ${formatINR(Math.abs(delta))} ${delta > 0 ? "more" : "less"} than ${previous}`}
+          {beforeRefunds && " before refunds"}
+        </Text>
       )}
     </View>
   );

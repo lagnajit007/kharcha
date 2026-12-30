@@ -39,7 +39,7 @@ Brand: lime `#B6F36A`, lime-strong `#A3E555`, lime-soft `#E6FAD0`, neem `#12332A
 Dark roles override the light palette. Use dark sindoor #FF878B, credit #5EBE78, neem foreground #B6F36A and lime-soft #233419. Keep the contrast-tested foreground values above instead of the original decorative swatches for faint, credit and error text. Always verify actual foreground/background pairs.
 
 Lime and haldi are **fills**, never text on light. Text on lime is neem (dark mode: `#0C110E`).
-Delta chips (replaces the green/red of the references): **spend down** = lime-soft fill, neem text, down arrow. **Spend up** = haldi-soft fill, neem text, up arrow. Never red for ordinary spending.
+Delta comparison text (no background pill): **spend down (`<` previous month)** = `credit` text (`#206E3B` light / `#5EBE78` dark), down arrow. **Spend up (`>` previous month)** = `sindoor` text (`#B32D36` light / `#FF878B` dark), up arrow. **Equal / no prior month** = `text-muted`.
 
 ### 2.2 Deltas against the current DESIGN.md (apply once, in tokens)
 
