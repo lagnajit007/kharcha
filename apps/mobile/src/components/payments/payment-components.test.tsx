@@ -59,3 +59,12 @@ it("reports the remaining split and keeps masked values out of the progress bar"
   expect(ui.queryByText(/₹/)).toBeNull();
   expect(ui.getByRole("progressbar").props.accessibilityValue).toEqual({ text: "Amount left to assign" });
 });
+
+it.each([false, true])("keeps the gutter inside the transaction press target (compact=%s)", async (compact) => {
+  const payment = studioPayments(1700000000000)[0];
+  const ui = await render(<TransactionRow compact={compact} payment={payment} onPress={jest.fn()} />);
+  const row = ui.getByRole("button");
+  expect(row.props.className).toContain(compact ? "px-3" : "px-4");
+  expect(row.props.className).toContain("active:bg-surface-muted");
+  expect(row.parent?.props.className).not.toMatch(/px-/);
+});

@@ -36,6 +36,7 @@ export function TransactionRow({
   dateLabel,
   showDivider = false,
   className,
+  compact = false,
 }: {
   payment: PaymentRow;
   onPress: (p: PaymentRow) => void;
@@ -43,6 +44,7 @@ export function TransactionRow({
   dateLabel?: string;
   showDivider?: boolean;
   className?: string;
+  compact?: boolean;
 }) {
   const { width, fontScale } = useWindowDimensions();
   const { hidden } = useHideAmounts();
@@ -63,7 +65,10 @@ export function TransactionRow({
           accessibilityLabel={`${p.shopName ?? "Payment"}, ${credit ? "received" : "paid"} ${amount}, ${summary}, ${when}${where ? ", " + where : ""}`}
           accessibilityHint={untagged ? "Opens What was it" : "Opens payment details"}
           onPress={() => onPress(p)}
-          className="min-h-[72px] flex-1 flex-row items-center gap-3 py-3 active:bg-surface-muted"
+          className={cn(
+            "min-h-[72px] flex-1 flex-row items-center gap-3 py-3 active:bg-surface-muted",
+            compact ? "px-3" : "px-4",
+          )}
         >
           <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} untagged={untagged} />
           <View className="flex-1 gap-1.5">
@@ -99,7 +104,7 @@ export function TransactionRow({
         </Pressable>
         {actions}
       </View>
-      {showDivider && <Divider />}
+      {showDivider && <Divider className={compact ? "mx-3" : "mx-4"} />}
     </View>
   );
 }

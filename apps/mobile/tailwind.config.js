@@ -11,13 +11,14 @@ module.exports = {
   presets: [require("nativewind/preset")],
   theme: {
     extend: {
+      // Keep text-hero a font size only. A colors.hero entry also generates a competing text color.
+      backgroundColor: { hero: token("hero") },
       colors: {
         lime: { DEFAULT: "#B6F36A", strong: "#A3E555", soft: token("lime-soft") },
         neem: { DEFAULT: token("neem"), strong: token("neem-strong") },
         haldi: { DEFAULT: "#F4B740", soft: token("haldi-soft") },
         sindoor: { DEFAULT: token("sindoor"), filled: "#B32D36", soft: token("sindoor-soft") },
         credit: token("credit"),
-        hero: token("hero"),
         "on-hero": token("on-hero"),
         "on-lime": token("on-lime"),
         canvas: token("canvas"),

@@ -12,14 +12,13 @@ import { useMonthPeriod } from "@/components/period/month-period";
 import { RecapStats } from "@/components/kharcha/recap-stats";
 import { appLabel, itemEmoji } from "@/lib/starter";
 import { useNow } from "@/hooks/use-now";
-import { ReceiptEdge } from "@/components/kharcha/receipt-edge";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { Eye, EyeOff, Share2 } from "@/components/ui/icons";
 import { Money } from "@/components/ui/money";
 import { Button, IconButton, SegmentedControl, Text } from "@/components/ui/primitives";
 import { Screen } from "@/components/ui/screen";
 
-/** Monthly recap card with receipt edge (PRD E4). */
+/** Monthly recap card (PRD E4). */
 export default function Recap() {
   const now = useNow();
   const { period } = useLocalSearchParams<{ period?: string }>();
@@ -78,104 +77,101 @@ export default function Recap() {
         <RecapStats data={r} now={now} spending={spending} />
         {r.paymentCount > 0 && <WeeklySpend key={offset} now={now} offset={offset} totals={dailyTotals} />}
 
-        <View>
-          <View className="gap-5 rounded-t-card bg-surface px-5 py-6">
-            <View className="gap-2">
-              <Text variant="label" className="text-text-muted">
-                {r.paymentCount === 0 ? `No spending in ${monthName(now, offset)}` : "Top 3 items"}
-              </Text>
-              {r.paymentCount === 0 ? (
-                <Text variant="caption">Choose another month or add a payment from Home.</Text>
-              ) : r.topItems.length === 0 ? (
-                <Text variant="caption">Tag payments to see your top items for this month.</Text>
-              ) : (
-                r.topItems.map((i, idx) => (
-                  <View key={i.id} className="flex-row items-center justify-between py-1">
-                    <Text variant="body-strong" className="flex-1" numberOfLines={1}>
-                      {idx + 1}. {itemEmoji(i.name, i.categoryName)} {i.name}
-                    </Text>
-                    <Money paise={i.totalPaise} />
-                  </View>
-                ))
-              )}
-            </View>
-
-            {(r.topShop || (r.topApp && r.topApp.app !== "other")) && (
-              <View className="gap-2 border-t border-border pt-4">
-                {r.topShop && (
-                  <View className="flex-row items-center justify-between py-0.5">
-                    <View className="flex-1">
-                      <Text variant="caption">Top shop</Text>
-                      <Text variant="body-strong" numberOfLines={1}>
-                        {r.topShop.name}
-                      </Text>
-                    </View>
-                    <Money paise={r.topShop.totalPaise} />
-                  </View>
-                )}
-                {r.topApp && r.topApp.app !== "other" && (
-                  <View className="flex-row items-center justify-between py-0.5">
-                    <View className="flex-1">
-                      <Text variant="caption">Top UPI app</Text>
-                      <Text variant="body-strong" numberOfLines={1}>
-                        {appLabel(r.topApp.app)}
-                      </Text>
-                    </View>
-                    <Money paise={r.topApp.totalPaise} />
-                  </View>
-                )}
-              </View>
-            )}
-
-            {r.paymentCount > 0 && r.biggestDrop && (
-              <View className="gap-1 rounded-input bg-lime-soft p-3.5">
-                <Text variant="label" className="text-neem">
-                  Biggest drop
-                </Text>
-                <Text>
-                  {hidden
-                    ? `Spent less on ${itemEmoji(r.biggestDrop.name, r.biggestDrop.categoryName)} ${r.biggestDrop.name} than ${monthName(now, offset - 1)}.`
-                    : `Spent ${formatINR(r.biggestDrop.savedPaise)} less on ${itemEmoji(r.biggestDrop.name, r.biggestDrop.categoryName)} ${r.biggestDrop.name} than ${monthName(now, offset - 1)}.`}
-                </Text>
-              </View>
-            )}
-
-            {r.deliveryHandlingPaise > 0 && (
-              <View className="gap-1 border-t border-border pt-3">
-                <Text variant="caption">
-                  {hidden ? "Delivery and handling included" : formatINR(r.deliveryHandlingPaise)}
-                  {hidden ? "" : " on delivery and handling"}{" "}
-                  {offset === 0 ? "this month" : `in ${monthName(now, offset)}`}
-                </Text>
-              </View>
-            )}
-
-            {r.receivedPaise > 0 && (
-              <View className="gap-1 border-t border-border pt-3">
-                <View className="flex-row items-center justify-between">
-                  <Text variant="label" className="text-text-muted">
-                    Money received {offset === 0 ? "this month" : `in ${monthName(now, offset)}`}
+        <View className="gap-5 rounded-card bg-surface px-5 py-6">
+          <View className="gap-2">
+            <Text variant="label" className="text-text-muted">
+              {r.paymentCount === 0 ? `No spending in ${monthName(now, offset)}` : "Top 3 items"}
+            </Text>
+            {r.paymentCount === 0 ? (
+              <Text variant="caption">Choose another month or add a payment from Home.</Text>
+            ) : r.topItems.length === 0 ? (
+              <Text variant="caption">Tag payments to see your top items for this month.</Text>
+            ) : (
+              r.topItems.map((i, idx) => (
+                <View key={i.id} className="flex-row items-center justify-between py-1">
+                  <Text variant="body-strong" className="flex-1" numberOfLines={1}>
+                    {idx + 1}. {itemEmoji(i.name, i.categoryName)} {i.name}
                   </Text>
-                  <Money paise={r.receivedPaise} credit />
+                  <Money paise={i.totalPaise} />
                 </View>
-                <Text variant="caption">
-                  Spending totals are never reduced by money received.
-                </Text>
-              </View>
-            )}
-
-            {r.owedCount > 0 && (
-              <View className="gap-1 rounded-input bg-haldi-soft p-3.5">
-                <Text variant="label">Owed to me · all months</Text>
-                <Text>
-                  {hidden
-                    ? `Pending across ${r.owedCount} ${r.owedCount === 1 ? "payment" : "payments"}.`
-                    : `${formatINR(r.owedUnsettledPaise)} across ${r.owedCount} ${r.owedCount === 1 ? "payment" : "payments"}.`}
-                </Text>
-              </View>
+              ))
             )}
           </View>
-          <ReceiptEdge />
+
+          {(r.topShop || (r.topApp && r.topApp.app !== "other")) && (
+            <View className="gap-2 border-t border-border pt-4">
+              {r.topShop && (
+                <View className="flex-row items-center justify-between py-0.5">
+                  <View className="flex-1">
+                    <Text variant="caption">Top shop</Text>
+                    <Text variant="body-strong" numberOfLines={1}>
+                      {r.topShop.name}
+                    </Text>
+                  </View>
+                  <Money paise={r.topShop.totalPaise} />
+                </View>
+              )}
+              {r.topApp && r.topApp.app !== "other" && (
+                <View className="flex-row items-center justify-between py-0.5">
+                  <View className="flex-1">
+                    <Text variant="caption">Top UPI app</Text>
+                    <Text variant="body-strong" numberOfLines={1}>
+                      {appLabel(r.topApp.app)}
+                    </Text>
+                  </View>
+                  <Money paise={r.topApp.totalPaise} />
+                </View>
+              )}
+            </View>
+          )}
+
+          {r.paymentCount > 0 && r.biggestDrop && (
+            <View className="gap-1 rounded-input bg-lime-soft p-3.5">
+              <Text variant="label" className="text-neem">
+                Biggest drop
+              </Text>
+              <Text>
+                {hidden
+                  ? `Spent less on ${itemEmoji(r.biggestDrop.name, r.biggestDrop.categoryName)} ${r.biggestDrop.name} than ${monthName(now, offset - 1)}.`
+                  : `Spent ${formatINR(r.biggestDrop.savedPaise)} less on ${itemEmoji(r.biggestDrop.name, r.biggestDrop.categoryName)} ${r.biggestDrop.name} than ${monthName(now, offset - 1)}.`}
+              </Text>
+            </View>
+          )}
+
+          {r.deliveryHandlingPaise > 0 && (
+            <View className="gap-1 border-t border-border pt-3">
+              <Text variant="caption">
+                {hidden ? "Delivery and handling included" : formatINR(r.deliveryHandlingPaise)}
+                {hidden ? "" : " on delivery and handling"}{" "}
+                {offset === 0 ? "this month" : `in ${monthName(now, offset)}`}
+              </Text>
+            </View>
+          )}
+
+          {r.receivedPaise > 0 && (
+            <View className="gap-1 border-t border-border pt-3">
+              <View className="flex-row items-center justify-between">
+                <Text variant="label" className="text-text-muted">
+                  Money received {offset === 0 ? "this month" : `in ${monthName(now, offset)}`}
+                </Text>
+                <Money paise={r.receivedPaise} credit />
+              </View>
+              <Text variant="caption">
+                Spending totals are never reduced by money received.
+              </Text>
+            </View>
+          )}
+
+          {r.owedCount > 0 && (
+            <View className="gap-1 rounded-input bg-haldi-soft p-3.5">
+              <Text variant="label">Owed to me · all months</Text>
+              <Text>
+                {hidden
+                  ? `Pending across ${r.owedCount} ${r.owedCount === 1 ? "payment" : "payments"}.`
+                  : `${formatINR(r.owedUnsettledPaise)} across ${r.owedCount} ${r.owedCount === 1 ? "payment" : "payments"}.`}
+              </Text>
+            </View>
+          )}
         </View>
 
         {r.paymentCount > 0 && !hidden && (

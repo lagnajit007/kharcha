@@ -78,6 +78,7 @@ export default function ItemDetail() {
               {recent.map((p, index) => (
                 <TransactionRow
                   key={p.id}
+                  className="-mx-4"
                   payment={p}
                   dateLabel={dayLabel(istDayKey(p.occurredAt), now)}
                   onPress={openDetail}

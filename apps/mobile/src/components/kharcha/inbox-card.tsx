@@ -126,7 +126,7 @@ export function InboxCard({
                 }
               >
                 <View className="bg-surface">
-                  <TransactionRow payment={p} onPress={onOpen} className="px-3" />
+                  <TransactionRow payment={p} onPress={onOpen} compact />
                 </View>
               </ReanimatedSwipeable>
             </Animated.View>
