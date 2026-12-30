@@ -1,5 +1,5 @@
-import { useCallback, useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Pressable, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   runOnJS,
@@ -22,7 +22,8 @@ export type NoticeStackItem = {
   onDismiss?: () => void;
 };
 
-const PEEK_STEP_DP = 8;
+const PEEK_STEP_DP = 12;
+const PEEK_INSET_DP = 10;
 const MAX_PEEK_LAYERS = 2;
 const DISMISS_DISTANCE_DP = 88;
 const DISMISS_VELOCITY = 650;
@@ -38,17 +39,33 @@ function NoticeCard({
   onExpand,
   onRemove,
   elevated = false,
+  promoted = false,
 }: {
   item: NoticeStackItem;
   canExpand: boolean;
   onExpand?: () => void;
   onRemove: (item: NoticeStackItem) => void;
   elevated?: boolean;
+  promoted?: boolean;
 }) {
   const { reduced } = useMotion();
   const translateX = useSharedValue(0);
-  const opacity = useSharedValue(1);
+  const translateY = useSharedValue(promoted && !reduced ? -PEEK_STEP_DP : 0);
+  const scale = useSharedValue(promoted && !reduced ? 0.96 : 1);
+  const opacity = useSharedValue(promoted && !reduced ? 0.85 : 1);
   const [exiting, setExiting] = useState(false);
+
+  useEffect(() => {
+    if (!promoted || reduced) {
+      translateY.set(0);
+      scale.set(1);
+      opacity.set(1);
+      return;
+    }
+    translateY.set(withSpring(0, spring.crisp));
+    scale.set(withSpring(1, spring.crisp));
+    opacity.set(withTiming(1, { duration: duration.enter, easing: easing.emphasizedDecel }));
+  }, [opacity, promoted, reduced, scale, translateY]);
 
   const commitDismiss = useCallback(() => {
     onRemove(item);
@@ -118,13 +135,17 @@ function NoticeCard({
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: opacity.get(),
-    transform: [{ translateX: translateX.get() }],
+    transform: [
+      { translateX: translateX.get() },
+      { translateY: translateY.get() },
+      { scale: scale.get() },
+    ],
   }));
 
   return (
     <GestureDetector gesture={composed}>
       <Animated.View
-        style={animatedStyle}
+        style={[animatedStyle, elevated ? { elevation: 2 } : undefined]}
         accessibilityActions={canExpand && onExpand ? [{ name: "expand", label: "Show all notices" }] : undefined}
         onAccessibilityAction={
           canExpand && onExpand
@@ -163,17 +184,19 @@ function NoticeCard({
 
 /**
  * Interactive Home notice deck inspired by stacked notification cards.
- * Collapsed: front card + up to 2 peeking edges upward.
- * Long-press (or accessibility expand): fans cards out vertically for individual dismissal.
+ * Collapsed: front card + up to 2 crisp upward peeking card edges + subtle count hint.
+ * Long-press (or tap hint / accessibility expand): fans cards out vertically for individual dismissal.
  */
 export function NoticeStack({ items }: { items: NoticeStackItem[] }) {
   const [expanded, setExpanded] = useState(false);
   const [hiddenIds, setHiddenIds] = useState<string[]>([]);
+  const [didPromote, setDidPromote] = useState(false);
   const { reduced } = useMotion();
 
   const visible = items.filter((item) => !hiddenIds.includes(item.id));
 
   const handleRemove = useCallback((target: NoticeStackItem) => {
+    setDidPromote(true);
     setHiddenIds((prev) => (prev.includes(target.id) ? prev : [...prev, target.id]));
     target.onDismiss?.();
   }, []);
@@ -203,38 +226,56 @@ export function NoticeStack({ items }: { items: NoticeStackItem[] }) {
   const front = visible[0]!;
 
   return (
-    <View style={{ paddingTop: topOffset }} className="relative">
-      {Array.from({ length: peekCount }, (_, idx) => {
-        const layer = peekCount - idx;
-        const scale = 1 - layer * 0.04;
-        const translateY = -layer * PEEK_STEP_DP;
-        return (
-          <View
-            key={`peek-${layer}`}
-            pointerEvents="none"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              top: topOffset,
-              bottom: 0,
-              transform: [{ translateY }, { scale }],
-              opacity: reduced ? 0.75 : 1 - layer * 0.16,
-            }}
-            className="rounded-card border border-border bg-surface"
-          />
-        );
-      })}
-      <NoticeCard
-        key={front.id}
-        item={front}
-        canExpand={visible.length > 1}
-        onExpand={() => setExpanded(true)}
-        onRemove={handleRemove}
-        elevated={peekCount > 0}
-      />
+    <View className="gap-1.5">
+      <View style={{ paddingTop: topOffset }} className="relative">
+        {Array.from({ length: peekCount }, (_, idx) => {
+          const layer = peekCount - idx;
+          const inset = layer * PEEK_INSET_DP;
+          const offsetY = (peekCount - layer) * PEEK_STEP_DP;
+          return (
+            <View
+              key={`peek-${layer}`}
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={{
+                position: "absolute",
+                left: inset,
+                right: inset,
+                top: offsetY,
+                bottom: layer * 4,
+                opacity: reduced ? 0.85 : layer === 1 ? 0.96 : 0.72,
+                elevation: layer === 1 ? 1 : 0,
+              }}
+              className="rounded-card border border-border bg-surface-muted"
+            />
+          );
+        })}
+        <NoticeCard
+          key={front.id}
+          item={front}
+          canExpand={visible.length > 1}
+          onExpand={() => setExpanded(true)}
+          onRemove={handleRemove}
+          elevated={peekCount > 0}
+          promoted={didPromote}
+        />
+      </View>
+      {visible.length > 1 ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${visible.length} notices, tap or hold to view all`}
+          onPress={() => {
+            triggerExpandHaptic();
+            setExpanded(true);
+          }}
+          className="self-center px-3 py-1 active:opacity-60"
+        >
+          <Text variant="caption" className="text-text-faint">
+            {visible.length} notices · hold to view all
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

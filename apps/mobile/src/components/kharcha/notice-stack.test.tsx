@@ -76,10 +76,23 @@ describe("NoticeStack", () => {
     const ui = await render(<NoticeStack items={items} />);
     expect(ui.getByText("No bank SMS captured lately")).toBeTruthy();
     expect(ui.queryByText("No encrypted backup yet")).toBeNull();
+    expect(ui.getByText("2 notices · hold to view all")).toBeTruthy();
 
     await fireEvent.press(ui.getByLabelText("Dismiss SMS"));
     expect(dismissA).toHaveBeenCalledTimes(1);
     expect(ui.getByText("No encrypted backup yet")).toBeTruthy();
+    expect(ui.queryByText(/hold to view all/)).toBeNull();
+  });
+
+  it("expands vertically when tapping the stacked notice hint", async () => {
+    const items: NoticeStackItem[] = [
+      { id: "a", title: "First notice", dismissLabel: "Dismiss first", onDismiss: jest.fn() },
+      { id: "b", title: "Second notice", dismissLabel: "Dismiss second", onDismiss: jest.fn() },
+    ];
+    const ui = await render(<NoticeStack items={items} />);
+    await fireEvent.press(ui.getByLabelText("2 notices, tap or hold to view all"));
+    expect(ui.getByText("2 notices")).toBeTruthy();
+    expect(ui.getByText("Second notice")).toBeTruthy();
   });
 
   it("expands vertically via accessibility action and collapses back", async () => {
