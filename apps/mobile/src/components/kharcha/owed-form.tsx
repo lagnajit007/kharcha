@@ -282,7 +282,7 @@ export function OwedForm({
               />
             </View>
             <Text variant="caption" className="text-center" style={{ fontVariant: ["tabular-nums"] }}>
-              {`Your spend ${formatINR(0)} · Owed to you ${formatINR(amountPaise)}`}
+              {`Your spend ${formatINR(0)} · Owed to me ${formatINR(amountPaise)}`}
             </Text>
             <Button
               size="lg"
@@ -471,7 +471,7 @@ export function OwedForm({
 
             {/* 6. Plain summary line */}
             <Text variant="caption" className="text-center" style={{ fontVariant: ["tabular-nums"] }}>
-              {`Your spend ${formatINR(mySharePaise)} · Owed to you ${formatINR(owedPaise)}`}
+              {`Your spend ${formatINR(mySharePaise)} · Owed to me ${formatINR(owedPaise)}`}
             </Text>
 
             {/* 7. Sticky primary */}

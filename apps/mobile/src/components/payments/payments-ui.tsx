@@ -444,7 +444,7 @@ export function PaymentDetail({
     p.kind === "paid_for_other"
       ? p.settledAt
         ? "Settled"
-        : "Owed to you"
+        : "Owed to me"
       : p.kind === "reimbursable"
         ? p.settledAt
           ? "Settled"
@@ -585,7 +585,7 @@ export function PaymentDetail({
         )}
         {owedMatches.length > 0 && (
           <Card className="gap-2 bg-haldi-soft">
-            <Text variant="body-strong">Settling something owed to you?</Text>
+            <Text variant="body-strong">Settling something owed to me?</Text>
             {owedMatches.slice(0, 2).map((o) => (
               <View key={o.id} className="flex-row items-center justify-between gap-2">
                 <Text variant="caption" className="flex-1" numberOfLines={1}>

@@ -50,7 +50,7 @@ export function RecapStats({
     tiles[3],
     ...(top ? [{ label: "Top item", Icon: ChartColumn, value: top.name }] : []),
     ...((data.owedUnsettledPaise ?? 0) > 0
-      ? [{ label: "Owed to you", Icon: Wallet, amount: data.owedUnsettledPaise, note: "All months" }]
+      ? [{ label: "Owed to me", Icon: Wallet, amount: data.owedUnsettledPaise, note: "All months" }]
       : []),
   ];
   return (

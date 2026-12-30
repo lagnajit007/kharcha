@@ -102,12 +102,20 @@ export function MoneyCard({
         </Animated.View>
       </Pressable>
       {!!comparison && (
-        <Text
-          variant="label"
-          className={cn("text-center", diff < 0 && lastMonthPaise > 0 ? "text-credit" : "text-text-muted")}
+        <View
+          className={cn(
+            "rounded-full px-3 py-1",
+            lastMonthPaise > 0 && diff !== 0
+              ? diff < 0
+                ? "bg-lime-soft"
+                : "bg-haldi-soft"
+              : "bg-surface-muted",
+          )}
         >
-          {comparison}
-        </Text>
+          <Text variant="label" className="text-center text-neem">
+            {comparison}
+          </Text>
+        </View>
       )}
       {onPress && (
         <Pressable

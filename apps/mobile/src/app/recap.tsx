@@ -152,7 +152,7 @@ export default function Recap() {
 
             {r.owedCount > 0 && (
               <View className="gap-1 rounded-input bg-haldi-soft p-3.5">
-                <Text variant="label">Still owed to you · all months</Text>
+                <Text variant="label">Owed to me · all months</Text>
                 <Text>
                   {hidden
                     ? `Pending across ${r.owedCount} ${r.owedCount === 1 ? "payment" : "payments"}.`

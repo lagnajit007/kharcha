@@ -509,7 +509,7 @@ export default function Home() {
             style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
           >
             <View className="gap-0.5">
-              <Text variant="heading">{timelineOwed.paidForName ?? timelineOwed.shopName ?? "Owed to you"}</Text>
+              <Text variant="heading">{timelineOwed.paidForName ?? timelineOwed.shopName ?? "Owed to me"}</Text>
               <Text variant="caption">
                 {`${formatINR(timelineOwed.amountPaise)} · ${dayLabel(istDayKey(timelineOwed.occurredAt), now)}`}
               </Text>

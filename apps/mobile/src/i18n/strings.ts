@@ -60,6 +60,18 @@ export const SCREEN_COPY = {
   },
 } as const;
 
+/** Canonical one-word-per-concept nouns enforced across every screen. */
+export const GLOSSARY = {
+  payments: "Payments",
+  toTag: "To tag",
+  owedToMe: "Owed to me",
+  items: "Items",
+  goals: "Goals",
+  recap: "Recap",
+  backup: "Backup",
+  capture: "Capture",
+} as const;
+
 export const COMMON_COPY = {
   back: "Go back",
   skip: "Skip",
