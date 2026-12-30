@@ -52,7 +52,7 @@ export default function LockSetup() {
   return (
     <Screen
       title={isChange ? "Change PIN" : SCREEN_COPY.lockSetup.title}
-      subtitle={isChange ? "Choose a new 4–6 digit PIN to unlock Kharcha" : SCREEN_COPY.lockSetup.subtitle}
+      subtitle={isChange ? "Choose a new 4–6 digit PIN for Kharcha" : SCREEN_COPY.lockSetup.subtitle}
       showSettings={false}
     >
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 px-5 pt-2 pb-6">

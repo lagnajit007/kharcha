@@ -218,7 +218,7 @@ export default function Settings() {
               <Divider />
               <Row
                 label="Change PIN"
-                hint="Replace your current unlock PIN"
+                hint="Replace your current app lock PIN"
                 onPress={() => router.push({ pathname: "/lock-setup", params: { mode: "change" } })}
               />
               <Divider />

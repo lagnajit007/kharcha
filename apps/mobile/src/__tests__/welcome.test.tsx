@@ -22,11 +22,39 @@ jest.mock("@/components/kharcha/onboarding-illustration", () => ({
 }));
 
 jest.mock("@/theme/motion", () => ({
+  duration: {
+    press: 100,
+    chip: 160,
+    fade: 150,
+    toastIn: 220,
+    toastOut: 160,
+    enter: 300,
+    exit: 200,
+    sheetOpen: 320,
+    sheetClose: 220,
+    pagePush: 300,
+    pagePop: 250,
+    shimmer: 1400,
+    sheet: 320,
+    skeleton: 1400,
+  },
+  easing: {
+    standard: (t: number) => t,
+    emphasizedDecel: (t: number) => t,
+    emphasizedAccel: (t: number) => t,
+    linear: (t: number) => t,
+  },
+  spring: {
+    sheet: { damping: 24, stiffness: 300, mass: 1 },
+    crisp: { damping: 24, stiffness: 320, mass: 0.9 },
+    press: { damping: 18, stiffness: 340, mass: 0.85 },
+  },
+  sheetSpring: { damping: 24, stiffness: 300, mass: 1 },
   useMotion: () => ({
     reduced: false,
     pressScale: 0.98,
-    duration: { press: 120, chip: 200, sheet: 280 },
-    sheetSpring: { damping: 20, stiffness: 220 },
+    duration: { press: 100, chip: 160, sheet: 320 },
+    sheetSpring: { damping: 24, stiffness: 300, mass: 1 },
   }),
 }));
 

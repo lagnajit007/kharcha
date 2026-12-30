@@ -270,6 +270,27 @@ jest.mock("@/db/provider", () => ({
   useDb: () => ({ db: {}, mutate: jest.fn() }),
   useQuery: (fn: (db: unknown) => unknown) => {
     const code = `${fn.name} ${fn.toString()}`;
+    if (code.includes("getHomeSnapshot")) {
+      return {
+        totalPayments: mockHomeTotalPayments,
+        summary: {
+          thisMonthPaise: 50_000,
+          lastMonthPaise: 40_000,
+          refundPaise: 0,
+          hasHistoryBeforePrevious: false,
+          refundsExceedSpend: false,
+          recent: [mockSamplePayment],
+          topCategories: [{ id: 1, name: "Food & Drinks", totalPaise: 50_000 }],
+          topItems: [{ id: 1, name: "Coffee", categoryName: "Food & Drinks", totalPaise: 50_000, count: 2, qty: 2 }],
+        },
+        prevSummary: null,
+        toTagCount: 1,
+        toTagRaw: [mockSamplePayment],
+        tops: new Map(),
+        owed: { rows: [], totalPaise: 0 },
+        gapSignals: { manualCount: 0, latestSmsAt: 0, smsEnabledAt: 0, dismissedAt: 0 },
+      };
+    }
     if (code.includes("new Map")) return new Map();
     if (code.includes("countTaggedPayments")) return mockItemsTaggedCount;
     if (code.includes("countPayments")) return mockHomeTotalPayments;
