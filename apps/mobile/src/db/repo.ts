@@ -1,7 +1,7 @@
 import { AUTO_TAG_OFFER_STREAK, DEFAULT_PRESELECT_STREAK } from "../logic/suggestions";
-import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, lte, ne, sql } from "drizzle-orm";
 import { amountBucket, splitEvenly } from "../lib/split";
-import { comparableMonthEnd, isFuture, monthOffsetForTimestamp, monthRange } from "../lib/days";
+import { comparableMonthEnd, isFuture, istDayKey, monthOffsetForTimestamp, monthRange } from "../lib/days";
 import { FALLBACK_CATEGORY, STARTER_CATEGORIES, STARTER_ITEMS, starterByAmount } from "../lib/starter";
 import {
   account,
@@ -1501,19 +1501,138 @@ export function setPaymentKind(db: Db, id: number, kind: PaymentRow["kind"], now
   db.update(payment).set({ kind, updatedAt: now }).where(eq(payment.id, id)).run();
 }
 
-/** Classifies an incoming credit payment from the Tag sheet ("Refund", "Friend paid back", or "Ignore"). */
+/** Classifies an incoming credit payment from the Tag sheet. */
 export function tagCreditChoice(
   db: Db,
   id: number,
-  choice: "refund" | "friend_paid_back" | "ignore",
+  choice: "refund" | "friend_paid_back" | "money_received" | "self_transfer" | "ignore",
   now = Date.now(),
 ) {
   if (choice === "ignore") {
     db.update(payment).set({ status: "ignored", updatedAt: now }).where(eq(payment.id, id)).run();
     return;
   }
-  const kind: PaymentRow["kind"] = choice === "refund" ? "refund" : "reimbursable";
+  const kind: PaymentRow["kind"] =
+    choice === "refund"
+      ? "refund"
+      : choice === "friend_paid_back"
+        ? "reimbursable"
+        : choice === "self_transfer"
+          ? "self_transfer"
+          : "spend";
   db.update(payment).set({ kind, status: "tagged", updatedAt: now }).where(eq(payment.id, id)).run();
+}
+
+export const POSSIBLE_DUP_WINDOW_MS = 24 * 60 * 60_000;
+const DISMISSED_DUPS_KEY = "dup.dismissedPairs";
+
+function readDismissedDupPairs(db: Db): Set<string> {
+  try {
+    const raw = JSON.parse(getSetting(db, DISMISSED_DUPS_KEY, "[]")) as unknown;
+    return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function dupPairKey(a: number, b: number): string {
+  return a < b ? `${a}:${b}` : `${b}:${a}`;
+}
+
+export function dismissDuplicatePair(db: Db, idA: number, idB: number): void {
+  const set = readDismissedDupPairs(db);
+  set.add(dupPairKey(idA, idB));
+  setSetting(db, DISMISSED_DUPS_KEY, JSON.stringify([...set].slice(-200)));
+}
+
+/** Finds non-dismissed same-amount, same-direction payments within 24 hours for review. */
+export function findPossibleDuplicatePayments(db: Db, paymentId: number): PaymentRow[] {
+  const target = db.select().from(payment).where(eq(payment.id, paymentId)).get();
+  if (!target) return [];
+  const dismissed = readDismissedDupPairs(db);
+  const candidates = db
+    .select({ id: payment.id })
+    .from(payment)
+    .where(
+      and(
+        ne(payment.id, paymentId),
+        eq(payment.amountPaise, target.amountPaise),
+        eq(payment.direction, target.direction),
+        gte(payment.occurredAt, target.occurredAt - POSSIBLE_DUP_WINDOW_MS),
+        lte(payment.occurredAt, target.occurredAt + POSSIBLE_DUP_WINDOW_MS),
+      ),
+    )
+    .all()
+    .filter((c) => !dismissed.has(dupPairKey(paymentId, c.id)));
+  return candidates.map((c) => getPayment(db, c.id)).filter((r): r is PaymentRow => Boolean(r));
+}
+
+/** Soft pre-save duplicate check for Add payment: same amount + direction on the same IST day. */
+export function findTodayDuplicate(
+  db: Db,
+  amountPaise: number,
+  direction: "debit" | "credit",
+  now = Date.now(),
+): PaymentRow | null {
+  if (!amountPaise || amountPaise <= 0) return null;
+  const todayKey = istDayKey(now);
+  const row = db
+    .select({ id: payment.id, occurredAt: payment.occurredAt })
+    .from(payment)
+    .where(
+      and(
+        eq(payment.amountPaise, amountPaise),
+        eq(payment.direction, direction),
+        gte(payment.occurredAt, now - POSSIBLE_DUP_WINDOW_MS),
+        lte(payment.occurredAt, now + POSSIBLE_DUP_WINDOW_MS),
+      ),
+    )
+    .all()
+    .find((r) => istDayKey(r.occurredAt) === todayKey);
+  return row ? (getPayment(db, row.id) ?? null) : null;
+}
+
+/** Atomically merges `dropId` into `keepId`, keeping source events, fuller payee name, and tags. */
+export function mergeDuplicatePayments(db: Db, keepId: number, dropId: number, now = Date.now()): void {
+  if (keepId === dropId) return;
+  db.transaction((tx) => {
+    const keep = tx.select().from(payment).where(eq(payment.id, keepId)).get();
+    const drop = tx.select().from(payment).where(eq(payment.id, dropId)).get();
+    if (!keep || !drop) return;
+
+    const keepPayee = keep.rawPayee?.trim() ?? "";
+    const dropPayee = drop.rawPayee?.trim() ?? "";
+    const bestPayee =
+      dropPayee.length > keepPayee.length &&
+      (!keepPayee || dropPayee.toLowerCase().startsWith(keepPayee.toLowerCase()))
+        ? dropPayee
+        : keepPayee || dropPayee || null;
+
+    tx.update(sourceEvent).set({ paymentId: keepId }).where(eq(sourceEvent.paymentId, dropId)).run();
+
+    const keepLines = tx.select({ id: itemLine.id }).from(itemLine).where(eq(itemLine.paymentId, keepId)).all();
+    if (keepLines.length === 0) {
+      tx.update(itemLine).set({ paymentId: keepId }).where(eq(itemLine.paymentId, dropId)).run();
+    }
+
+    tx.update(payment)
+      .set({
+        upiRef: keep.upiRef ?? drop.upiRef,
+        upiApp: keep.upiApp ?? drop.upiApp,
+        accountId: keep.accountId ?? drop.accountId,
+        shopId: keep.shopId ?? drop.shopId,
+        rawPayee: bestPayee,
+        rawUpiId: keep.rawUpiId ?? drop.rawUpiId,
+        status: keep.status === "tagged" ? "tagged" : drop.status === "tagged" ? "tagged" : keep.status,
+        note: keep.note ?? drop.note,
+        updatedAt: now,
+      })
+      .where(eq(payment.id, keepId))
+      .run();
+
+    tx.delete(payment).where(eq(payment.id, dropId)).run();
+    refreshSearch(tx, [keepId]);
+  });
 }
 
 export const transferPairKey = (a: number | null, b: number | null) =>
@@ -2329,6 +2448,7 @@ export type MonthlyRecap = {
   deliveryHandlingPaise: number;
   topShop: { id: number; name: string; totalPaise: number; count: number } | null;
   topApp: { app: string; totalPaise: number; count: number } | null;
+  receivedPaise: number;
 };
 
 export function monthlyRecap(db: Db, monthOffset = 0, now = Date.now()): MonthlyRecap {
@@ -2361,6 +2481,19 @@ export function monthlyRecap(db: Db, monthOffset = 0, now = Date.now()): Monthly
     }
   }
 
+  const receivedRow = db
+    .select({ total: sql<number>`coalesce(sum(${payment.amountPaise}), 0)` })
+    .from(payment)
+    .where(
+      and(
+        eq(payment.direction, "credit"),
+        eq(payment.kind, "spend"),
+        gte(payment.occurredAt, curRange.from),
+        lt(payment.occurredAt, curRange.to),
+      ),
+    )
+    .get();
+
   const owed = listOwedToMe(db);
   return {
     monthOffset,
@@ -2375,6 +2508,7 @@ export function monthlyRecap(db: Db, monthOffset = 0, now = Date.now()): Monthly
     deliveryHandlingPaise: cur.deliveryHandlingPaise,
     topShop: cur.byShop[0] ?? null,
     topApp: cur.byApp[0] ?? null,
+    receivedPaise: Number(receivedRow?.total ?? 0),
   };
 }
 

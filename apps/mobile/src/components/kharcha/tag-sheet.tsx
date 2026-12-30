@@ -99,13 +99,22 @@ export function TagSheet({
     onTagged(`Skipped ${formatINR(p!.amountPaise)}`, () => mutate((db) => unskipPayment(db, paymentId)));
   }
 
-  function tagCredit(choice: "refund" | "friend_paid_back" | "ignore") {
+  function tagCredit(choice: "money_received" | "friend_paid_back" | "self_transfer" | "refund" | "ignore") {
     const prevKind = p!.kind;
     const prevStatus = p!.status;
     mutate((db) => tagCreditChoice(db, paymentId, choice));
     dismissTagPrompt(paymentId);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const label = choice === "refund" ? "refund" : choice === "friend_paid_back" ? "paid back" : "ignored";
+    const label =
+      choice === "money_received"
+        ? "money received"
+        : choice === "self_transfer"
+          ? "self-transfer"
+          : choice === "refund"
+            ? "refund"
+            : choice === "friend_paid_back"
+              ? "paid back"
+              : "ignored";
     onTagged(`Marked ${formatINR(p!.amountPaise)} as ${label}`, () =>
       mutate((db) => {
         if (choice === "ignore") unskipPayment(db, paymentId);
@@ -142,16 +151,26 @@ export function TagSheet({
           <Text variant="heading">What was this?</Text>
           <View className="flex-row flex-wrap gap-2">
             <Chip
-              label="Refund"
+              label="Money received"
               suggested
-              selected={p.kind === "refund"}
-              onPress={() => tagCredit("refund")}
+              selected={p.kind === "spend" && p.status === "tagged"}
+              onPress={() => tagCredit("money_received")}
             />
             <Chip
-              label="Friend paid back"
+              label="Paid me back"
               suggested
               selected={p.kind === "reimbursable"}
               onPress={() => tagCredit("friend_paid_back")}
+            />
+            <Chip
+              label="Self-transfer"
+              selected={p.kind === "self_transfer"}
+              onPress={() => tagCredit("self_transfer")}
+            />
+            <Chip
+              label="Refund"
+              selected={p.kind === "refund"}
+              onPress={() => tagCredit("refund")}
             />
             <Chip label="Ignore" onPress={() => tagCredit("ignore")} />
           </View>

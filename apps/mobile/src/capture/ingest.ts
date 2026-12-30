@@ -8,7 +8,7 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { account, itemLine, payment, sourceEvent } from "@/db/schema";
 import type { Db } from "@/db/types";
 import { getSetting, matchAutoRule, refreshSearch, setSetting, transferPairKey } from "@/db/repo";
-import { resolveMerchantIdentity } from "@/merchants/resolver";
+import { resolveMerchantIdentity, upgradeTruncatedShopName } from "@/merchants/resolver";
 import { recordAccountBalanceAndDetectGap } from "./balance-gap";
 import { PARSER_VERSION, parseSms, type ParsedTxn, type SmsInput } from "./parse";
 import { parseNotification, upiAppFromPackage, type NotificationInput } from "./parse/notification";
@@ -135,13 +135,30 @@ function applyTxn(tx: Db, r: ParsedTxn, type: "sms" | "notification", now: numbe
   const existing = findExisting(tx, r, type);
   if (existing) {
     const enrichShopId = shopFor(tx, r.payee, r.upiId, now);
+    const current = tx
+      .select({ shopId: payment.shopId, rawPayee: payment.rawPayee })
+      .from(payment)
+      .where(eq(payment.id, existing))
+      .get();
+    const incomingPayee = r.payee?.trim() ?? null;
+    const storedPayee = current?.rawPayee?.trim() ?? null;
+    const preferIncomingPayee = Boolean(
+      incomingPayee &&
+        (!storedPayee ||
+          (incomingPayee.length > storedPayee.length &&
+            incomingPayee.toLowerCase().startsWith(storedPayee.toLowerCase()))),
+    );
+    const targetShopId = current?.shopId ?? enrichShopId;
+    if (incomingPayee && targetShopId) {
+      upgradeTruncatedShopName(tx, targetShopId, incomingPayee, now);
+    }
     tx.update(payment)
       .set({
         upiRef: sql`coalesce(${payment.upiRef}, ${r.upiRef})`,
         upiApp: sql`coalesce(${payment.upiApp}, ${r.upiApp ?? null})`,
         accountId: sql`coalesce(${payment.accountId}, ${accountId})`,
         shopId: sql`coalesce(${payment.shopId}, ${enrichShopId})`,
-        rawPayee: sql`coalesce(${payment.rawPayee}, ${r.payee})`,
+        rawPayee: preferIncomingPayee ? incomingPayee : sql`coalesce(${payment.rawPayee}, ${r.payee})`,
         rawUpiId: sql`coalesce(${payment.rawUpiId}, ${r.upiId})`,
         updatedAt: now,
       })

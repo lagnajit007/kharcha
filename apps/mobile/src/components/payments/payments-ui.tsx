@@ -13,11 +13,14 @@ import { useDb, useQuery } from "@/db/provider";
 import {
   confirmTransferPair,
   deletePayment,
+  dismissDuplicatePair,
+  findPossibleDuplicatePayments,
   getPayment,
   InputError,
   listShops,
   markPaidForOther,
   matchingOwedForCredit,
+  mergeDuplicatePayments,
   setPaymentKind,
   settleOwedPayment,
   undoPaidForOtherSplit,
@@ -429,6 +432,10 @@ export function PaymentDetail({
     (db) => (p?.direction === "credit" ? matchingOwedForCredit(db, p.id) : []),
     [p?.id, p?.direction],
   );
+  const possibleDups = useQuery(
+    (db) => (p ? findPossibleDuplicatePayments(db, p.id) : []),
+    [p?.id],
+  );
   if (!p) return null;
 
   const sourceLabel =
@@ -516,6 +523,40 @@ export function PaymentDetail({
           </View>
           <DashedDivider className="mt-1" />
         </View>
+
+        {possibleDups.length > 0 && (
+          <Card className="gap-3 bg-haldi-soft">
+            <Text variant="body-strong">Possible duplicate</Text>
+            <Text variant="caption">
+              Same amount recorded with {possibleDups[0]!.shopName ?? "another payment"} at{" "}
+              {dayLabel(istDayKey(possibleDups[0]!.occurredAt), now)} · {formatTime(possibleDups[0]!.occurredAt)}.
+            </Text>
+            <View className="flex-row gap-3">
+              <Button
+                className="flex-1"
+                size="md"
+                onPress={() => {
+                  const other = possibleDups[0]!;
+                  mutate((db) => mergeDuplicatePayments(db, p.id, other.id));
+                  onNotify("Merged duplicate payment");
+                }}
+              >
+                Merge
+              </Button>
+              <Button
+                variant="secondary"
+                size="md"
+                className="flex-1"
+                onPress={() => {
+                  const other = possibleDups[0]!;
+                  mutate((db) => dismissDuplicatePair(db, p.id, other.id));
+                }}
+              >
+                Keep both
+              </Button>
+            </View>
+          </Card>
+        )}
 
         {p.transferPeerId && p.kind === "spend" && (
           <Card className="gap-3">

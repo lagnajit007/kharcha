@@ -150,6 +150,20 @@ export default function Recap() {
               </View>
             )}
 
+            {r.receivedPaise > 0 && (
+              <View className="gap-1 border-t border-border pt-3">
+                <View className="flex-row items-center justify-between">
+                  <Text variant="label" className="text-text-muted">
+                    Money received {offset === 0 ? "this month" : `in ${monthName(now, offset)}`}
+                  </Text>
+                  <Money paise={r.receivedPaise} credit />
+                </View>
+                <Text variant="caption">
+                  Spending totals are never reduced by money received.
+                </Text>
+              </View>
+            )}
+
             {r.owedCount > 0 && (
               <View className="gap-1 rounded-input bg-haldi-soft p-3.5">
                 <Text variant="label">Owed to me · all months</Text>
