@@ -48,7 +48,18 @@ export default function Unrecognised() {
             </Text>
             <Text>{r.text}</Text>
             <View className="flex-row flex-wrap gap-2">
-              <Button onPress={() => openAdd({ amountPaise: findAmount(r.text) })}>Add by hand</Button>
+              <Button
+                onPress={() =>
+                  openAdd({
+                    amountPaise: findAmount(r.text),
+                    unrecognisedId: r.id,
+                    occurredAt: r.receivedAt,
+                    rawText: r.text,
+                  })
+                }
+              >
+                Add by hand
+              </Button>
               <Button variant="secondary" onPress={() => mutate((db) => dismissUnrecognised(db, r.id))}>
                 Not a payment
               </Button>

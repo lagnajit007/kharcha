@@ -174,7 +174,11 @@ export default function Items() {
     setAddingGoal(false);
     setPickedId(null);
   }
-  const tag = () => router.navigate({ pathname: "/payments", params: { status: "untagged" } });
+  const tag = () =>
+    router.navigate({
+      pathname: "/payments",
+      params: { status: "untagged", navToken: String(Date.now()) },
+    });
   const label = TABS.find((t) => t.value === tab)!.label.toLowerCase();
   const expand = () => setShowAllRows((v) => !v);
   const more = filtered.length > MAX_VISIBLE_ROWS;

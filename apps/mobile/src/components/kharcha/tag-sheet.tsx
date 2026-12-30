@@ -128,7 +128,7 @@ export function TagSheet({
     <BottomSheetScrollView
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 12 }}
-      contentContainerClassName="gap-5 bg-surface px-5 pb-6 pt-2"
+      contentContainerClassName="gap-5 px-5 pb-6 pt-2"
     >
       <View className="gap-3 pt-1">
         <View className="flex-row items-center gap-3">

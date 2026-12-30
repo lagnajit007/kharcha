@@ -2,12 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState, Dimensions, Linking, Pressable, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { router, useSegments } from "expo-router";
-import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated";
-import { ChevronDown, ChevronRight, ChevronUp, EllipsisVertical, MessageSquareText, Pencil, Wallet } from "@/components/ui/icons";
+import { ChevronDown, ChevronRight, ChevronUp, MessageSquareText, Pencil, Trash2, Wallet } from "@/components/ui/icons";
 import { MOTION, useMotionDuration } from "@/components/ui/motion";
 import { useDb, useQuery } from "@/db/provider";
 import {
@@ -17,6 +17,7 @@ import {
   findPossibleDuplicatePayments,
   getPayment,
   InputError,
+  listItems,
   listShops,
   markPaidForOther,
   matchingOwedForCredit,
@@ -26,27 +27,43 @@ import {
   undoPaidForOtherSplit,
   unsettleOwedPayment,
   untagPayment,
+  updatePayment,
   type PaymentRow,
 } from "@/db/repo";
-import { formatINR } from "@/lib/money";
+import { formatINR, parseRupees } from "@/lib/money";
+import { fillLastWithRemainder } from "@/lib/split";
 import { dayLabel, formatTime, istDayKey } from "@/lib/days";
 import { appLabel, itemEmoji } from "@/lib/starter";
 import { Money } from "@/components/ui/money";
-import { Button, Card, DashedDivider, Divider, ListGroup, Text, TextButton, cn } from "@/components/ui/primitives";
-import { PickerSheet } from "@/components/ui/PickerSheet";
+import { Button, Card, DashedDivider, Divider, ListGroup, Text, TextButton, cn, inputClass } from "@/components/ui/primitives";
+import { PickerSheet, type PickerOption } from "@/components/ui/PickerSheet";
 import { RowLink } from "@/components/ui/RowLink";
 import { MerchantAvatar } from "@/components/kharcha/merchant-avatar";
 import { ItemSplitTree } from "@/components/kharcha/ItemSplitTree";
 import { OwedForm } from "@/components/kharcha/owed-form";
 import { TagSheet, type TagActionOffer } from "@/components/kharcha/tag-sheet";
 import { PaymentForm } from "./payment-sheet";
+import {
+  buildInput,
+  evenSplit,
+  formStatus,
+  hydrateEditingLines,
+  keyForItem,
+  keyForNew,
+  updateSplitForSelection,
+} from "./payment-form";
 import { useNow } from "@/hooks/use-now";
 import {useDockPadding} from "@/components/navigation/dock";
 import {KharchaAnimatedIcon} from "@/components/ui/animated-icon";
 import {THEME_COLORS} from "@/components/ui/theme";
 
 type Ctx = {
-  openAdd: (prefill?: { amountPaise?: number | null }) => void;
+  openAdd: (prefill?: {
+    amountPaise?: number | null;
+    unrecognisedId?: number | null;
+    occurredAt?: number | null;
+    rawText?: string | null;
+  }) => void;
   openEdit: (p: PaymentRow) => void;
   openDuplicate: (p: PaymentRow) => void;
   /** Untagged spends open "What was this payment for?"; everything else opens the detail sheet. */
@@ -97,6 +114,9 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
   const [editing, setEditing] = useState<PaymentRow | null>(null);
   const [duplicate, setDuplicate] = useState<PaymentRow | null>(null);
   const [prefill, setPrefill] = useState<number | null>(null);
+  const [prefillUnrecognisedId, setPrefillUnrecognisedId] = useState<number | null>(null);
+  const [prefillOccurredAt, setPrefillOccurredAt] = useState<number | null>(null);
+  const [prefillRawText, setPrefillRawText] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [detailInitialOwed, setDetailInitialOwed] = useState(false);
@@ -175,13 +195,31 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
 
   const isPendingDelete = useCallback((id: number) => pendingDeleteSet.has(id), [pendingDeleteSet]);
 
-  const openAdd = useCallback((opts?: { amountPaise?: number | null }) => {
-    setEditing(null);
-    setDuplicate(null);
-    setPrefill(opts?.amountPaise ?? null);
-    setFormKey((k) => k + 1);
-    formRef.current?.present();
+  const clearPrefills = useCallback(() => {
+    setPrefill(null);
+    setPrefillUnrecognisedId(null);
+    setPrefillOccurredAt(null);
+    setPrefillRawText(null);
   }, []);
+
+  const openAdd = useCallback(
+    (opts?: {
+      amountPaise?: number | null;
+      unrecognisedId?: number | null;
+      occurredAt?: number | null;
+      rawText?: string | null;
+    }) => {
+      setEditing(null);
+      setDuplicate(null);
+      setPrefill(opts?.amountPaise ?? null);
+      setPrefillUnrecognisedId(opts?.unrecognisedId ?? null);
+      setPrefillOccurredAt(opts?.occurredAt ?? null);
+      setPrefillRawText(opts?.rawText ?? null);
+      setFormKey((k) => k + 1);
+      formRef.current?.present();
+    },
+    [],
+  );
 
   const openTagById = useCallback(
     (id: number) => {
@@ -228,24 +266,31 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
     detailRef.current?.present();
   }, []);
 
-  const startEdit = useCallback((p: PaymentRow) => {
-    detailRef.current?.dismiss();
-    tagRef.current?.dismiss();
-    setDuplicate(null);
-    setEditing(p);
-    setFormKey((k) => k + 1);
-    formRef.current?.present();
-  }, []);
+  const startEdit = useCallback(
+    (p: PaymentRow) => {
+      detailRef.current?.dismiss();
+      tagRef.current?.dismiss();
+      setDuplicate(null);
+      clearPrefills();
+      setEditing(p);
+      setFormKey((k) => k + 1);
+      formRef.current?.present();
+    },
+    [clearPrefills],
+  );
 
-  const openDuplicate = useCallback((p: PaymentRow) => {
-    detailRef.current?.dismiss();
-    tagRef.current?.dismiss();
-    setEditing(null);
-    setPrefill(null);
-    setDuplicate(p);
-    setFormKey((k) => k + 1);
-    formRef.current?.present();
-  }, []);
+  const openDuplicate = useCallback(
+    (p: PaymentRow) => {
+      detailRef.current?.dismiss();
+      tagRef.current?.dismiss();
+      setEditing(null);
+      clearPrefills();
+      setDuplicate(p);
+      setFormKey((k) => k + 1);
+      formRef.current?.present();
+    },
+    [clearPrefills],
+  );
 
   return (
     <PaymentsUiContext.Provider
@@ -279,11 +324,18 @@ export function PaymentsUiProvider({ children }: { children: ReactNode }) {
           editing={editing}
           duplicate={duplicate}
           prefillAmountPaise={prefill}
+          prefillUnrecognisedId={prefillUnrecognisedId}
+          prefillOccurredAt={prefillOccurredAt}
+          prefillRawText={prefillRawText}
           onDone={(message, undo) => {
+            clearPrefills();
             formRef.current?.dismiss();
             setToast({message,undo,saved:true,key:Date.now()});
           }}
-          onCancel={() => formRef.current?.dismiss()}
+          onCancel={() => {
+            clearPrefills();
+            formRef.current?.dismiss();
+          }}
           onPasteReceipt={() => {
             formRef.current?.dismiss();
             router.push("/share");
@@ -415,14 +467,33 @@ export function PaymentDetail({
   const insets = useSafeAreaInsets();
   const now = useNow();
   const [owedMode, setOwedMode] = useState(initialOwedMode);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [splitMode, setSplitMode] = useState(false);
+  const [splitSelected, setSplitSelected] = useState<string[]>([]);
+  const [splitText, setSplitText] = useState<Record<string, string>>({});
+  const [splitQty, setSplitQty] = useState<Record<string, number>>({});
+  const [splitUnlinkedKeys, setSplitUnlinkedKeys] = useState<string[]>([]);
+  const [splitPickerOpen, setSplitPickerOpen] = useState(false);
+  const [splitSwapKey, setSplitSwapKey] = useState<string | null>(null);
+  const [showSplitNewItem, setShowSplitNewItem] = useState(false);
+  const [splitNewItemDraft, setSplitNewItemDraft] = useState("");
   const [smsExpanded, setSmsExpanded] = useState(false);
   const [splitError, setSplitError] = useState<string>();
   const p = useQuery((db) => getPayment(db, id), [id]);
   const shops = useQuery(listShops);
+  const allItems = useQuery((db) => (splitMode ? listItems(db, { includeArchived: false }) : []), [splitMode]);
   const recentPeople = useMemo(
     () => (shops ?? []).map((s) => s.displayName),
     [shops],
+  );
+  const splitPickerOptions = useMemo<PickerOption[]>(
+    () =>
+      (allItems ?? []).map((it) => ({
+        value: keyForItem(it.id),
+        label: it.name,
+        subtitle: it.categoryName ?? undefined,
+        emoji: itemEmoji(it.name, it.categoryName),
+      })),
+    [allItems],
   );
   const linked = useQuery(
     (db) => (p?.linkedPaymentId ? getPayment(db, p.linkedPaymentId) : undefined),
@@ -464,25 +535,82 @@ export function PaymentDetail({
                 ? "Ignored"
                 : "Untagged";
 
+  const beginInlineSplit = () => {
+    const hydrated = hydrateEditingLines(p.lines, p.discountPaise ?? 0);
+    setSplitSelected(hydrated.selected);
+    setSplitText(hydrated.splitText);
+    setSplitQty(hydrated.qtyByKey);
+    setSplitUnlinkedKeys(hydrated.unlinkedKeys);
+    setShowSplitNewItem(false);
+    setSplitNewItemDraft("");
+    setSplitError(undefined);
+    setSplitMode(true);
+  };
+
+  const addSplitNewItem = () => {
+    const name = splitNewItemDraft.trim().replace(/\s+/g, " ");
+    if (!name) return;
+    const existing = (allItems ?? []).find((it) => it.name.trim().toLowerCase() === name.toLowerCase());
+    const key = existing ? keyForItem(existing.id) : keyForNew(name);
+    if (!splitSelected.includes(key)) {
+      const nextKeys = [...splitSelected, key];
+      setSplitSelected(nextKeys);
+      setSplitText(
+        updateSplitForSelection(p.amountPaise, splitSelected, nextKeys, splitText, p.discountPaise ?? 0),
+      );
+    }
+    setSplitNewItemDraft("");
+    setShowSplitNewItem(false);
+  };
+
+  const splitAmountText = String(p.amountPaise / 100);
+  const splitStatus = formStatus(splitAmountText, splitSelected, splitText, p.discountPaise ?? 0);
+  const splitLabelFor = (key: string) => {
+    if (key.startsWith("new:")) return `${itemEmoji(key.slice(4))} ${key.slice(4)}`;
+    const opt = splitPickerOptions.find((o) => o.value === key);
+    if (opt) return `${opt.emoji ? `${opt.emoji} ` : ""}${opt.label}`;
+    const existing = p.lines.find((l) => l.itemId !== null && keyForItem(l.itemId) === key);
+    if (existing) return `${itemEmoji(existing.itemName ?? "")} ${existing.itemName ?? "Item"}`;
+    return "Item";
+  };
+
+  const saveInlineSplit = () => {
+    const built = buildInput({
+      amountText: splitAmountText,
+      shopName: p.shopName ?? p.rawPayee ?? "Payment",
+      upiApp: p.upiApp ?? "other",
+      note: p.note ?? "",
+      discountPaise: p.discountPaise ?? 0,
+      occurredAt: p.occurredAt,
+      selected: splitSelected,
+      splitText,
+      qtyByKey: splitQty,
+      unlinkedKeys: splitUnlinkedKeys,
+    });
+    if (!built.ok) {
+      setSplitError(built.error);
+      return;
+    }
+    try {
+      mutate((db) => updatePayment(db, p.id, built.input));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      setSplitError(undefined);
+      setSplitMode(false);
+    } catch (error) {
+      setSplitError(error instanceof InputError ? error.message : "Couldn't save split. Try again.");
+    }
+  };
+
   return (
     <>
       <BottomSheetScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 12) + 12 }}
-        contentContainerClassName="gap-4 bg-surface-raised px-5 pb-6"
+        contentContainerClassName="gap-4 px-5 pb-6"
       >
         <View className="gap-3 pt-1">
           <View className="flex-row items-center gap-3">
             <Text variant="heading" className="flex-1">Payment details</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Payment actions"
-              hitSlop={6}
-              onPress={() => setMenuOpen(true)}
-              className="h-12 w-12 items-center justify-center rounded-full bg-surface-muted active:opacity-70"
-            >
-              <EllipsisVertical size={20} className="text-text" />
-            </Pressable>
           </View>
           <View className="items-center gap-3 py-3">
             <MerchantAvatar merchant={p.merchant} shopId={p.shopId} displayName={p.shopName} size={56} />
@@ -689,10 +817,104 @@ export function PaymentDetail({
         ) : (
           <>
             <Card className="gap-0 p-0">
-              <View className="px-4 pb-2 pt-3.5">
+              <View className="flex-row items-center justify-between gap-2 px-4 pb-2 pt-3.5">
                 <Text variant="heading">What it bought</Text>
+                {!splitMode && p.lines.length >= 2 ? (
+                  <TextButton onPress={beginInlineSplit} className="px-0">
+                    Edit split
+                  </TextButton>
+                ) : null}
               </View>
-              {p.lines.length >= 2 ? (
+              {splitMode ? (
+                <View className="gap-3 px-4 pb-3.5">
+                  <ItemSplitTree
+                    editable
+                    useBottomSheetInputs
+                    shopLabel={p.shopName ?? "Payment"}
+                    totalPaise={(p.amountPaise ?? 0) + (p.discountPaise ?? 0)}
+                    status={splitStatus}
+                    rows={splitSelected.map((key) => ({
+                      key,
+                      label: splitLabelFor(key),
+                      qty: splitQty[key] ?? 1,
+                      amountText: splitText[key] ?? "",
+                    }))}
+                    onChangeAmount={(key, next) => setSplitText((prev) => ({ ...prev, [key]: next }))}
+                    onSwapItem={(key) => {
+                      setSplitSwapKey(key);
+                      setSplitPickerOpen(true);
+                    }}
+                    onChangeQty={(key, delta) =>
+                      setSplitQty((prev) => ({ ...prev, [key]: Math.min(99, Math.max(1, (prev[key] ?? 1) + delta)) }))
+                    }
+                    onRemoveItem={(key) => {
+                      setSplitSelected((prev) => prev.filter((k) => k !== key));
+                      setSplitText((prev) => {
+                        const next = { ...prev };
+                        delete next[key];
+                        return next;
+                      });
+                    }}
+                    onSplitEqually={() => setSplitText(evenSplit(p.amountPaise, splitSelected, p.discountPaise ?? 0))}
+                    onFillRemainder={() => {
+                      const target = (p.amountPaise ?? 0) + (p.discountPaise ?? 0);
+                      const filled = fillLastWithRemainder(
+                        target,
+                        splitSelected.map((k) => parseRupees(splitText[k] ?? "")),
+                      );
+                      const nextMap: Record<string, string> = {};
+                      splitSelected.forEach((k, idx) => {
+                        const paise = filled[idx] ?? 0;
+                        nextMap[k] = (paise / 100).toFixed(2).replace(/\.00$/, "");
+                      });
+                      setSplitText(nextMap);
+                    }}
+                    onAddItem={() => {
+                      setSplitSwapKey(null);
+                      setSplitPickerOpen(true);
+                    }}
+                  />
+                  {showSplitNewItem ? (
+                    <View className="flex-row items-center gap-2">
+                      <BottomSheetTextInput
+                        accessibilityLabel="New item name"
+                        placeholder="Item name"
+                        value={splitNewItemDraft}
+                        onChangeText={setSplitNewItemDraft}
+                        onSubmitEditing={addSplitNewItem}
+                        className={cn(inputClass, "flex-1")}
+                        maxLength={60}
+                      />
+                      <Button variant="secondary" size="md" disabled={!splitNewItemDraft.trim()} onPress={addSplitNewItem}>
+                        Add
+                      </Button>
+                    </View>
+                  ) : null}
+                  <View className="flex-row items-center gap-2 pt-1">
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      className="flex-1"
+                      onPress={() => {
+                        setSplitError(undefined);
+                        setShowSplitNewItem(false);
+                        setSplitNewItemDraft("");
+                        setSplitMode(false);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      size="md"
+                      className="flex-1"
+                      disabled={splitSelected.length === 0 || splitStatus?.state !== "ok"}
+                      onPress={saveInlineSplit}
+                    >
+                      Save split
+                    </Button>
+                  </View>
+                </View>
+              ) : p.lines.length >= 2 ? (
                 <View className="px-4 pb-3.5">
                   <ItemSplitTree
                     shopLabel={p.shopName ?? "Payment"}
@@ -725,7 +947,7 @@ export function PaymentDetail({
                   ))}
                   <Divider />
                   <View className="px-4 py-1">
-                    <TextButton onPress={() => onEdit(p)} className="self-start">
+                    <TextButton onPress={beginInlineSplit} className="self-start">
                       + Split into items
                     </TextButton>
                   </View>
@@ -733,11 +955,11 @@ export function PaymentDetail({
               ) : (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => onEdit(p)}
+                  onPress={beginInlineSplit}
                   className="min-h-12 flex-row items-center justify-between px-4 pb-3.5 pt-1 active:bg-surface-muted"
                 >
                   <Text variant="caption" className="flex-1">
-                    No items yet. Tap to add what you bought.
+                    No items yet. Tap to add or split items.
                   </Text>
                   <ChevronRight size={16} className="text-text-muted" />
                 </Pressable>
@@ -837,27 +1059,65 @@ export function PaymentDetail({
               </ListGroup>
             )}
 
-            <Button
-              size="lg"
-              onPress={() => onEdit(p)}
-              icon={<Pencil size={18} className="text-on-lime" />}
-            >
-              Edit
-            </Button>
+            <View className="flex-row items-center gap-3">
+              <Button
+                size="lg"
+                className="flex-1"
+                onPress={() => onEdit(p)}
+                icon={<Pencil size={18} className="text-on-lime" />}
+              >
+                Edit
+              </Button>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Delete payment"
+                onPress={() => onDeleted(p)}
+                className="h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full border border-border bg-sindoor-soft active:opacity-75"
+              >
+                <Trash2 size={20} className="text-sindoor" />
+              </Pressable>
+            </View>
           </>
         )}
         {splitError && <Text className="text-label text-sindoor">{splitError}</Text>}
       </BottomSheetScrollView>
       <PickerSheet
-        open={menuOpen}
-        title="Payment actions"
-        value={null}
-        options={[{ value: "delete", label: "Delete payment" }]}
-        onSelect={(choice) => {
-          setMenuOpen(false);
-          if (choice === "delete") onDeleted(p);
+        open={splitPickerOpen}
+        title={splitSwapKey ? "Replace item" : "Add item to split"}
+        value={splitSwapKey ?? null}
+        options={splitPickerOptions}
+        onSelect={(key) => {
+          if (splitSwapKey) {
+            if (!splitSelected.includes(key)) {
+              const replaced = splitSelected.map((k) => (k === splitSwapKey ? key : k));
+              const nextSplit = { ...splitText };
+              nextSplit[key] = nextSplit[splitSwapKey] ?? "";
+              delete nextSplit[splitSwapKey];
+              setSplitSelected(replaced);
+              setSplitText(nextSplit);
+            }
+            setSplitSwapKey(null);
+            return;
+          }
+          if (!splitSelected.includes(key)) {
+            const nextKeys = [...splitSelected, key];
+            setSplitSelected(nextKeys);
+            setSplitText(
+              updateSplitForSelection(p.amountPaise, splitSelected, nextKeys, splitText, p.discountPaise ?? 0),
+            );
+          }
         }}
-        onClose={() => setMenuOpen(false)}
+        onClose={() => {
+          setSplitPickerOpen(false);
+          setSplitSwapKey(null);
+        }}
+        footerAction={{
+          label: "+ New item",
+          onPress: () => {
+            setSplitSwapKey(null);
+            setShowSplitNewItem(true);
+          },
+        }}
       />
     </>
   );

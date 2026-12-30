@@ -1,4 +1,3 @@
-import {RowLink} from "@/components/ui/RowLink";
 import {useDockPadding} from "@/components/navigation/dock";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -34,11 +33,12 @@ import { dismissBalanceGap, listPendingBalanceGaps } from "@/capture/balance-gap
 import { batteryRestricted, hasSmsPermission, openBatterySettings } from "@/capture/sms";
 import {
   excludeToTagFromRecent,
-  pickHomeNotice,
+  listHomeNotices,
   shouldShowSmsGapBanner,
   shouldShowSwipeHint,
   SMS_GAP_DISMISSED_AT_KEY,
 } from "@/lib/home-feed";
+import { NoticeStack, type NoticeStackItem } from "@/components/kharcha/notice-stack";
 import { categoryColour, itemEmoji } from "@/lib/starter";
 import { usePaymentsUi } from "@/components/payments/payments-ui";
 import { useNow } from "@/hooks/use-now";
@@ -49,7 +49,7 @@ import { AppBottomSheetModal } from "@/components/ui/bottom-sheet";
 import { Button, Card, DashedDivider, Empty, IconButton, Text, TextButton, cn } from "@/components/ui/primitives";
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { Screen } from "@/components/ui/screen";
-import { Check, Eye, EyeOff, X } from "@/components/ui/icons";
+import { Check, Eye, EyeOff } from "@/components/ui/icons";
 import { useMonthPeriod } from "@/components/period/month-period";
 
 const RECENT_ROWS = 7;
@@ -99,6 +99,8 @@ export default function Home() {
   const backupRemindedAt = useQuery((db) => Number(getSetting(db, BACKUP_REMINDED_AT_KEY, "0")), [], ["settings"]);
   const promptSettings = useQuery(readPromptSettings, [], ["settings"]);
   const firstPaymentAt = useQuery((db) => Number(getSetting(db, "backup.firstActivityAt", "0")), [], ["settings"]);
+  const recapDismissedMonth = useQuery((db) => getSetting(db, "home.recapBannerDismissedMonth", ""), [], ["settings"]);
+  const currentMonthKey = istDayKey(now).slice(0, 7);
   const showBackupReminder = shouldShowBackupReminder({
     now,
     paymentCount: totalPayments,
@@ -148,7 +150,7 @@ export default function Home() {
     }
   }, [hasSwiped, mutate, swipeHintSessions, toTag.length]);
 
-  const activeNotice = pickHomeNotice({
+  const activeNotices = listHomeNotices({
     hasBalanceGap: Boolean(balanceGaps[0]),
     showBatteryTip,
     showSmsGapBanner,
@@ -183,10 +185,105 @@ export default function Home() {
   const itemDelta = topItem ? deltaLabel(topItem.totalPaise, prevTopItemPaise) : null;
 
   const hasInboxBlock = toTag.length > 0 || monthOffset === 0;
-  const showRecapBanner = BETA_FEATURES.monthlyRecap && monthOffset === 0 && isRecapWindow(now) && !activeNotice;
+  const showRecapBanner =
+    BETA_FEATURES.monthlyRecap &&
+    monthOffset === 0 &&
+    isRecapWindow(now) &&
+    recapDismissedMonth !== currentMonthKey;
+  const noticeItems: NoticeStackItem[] = [];
+  for (const kind of activeNotices) {
+    if (kind === "balanceGap" && balanceGaps[0]) {
+      const gap = balanceGaps[0];
+      noticeItems.push({
+        id: `balanceGap-${gap.id}`,
+        title: amountsHidden
+          ? "Missing payment detected"
+          : `${formatINR(gap.missingPaise)} left account (••${gap.last4})`,
+        body: "Your bank balance dropped between messages without a matching payment record.",
+        dismissLabel: "Dismiss missing payment suggestion",
+        onDismiss: () => mutate((db) => dismissBalanceGap(db, gap.id)),
+        action: (
+          <TextButton
+            chevron
+            className="self-start px-0"
+            onPress={() => {
+              mutate((db) => dismissBalanceGap(db, gap.id));
+              openAdd({ amountPaise: gap.missingPaise });
+            }}
+          >
+            Add payment
+          </TextButton>
+        ),
+      });
+    } else if (kind === "batteryTip") {
+      noticeItems.push({
+        id: "batteryTip",
+        title: "Allow background SMS capture",
+        body: "Android battery optimization may pause SMS capture while Kharcha is closed.",
+        dismissLabel: "Dismiss battery tip",
+        onDismiss: () => mutate((db) => setSetting(db, "capture.batteryTipDismissed", "1"), ["settings"]),
+        action: (
+          <TextButton
+            chevron
+            className="self-start px-0"
+            onPress={openBatterySettings}
+          >
+            Open battery settings
+          </TextButton>
+        ),
+      });
+    } else if (kind === "smsGap") {
+      noticeItems.push({
+        id: "smsGap",
+        title: "No bank SMS captured lately",
+        body: "Add payments yourself anytime.",
+        dismissLabel: "Dismiss reminder",
+        onDismiss: () => mutate((db) => setSetting(db, SMS_GAP_DISMISSED_AT_KEY, String(now)), ["settings"]),
+      });
+    } else if (kind === "backupReminder") {
+      noticeItems.push({
+        id: "backupReminder",
+        title: lastBackupAt ? "Time for a fresh backup" : "No encrypted backup yet",
+        body: "Save an encrypted copy to restore if this phone is lost or reset.",
+        dismissLabel: "Dismiss backup reminder",
+        onDismiss: () => mutate((db) => setSetting(db, BACKUP_REMINDER_DISMISSED_AT_KEY, String(now)), ["settings"]),
+        action: (
+          <TextButton
+            chevron
+            className="self-start px-0"
+            onPress={() => {
+              mutate((db) => setSetting(db, BACKUP_REMINDED_AT_KEY, String(now)), ["settings"]);
+              router.push("/backup");
+            }}
+          >
+            Back up now
+          </TextButton>
+        ),
+      });
+    }
+  }
+  if (showRecapBanner) {
+    noticeItems.push({
+      id: "recapBanner",
+      title: `${monthName(now, -1)} recap`,
+      body: "Top items, drops, and delivery charges",
+      dismissLabel: "Dismiss recap reminder",
+      onDismiss: () =>
+        mutate((db) => setSetting(db, "home.recapBannerDismissedMonth", currentMonthKey), ["settings"]),
+      action: (
+        <TextButton
+          chevron
+          className="self-start px-0"
+          onPress={() => router.push("/recap?period=previous")}
+        >
+          Open recap
+        </TextButton>
+      ),
+    });
+  }
+
   const extraBlocks =
-    (activeNotice ? 1 : 0) +
-    (showRecapBanner ? 1 : 0) +
+    (noticeItems.length > 0 ? 1 : 0) +
     (hasInboxBlock ? 1 : 0) +
     (owedRows.length > 0 ? 1 : 0) +
     (recentRows.length > 0 ? 1 : 0);
@@ -224,112 +321,7 @@ export default function Home() {
           onPress={() => router.push(BETA_FEATURES.monthlyRecap ? "/recap?period=selected" : "/payments")}
         />
 
-        {showRecapBanner && (
-          <Card className="p-0 overflow-hidden">
-            <RowLink
-              label={`${monthName(now, -1)} recap`}
-              subtitle="Top items, drops, and delivery charges"
-              onPress={() => router.push("/recap?period=previous")}
-            />
-          </Card>
-        )}
-        {activeNotice === "batteryTip" && (
-          <View className="gap-2 rounded-input bg-surface-muted p-4">
-            <View className="flex-row items-start justify-between gap-2">
-              <View className="flex-1 gap-1">
-                <Text variant="body-strong">
-                  Allow background SMS capture
-                </Text>
-                <Text variant="caption" className="text-text-muted">
-                  Android battery optimization may pause SMS capture while Kharcha is closed.
-                </Text>
-              </View>
-              <IconButton
-                label="Dismiss battery tip"
-                icon={<X size={18} className="text-text-muted" />}
-                onPress={() => mutate((db) => setSetting(db, "capture.batteryTipDismissed", "1"), ["settings"])}
-              />
-            </View>
-            <Button size="md" variant="secondary" className="self-start border-transparent bg-surface" onPress={openBatterySettings}>
-              Open battery settings
-            </Button>
-          </View>
-        )}
-
-        {activeNotice === "balanceGap" && balanceGaps[0] && (
-          <View className="gap-2 rounded-input bg-surface-muted p-4">
-            <View className="flex-row items-start justify-between gap-2">
-              <View className="flex-1 gap-1">
-                <Text variant="body-strong">
-                  {amountsHidden ? "Missing payment detected" : `${formatINR(balanceGaps[0].missingPaise)} left account (••${balanceGaps[0].last4})`}
-                </Text>
-                <Text variant="caption" className="text-text-muted">
-                  Your bank balance dropped between messages without a matching payment record.
-                </Text>
-              </View>
-              <IconButton
-                label="Dismiss missing payment suggestion"
-                icon={<X size={18} className="text-text-muted" />}
-                onPress={() => mutate((db) => dismissBalanceGap(db, balanceGaps[0]!.id))}
-              />
-            </View>
-            <Button
-              size="md"
-              variant="secondary"
-              className="self-start border-transparent bg-surface"
-              onPress={() => {
-                const gap = balanceGaps[0]!;
-                mutate((db) => dismissBalanceGap(db, gap.id));
-                openAdd({ amountPaise: gap.missingPaise });
-              }}
-            >
-              Add payment
-            </Button>
-          </View>
-        )}
-
-        {activeNotice === "smsGap" && (
-          <View className="flex-row items-center justify-between gap-2 rounded-card bg-surface-muted px-4 py-2.5">
-            <Text variant="caption" className="flex-1 text-text-muted">
-              No bank SMS captured lately. Add payments yourself anytime.
-            </Text>
-            <IconButton
-              label="Dismiss reminder"
-              icon={<X size={18} className="text-text-muted" />}
-              onPress={() => mutate((db) => setSetting(db, SMS_GAP_DISMISSED_AT_KEY, String(now)), ["settings"])}
-            />
-          </View>
-        )}
-
-        {activeNotice === "backupReminder" && (
-          <View className="rounded-input bg-surface-muted px-4 pt-3 pb-1">
-            <View className="flex-row items-start justify-between gap-2">
-              <View className="flex-1 gap-1">
-                <Text variant="body-strong">
-                  {lastBackupAt ? "Time for a fresh backup" : "No encrypted backup yet"}
-                </Text>
-                <Text variant="caption" className="text-text-muted">
-                  Save an encrypted copy to restore if this phone is lost or reset.
-                </Text>
-              </View>
-              <IconButton
-                label="Dismiss backup reminder"
-                icon={<X size={18} className="text-text-muted" />}
-                onPress={() => mutate((db) => setSetting(db, BACKUP_REMINDER_DISMISSED_AT_KEY, String(now)), ["settings"])}
-              />
-            </View>
-            <TextButton
-              chevron
-              className="self-start px-0"
-              onPress={() => {
-                mutate((db) => setSetting(db, BACKUP_REMINDED_AT_KEY, String(now)), ["settings"]);
-                router.push("/backup");
-              }}
-            >
-              Back up now
-            </TextButton>
-          </View>
-        )}
+        <NoticeStack items={noticeItems} />
 
         <InboxCard
           total={toTag.length === 0 && toTagCount <= toTagRaw.length ? 0 : toTagCount}
@@ -338,7 +330,12 @@ export default function Home() {
           showHint={shouldShowSwipeHint(swipeHintSessions, hasSwiped)}
           topSuggestion={(id) => tops.get(id) ?? null}
           onOpen={openDetail}
-          onReviewAll={() => router.navigate({ pathname: "/payments", params: { status: "untagged" } })}
+          onReviewAll={() =>
+            router.navigate({
+              pathname: "/payments",
+              params: { status: "untagged", navToken: String(Date.now()) },
+            })
+          }
           onAccept={(p, tag) => {
             const offer = mutate((db) => {
               tagPayment(db, p.id, [tag.itemId]);

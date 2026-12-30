@@ -1492,6 +1492,22 @@ export function dismissUnrecognised(db: Db, id: number) {
   db.update(sourceEvent).set({ status: "ignored", reason: "dismissed" }).where(eq(sourceEvent.id, id)).run();
 }
 
+/** Mark an unrecognised message as resolved by linking it to the manually saved payment. */
+export function resolveUnrecognised(db: Db, id: number, paymentId: number) {
+  db.update(sourceEvent)
+    .set({ status: "txn", reason: "manual", paymentId })
+    .where(eq(sourceEvent.id, id))
+    .run();
+}
+
+/** Restore an unrecognised message if its manually saved payment is undone. */
+export function restoreUnrecognised(db: Db, id: number) {
+  db.update(sourceEvent)
+    .set({ status: "unrecognised", reason: null, paymentId: null })
+    .where(eq(sourceEvent.id, id))
+    .run();
+}
+
 /** Delete every stored message text (Settings). Payments stay; old messages can no longer be re-parsed. */
 export function purgeMessageText(db: Db) {
   db.update(sourceEvent).set({ rawText: null }).run();

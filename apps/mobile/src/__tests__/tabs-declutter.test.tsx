@@ -58,6 +58,26 @@ jest.mock("react-native-reanimated", () => {
   };
 });
 
+jest.mock("react-native-gesture-handler", () => {
+  const React = jest.requireActual("react");
+  const chain = () => {
+    const obj: Record<string, unknown> = {};
+    const self = () => obj;
+    for (const k of ["enabled", "activeOffsetX", "failOffsetY", "onUpdate", "onEnd", "minDuration", "onStart"]) {
+      obj[k] = self;
+    }
+    return obj;
+  };
+  return {
+    Gesture: {
+      Pan: chain,
+      LongPress: chain,
+      Simultaneous: () => ({}),
+    },
+    GestureDetector: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
+  };
+});
+
 jest.mock("react-native-gesture-handler/ReanimatedSwipeable", () => {
   const React = jest.requireActual("react");
   const Native = jest.requireActual("react-native");
@@ -233,6 +253,8 @@ jest.mock("@/lib/backup-reminder", () => ({
 
 jest.mock("@/lib/home-feed", () => ({
   excludeToTagFromRecent: (rows: PaymentRow[]) => rows,
+  listHomeNotices: ({ showBackupReminder }: { showBackupReminder: boolean }) =>
+    showBackupReminder ? ["backupReminder"] : [],
   pickHomeNotice: ({ showBackupReminder }: { showBackupReminder: boolean }) =>
     showBackupReminder ? "backupReminder" : null,
   shouldShowSmsGapBanner: () => false,
