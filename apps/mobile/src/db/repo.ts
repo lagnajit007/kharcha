@@ -1609,6 +1609,8 @@ export function mergeDuplicatePayments(db: Db, keepId: number, dropId: number, n
         : keepPayee || dropPayee || null;
 
     tx.update(sourceEvent).set({ paymentId: keepId }).where(eq(sourceEvent.paymentId, dropId)).run();
+    tx.update(payment).set({ transferPeerId: null }).where(eq(payment.transferPeerId, dropId)).run();
+    tx.update(payment).set({ linkedPaymentId: keepId }).where(eq(payment.linkedPaymentId, dropId)).run();
 
     const keepLines = tx.select({ id: itemLine.id }).from(itemLine).where(eq(itemLine.paymentId, keepId)).all();
     if (keepLines.length === 0) {
@@ -2450,6 +2452,24 @@ export type MonthlyRecap = {
   topApp: { app: string; totalPaise: number; count: number } | null;
   receivedPaise: number;
 };
+
+export function getHomeSnapshot(
+  db: Db,
+  now: number,
+  monthOffset: number,
+  recentRowsCount: number,
+  toTagRowsCount: number,
+) {
+  const totalPayments = countPayments(db);
+  const summary = monthSummary(db, now, monthOffset, recentRowsCount + toTagRowsCount);
+  const prevSummary = summary.lastMonthPaise > 0 ? monthSummary(db, now, monthOffset - 1) : null;
+  const toTagCount = countToTag(db);
+  const toTagRaw = listToTag(db, toTagRowsCount);
+  const tops = new Map(toTagRaw.map((p) => [p.id, tagSuggestions(db, p.id, 1)[0] ?? null]));
+  const owed = listOwedToMe(db);
+  const gapSignals = getSmsGapSignals(db);
+  return { totalPayments, summary, prevSummary, toTagCount, toTagRaw, tops, owed, gapSignals };
+}
 
 export function monthlyRecap(db: Db, monthOffset = 0, now = Date.now()): MonthlyRecap {
   const curRange = monthRange(now, monthOffset);

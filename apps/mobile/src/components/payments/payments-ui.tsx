@@ -432,10 +432,8 @@ export function PaymentDetail({
     (db) => (p?.direction === "credit" ? matchingOwedForCredit(db, p.id) : []),
     [p?.id, p?.direction],
   );
-  const possibleDups = useQuery(
-    (db) => (p ? findPossibleDuplicatePayments(db, p.id) : []),
-    [p?.id],
-  );
+  const possibleDups =
+    useQuery((db) => (p ? findPossibleDuplicatePayments(db, p.id) : []), [p?.id]) ?? [];
   if (!p) return null;
 
   const sourceLabel =

@@ -7,20 +7,14 @@ import { BottomSheetModal, BottomSheetView } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDb, useQuery } from "@/db/provider";
 import {
-  countPayments,
-  countToTag,
   createAutoRule,
+  getHomeSnapshot,
   getSetting,
-  getSmsGapSignals,
-  listOwedToMe,
-  listToTag,
-  monthSummary,
   setSetting,
   settleOwedPayment,
   shouldOfferAutoRule,
   skipPayment,
   tagPayment,
-  tagSuggestions,
   unsettleOwedPayment,
   unskipPayment,
   untagPayment,
@@ -83,7 +77,20 @@ export default function Home() {
   const [showAllOwed, setShowAllOwed] = useState(false);
   const timelineSheetRef = useRef<BottomSheetModal>(null);
 
-  const totalPayments = useQuery((db) => countPayments(db));
+  const home = useQuery(
+    (db) => getHomeSnapshot(db, summaryAsOf(now), monthOffset, RECENT_ROWS, TO_TAG_ROWS),
+    [now, monthOffset],
+  );
+  const {
+    totalPayments,
+    summary: s,
+    prevSummary,
+    toTagCount,
+    toTagRaw,
+    tops,
+    owed,
+    gapSignals,
+  } = home;
   const balanceGaps = useQuery(listPendingBalanceGaps);
   const batteryTipDismissed = useQuery((db) => getSetting(db, "capture.batteryTipDismissed", "0") === "1", [], ["settings"]);
   const showBatteryTip = capture.enabled && hasSmsPermission() && batteryRestricted() && !batteryTipDismissed;
@@ -114,26 +121,12 @@ export default function Home() {
     else timelineSheetRef.current?.dismiss();
   }, [timelineOwed]);
 
-  // Reserve enough rows to exclude the payments already visible in To tag.
-  const s = useQuery(
-    (db) => monthSummary(db, summaryAsOf(now), monthOffset, RECENT_ROWS + TO_TAG_ROWS),
-    [now, monthOffset],
-  );
-  const prevSummary = useQuery(
-    (db) => (s.lastMonthPaise > 0 ? monthSummary(db, summaryAsOf(now), monthOffset - 1) : null),
-    [now, monthOffset, s.lastMonthPaise],
-  );
-  const toTagCount = useQuery(countToTag);
-  const toTagRaw = useQuery((db) => listToTag(db, TO_TAG_ROWS));
   const toTag = toTagRaw.filter((p) => !isPendingDelete(p.id));
-  const tops = useQuery((db) => new Map(toTagRaw.map((p) => [p.id, tagSuggestions(db, p.id, 1)[0] ?? null])), [toTagRaw]);
-  const owed = useQuery(listOwedToMe);
   const owedRows = owed.rows.filter((p) => !isPendingDelete(p.id));
   const recentRows = excludeToTagFromRecent(
     s.recent.filter((p) => !isPendingDelete(p.id)),
     toTag,
   );
-  const gapSignals = useQuery(getSmsGapSignals);
   const showSmsGapBanner = shouldShowSmsGapBanner({
     smsEnabled: capture.enabled,
     smsPermissionGranted: hasSmsPermission(),

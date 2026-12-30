@@ -51,6 +51,13 @@ async function readPin(): Promise<PinRecord | null> {
   return raw ? (JSON.parse(raw) as PinRecord) : null;
 }
 
+/** Verifies the stored app-lock PIN (used before allowing PIN replacement in Settings). */
+export async function verifyStoredPin(candidate: string): Promise<boolean> {
+  const record = await readPin();
+  if (!record) return false;
+  return verifyPin(candidate, record);
+}
+
 /**
  * App lock (A3): off by default; PIN or fingerprint/face; locks after the chosen time in the
  * background. While on, FLAG_SECURE hides amounts from the recent-apps preview and screenshots.

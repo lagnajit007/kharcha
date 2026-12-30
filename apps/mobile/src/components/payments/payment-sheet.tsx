@@ -1,7 +1,7 @@
 import { useHideAmounts } from "@/components/ui/hide-amounts";
 import { formatPaiseInput, formatSpokenRupees } from "@/lib/split-math";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, Keyboard, Pressable, ScrollView, View } from "react-native";
+import { Alert, BackHandler, Keyboard, Pressable, ScrollView, View } from "react-native";
 import * as Crypto from "expo-crypto";
 import { BottomSheetScrollView, BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import * as Haptics from "expo-haptics";
@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDb, useQuery } from "@/db/provider";
 import {
   deletePayment,
+  findTodayDuplicate,
   getPayment,
   getSetting,
   InputError,
@@ -294,7 +295,7 @@ export function PaymentForm({
     setSplitText(evenSplit(nextPaise, selected, discountPaise));
   }
 
-  function save(openOwedAfter = false) {
+  function save(openOwedAfter = false, skipDupConfirm = false) {
     if (openOwedAfter && editing && onOpenOwed) {
       onOpenOwed(editing);
       return;
@@ -320,6 +321,20 @@ export function PaymentForm({
       unlinkedKeys,
     });
     if (!built.ok) { setDetailsOpen(true); setKeypadOpen(false); return setError(built.error); }
+    if (!editing && !skipDupConfirm && dayOffset === 0) {
+      const existing = findTodayDuplicate(db, built.input.amountPaise, "debit");
+      if (existing) {
+        Alert.alert(
+          "Already recorded today",
+          `${formatINR(existing.amountPaise)} at ${existing.shopName ?? "another payee"} is already saved today. Save this as a separate payment?`,
+          [
+            { text: "Cancel", style: "cancel" },
+            { text: "Save anyway", onPress: () => save(openOwedAfter, true) },
+          ],
+        );
+        return;
+      }
+    }
     savingRef.current = true;
     setSaving(true);
     const slowTimer = setTimeout(() => setShowSlowSpinner(true), 300);
